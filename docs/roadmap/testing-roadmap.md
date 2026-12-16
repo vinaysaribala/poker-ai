@@ -35,7 +35,7 @@ The approved source cases are [Game 01](../game-01.md), [Games 02–05](../games
 | T15 | TC-SET-02/03/04/05, TC-TST-02 | Exact solver boundary, 13+ heuristic, D145 tie-break, custom and automatic origins | Compare exact solver to independent oracle; validate large-group determinism and consolidation preference. |
 | T16 | TC-REP-01/02, TC-HIST-01, TC-PRV-01 | Win/loss/draw, revisions, archive, time zones, per-currency ROI, corrected/original and CSV | All documented aggregates, basis switching, ordering and CSV values match. |
 | T17 | TC-AUTH-02/03, TC-REAL-01, TC-SHR-01, TC-GAME-01 | Consent, sharing, optional host, group matrix, invitations/claims, archive/restore | Unauthorized details never appear in API, realtime, report or share preview. |
-| T18 | TC-PRV-01/02, TC-AZ-03, TC-PROD-01 | Group leave, account deletion, accountless requests, restore deletion and retention | Deletion remains effective after isolated restore; every retention boundary is exercised. |
+| T18 | M3 TC-PRV-01–04 locally, M9 TC-PRV-05, TC-AZ-03, TC-PROD-01 hosted | Group leave, account deletion, accountless requests, restore deletion and retention | Deletion remains effective after isolated restore; every retention boundary is exercised. |
 | Optimizer exhaustive baseline | TC-SET-02, TC-TST-02 | Approved 14,641 four-player result vectors | Run reproducibly against independent exact oracle; preserve output and code/version evidence. |
 
 ## New implementation test IDs
@@ -47,12 +47,12 @@ Each backlog card identifies its acceptance ID (AC-*) and task-level test ID (TC
 | TC-FND-01–04 | Repo docs/structure, clean setup, checks, plan-only IaC | Reproducible local path; quality gates fail closed; IaC validation cannot silently apply. |
 | TC-UX-01–03 | Responsive UI, accessibility, financial input precision | Supported browsers; keyboard/focus; errors are actionable; client never becomes authority. |
 | TC-DB-01 / TC-API-01 | Schema, migrations, constraints and API contract | Empty DB migration succeeds; invalid values fail atomically; generated contract stays aligned. |
-| TC-AUTH-01–03 / TC-REAL-01 | OIDC, role matrix, IDOR, invitation tokens, realtime | Only authorized actor sees/mutates group data; revocation and reconnect converge safely. |
+| TC-AUTH-01–05 / TC-REAL-01 | OIDC, role matrix, IDOR, invitation tokens, realtime | Only authorized actor sees/mutates group data; revocation and reconnect converge safely. |
 | TC-GRP-01 / TC-GAME-01 | Settings and immediate game state transitions | Valid settings/defaults; invalid lifecycle actions rejected; history stable after edits. |
 | TC-LED-01–03 / TC-EXP-01–02 / TC-PART-01 | Financial ledger, exact conversions, expense rules, reversals | Exact totals, correct payer/remainder semantics, idempotent audited reversals. |
 | TC-ADJ-01–03 / TC-SET-01–05 | Corrections and all settlement modes | Server-calculated, authorized, reconciled, version-bound and explicitly confirmed. |
 | TC-HIST-01 / TC-REP-01–02 / TC-SHR-01 | Lifecycle, original/corrected stats, privacy-aware sharing | Revised data supersedes without double-counting; expense/report basis and consent correct. |
-| TC-PRV-01–02 | Export, deletion, accountless requests, retention/restore | Export is scoped; verification required; no deleted identity returns after restore. |
+| TC-PRV-01–05 | Export, deletion, accountless requests, retention/restore | Export is scoped; verification required; no deleted identity returns after restore. |
 | TC-TST-01–03 | Simulation, optimizer oracle, security/accessibility/E2E | Every accepted simulation passes; unresolved critical/high findings block release unless explicitly risk-accepted. |
 | TC-AZ-01–03 / TC-CI-01 | Cost gates, deployment, budget/monitoring/recovery, OIDC | Estimate reproducible, budget alerts verified, deploy rollback and restore safe. |
 | TC-MOB-01–03 / TC-OFF-01–02 | Native online parity and approved offline sync | Android before iOS; safe storage; replay/conflict tests; offline cannot finalize stale settlement. |
@@ -85,4 +85,12 @@ Before each milestone demo:
 4. Review migration/rollback and failure paths; verify logging is redacted and no secrets/test PII appear.
 5. Update defect/risk disposition and learning notes. Keep unresolved behavior linked to its open question, not an undocumented assumption.
 6. For cloud or provider changes, record cost estimate/actuals, budget controls, provider terms and cleanup proof.
+
+## Reproducible regression contract
+
+- **TST-02, fixture version 1.** Enumerate ordered A–D raw points from −5 through +5 inclusive, lexicographically, D fastest. No expenses, manual adjustments or custom lines. Allocate the discrepancy using D101–D110 in joining order. Convert corrected points at five cents each. For every vector require zero sum, valid signs and caps and zero final residuals. On nonzero balances compare the minimum transfer count against participant count less the maximum number of disjoint zero-sum groups covering the participants. Implement the partition oracle independently of the solver. Save input specification, versions, result digest, mismatch cases and expected 14,641 rows with zero failures. The original run is historical evidence until reproduced.
+- **T15.** Separately test custom cases. Rank exact candidates by added allocations, then consolidated pair count including custom lines, then joining order. Game 05 requires A to D $10 and B to C $15, preserving $5 custom and $10 automatic. Repeat without custom lines for the equal-balance tie. Check 12 residuals exactly, 13 deterministically and 13 reduced to 12 after custom allocation. Verify D145 for tied greedy steps.
+- **TXN-01 and MNY-01.** Race different writes on one version, retry a lost response, change the payload under the same key and interrupt between ledger and audit. Expect one committed effect for a retry, conflicts on changed payload and complete rollback on failure. Check T14 negative floors, tied remainders and exact conversion. LED-02 accepts Game 01 excess returns while REC-01 blocks unresolved settlement.
+- **T12–T13 and REC-01.** Check every linked reversal, unrelated entry and full instruction reset. Reject stale Auto Adjust, permission loss after preview and stale settlement confirmation. For T16 confirm that an original winner corrected to zero resets the corrected streak only.
+- **T17–T18.** Exercise AUTH-04/05, REAL-01 and PRV-03/04. Revoke while connected via permission change, leaving, deletion and reassignment. Assert no subsequent protected events, stale cached views or reconnect access. Verify ownerless read boundaries, verified requests and expired support grants. Restore locally at M3 and repeat on Azure at M9 with PRV-05. Deny access if deletion replay fails.
 

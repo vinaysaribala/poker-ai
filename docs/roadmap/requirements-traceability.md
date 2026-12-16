@@ -18,7 +18,7 @@ This is the planning traceability baseline for [approved requirements](../requir
 | FR-04 Immediate games and defaults | D001–D002, D007–D010, D077–D080, D086, D130–D131 | DB-01, GRP-01, GAME-01, FUT-01 | AC-DB-01, AC-GRP-01, AC-GAME-01, AC-FUT-01 | TC-DB-01, TC-GRP-01, TC-GAME-01, T10, T17 |
 | FR-05 Buy-ins | D003, D007–D009, D081, D083–D085, D087 | LED-01, LED-03, GAME-01 | AC-LED-01/03, AC-GAME-01 | TC-LED-01/03, TC-GAME-01, T10, Game 01 |
 | FR-06 Authoritative results and reconciliation | D004–D006, D020–D025, D081–D089, D101–D111 | LED-01–03, EXP-02, ADJ-01–03, SET-05 | AC-LED-01–03, AC-EXP-02, AC-ADJ-01–03, AC-SET-05 | TC-LED-01–03, TC-EXP-02, TC-ADJ-01–03, T10–T14, Game 01, G02–G05 |
-| FR-07 Automatic/custom/hybrid settlement | D026–D029, D098–D099, D112–D115, D145 | SET-01–04, SET-03, PART-01 | AC-SET-01–04, AC-PART-01 | TC-SET-01–04, TC-SET-02/03, TC-TST-02, T15, Game 01, G02–G05 |
+| FR-07 Automatic/custom/hybrid settlement | D026–D029, D098–D099, D112–D115, D145 | SET-01–04, PART-01 | AC-SET-01–04, AC-PART-01 | TC-SET-01–04, TC-SET-02/03, TC-TST-02, T15, Game 01, G02–G05 |
 | FR-08 Review and explicit confirmation | D028–D030, D035, D110, D115–D116 | SET-05, ADJ-02, AI-02/03 | AC-SET-05, AC-ADJ-02, AC-AI-02/03 | TC-SET-05, TC-ADJ-02, TC-AI-02/03, T13, T15 |
 | FR-09 Stale preview, revisions and idempotency | D031, D051, D098–D100, D111 | SET-05, REAL-01, LED-03, PART-01, ADJ-03 | AC-SET-05, AC-REAL-01, AC-LED-03, AC-PART-01, AC-ADJ-03 | TC-SET-05, TC-REAL-01, TC-LED-03, TC-PART-01, TC-ADJ-03, T06, T12–T13 |
 | FR-10 Reopen/archive/revision | D036–D038, D100, D116–D118, D132, D136 | HIST-01, SET-05, REP-01, PRV-01 | AC-HIST-01, AC-SET-05, AC-REP-01, AC-PRV-01 | TC-HIST-01, TC-SET-05, TC-REP-01, TC-PRV-01, T04, T16–T18 |
@@ -94,7 +94,7 @@ This ordered ledger is intentionally non-overlapping. Every integer from 001 to 
 | D141 | FR-26 retention | PRV-02, AZ-03 | AC-PRV-02, AC-AZ-03 | TC-PRV-02, TC-AZ-03, T18 |
 | D142 | Technical architecture package and measurable NFRs | FND-01–04, API-01, AZ-01–03, TST-03, PROD-01–03 | AC-FND-01–04, AC-API-01, AC-AZ-01–03, AC-PROD-01–03 | TC-FND-01–04, TC-API-01, TC-AZ-01–03, TC-PROD-01–03 |
 | D143–D144 | FR-11 original/corrected reporting basis | ADJ-01, REP-01/02 | AC-ADJ-01, AC-REP-01/02 | TC-ADJ-01, TC-REP-01/02, T16 |
-| D145 | FR-07 consolidated instruction tie-break | SET-03, SET-04, TST-02 | AC-SET-03/04, AC-TST-02 | TC-SET-03/04, TC-TST-02, T15 |
+| D145 | FR-07 consolidated instruction tie-break | SET-02, SET-03, SET-04, TST-02 | AC-SET-02/03/04, AC-TST-02 | TC-SET-02/03/04, TC-TST-02, T15 |
 
 ## Non-functional traceability
 
@@ -114,6 +114,23 @@ This ordered ledger is intentionally non-overlapping. Every integer from 001 to 
 - **Approved requirements/decisions with no implementation task:** none identified. Some architectural decisions map to design constraints rather than a standalone code feature; the ledger names the enforcing foundation, test or release task.
 - **Not covered by MVP (intentionally):** FR-14–FR-18, FR-23–FR-24; payment tracking and automated settlement delivery; native clients. These are represented by later/deferred tasks and gates, not omitted.
 - **Outstanding approval gates:** Q10 provider/recovery compatibility, Q12 detailed ownerless/retention/provider matters, Q13 final region/tier/budget, Q14 offline behavior, Q15 messaging, Q16 AI/speech failure/retention details, Q17 vision thresholds/data terms, and Q18 later release/public scope.
-- **Potential blocker:** ACS Email lifecycle may not support a new long-lived provider dependency. AUTH-03/MSG-01 must select and validate a supported provider before production invitations or notifications; see [Azure cost roadmap](azure-cost-roadmap.md).
+- **Potential blocker:** ACS Email lifecycle may not support a new long-lived provider dependency. AUTH-03 must validate an invitation provider. MSG-01 is separate deferred research; see [Azure cost roadmap](azure-cost-roadmap.md).
 - **Estimate/acceptance gaps:** rates, regions and exact future AI/CV quality thresholds cannot be verified as fixed until providers, region and owner-approved workload/metrics are selected. The roadmap adds discovery/approval tasks; implementation remains blocked until then.
+
+## Cross-cutting controls and evidence
+
+These controls supplement the feature rows. Use the matching test matrix and milestone evidence before closure.
+
+| Task | Coverage | Acceptance | Test |
+|---|---|---|---|
+| AUTH-04 | FR-03, FR-22, D076, D127 | AC-AUTH-04 | TC-AUTH-04 |
+| AUTH-05 | FR-01, FR-22, D044, D128–D129 | AC-AUTH-05 | TC-AUTH-05 |
+| TXN-01 | FR-09, FR-12, NFR-02, NFR-08, D009, D031, D051, D142 TECH-03/04/07 | AC-TXN-01 | TC-TXN-01 |
+| MNY-01 | FR-06, NFR-02, D005, D085–D090 | AC-MNY-01 | TC-MNY-01 |
+| REC-01 | FR-06, FR-09, FR-19–21, D090–D111, D131 | AC-REC-01 | TC-REC-01 |
+| PRV-03 | FR-25, D133–D136 | AC-PRV-03 | TC-PRV-03 |
+| PRV-04 | FR-25, NFR-01, D138–D139 | AC-PRV-04 | TC-PRV-04 |
+| PRV-05 | FR-26, NFR-04, D141–D142 | AC-PRV-05 | TC-PRV-05 |
+
+SET-02, SET-03 and SET-04 all enforce D145. TST-02 verifies both allocation count and distinct instruction count. REP-02 and TST-01 verify D144 before M3. PRV-02 owns local T18. PRV-05 and AZ-03 own hosted recovery before M9.
 

@@ -13,16 +13,16 @@ This roadmap operationalizes the approved baseline; it does not change it. Decis
 - [Azure costs and deployment stages](docs/roadmap/azure-cost-roadmap.md)
 - [Testing and simulation roadmap](docs/roadmap/testing-roadmap.md)
 
-## Approved sequencing
+## Delivery sequence
 
 1. Establish local development, repo quality gates, and responsive React prototypes.
 2. Build PostgreSQL/EF Core, .NET/OpenAPI, identity, group isolation, roles and invitations.
 3. Implement groups, profiles, immediate games and authorized online realtime updates.
-4. Implement the ledger, purchases/returns, expenses, participation changes, reversals and reconciliation.
-5. Implement custom/automatic/hybrid settlement, exact/greedy optimization, confirmation, history and revisions.
-6. Complete statistics, sharing, privacy, regression and online MVP release validation.
-7. Deploy an approved first Azure environment. Prepare Terraform and CI/CD earlier, but provision only after the cost/security/recovery gate.
-8. Continue in approved product order: Android then iOS; later offline; AI/text/tools then voice/conversational AI; vision and custom ML; production hardening.
+4. Establish TXN-01 and MNY-01 before implementing the ledger, purchases/returns, expenses, participation changes, reversals and reconciliation.
+5. Implement custom/automatic/hybrid settlement, exact/greedy optimization, REC-01 reconciliation, confirmation, history and revisions.
+6. Complete statistics, sharing, privacy, regression and local MVP validation including local restore (M3).
+7. Deploy approved isolated Azure staging (M4). Prove hosted deletion replay, recovery, security and performance before owner release (M9). Prepare Terraform and CI/CD earlier, but provision only after the cost/security/recovery gate.
+8. Schedule future capabilities separately under Q14–Q18 after hosted MVP release. Android precedes iOS. Optional streaming and vendor choices require separate approval.
 
 ## Non-negotiable gates
 

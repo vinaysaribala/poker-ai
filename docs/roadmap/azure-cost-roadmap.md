@@ -101,3 +101,17 @@ Model training frequency, dataset size, image storage/egress, evaluation jobs, r
 
 The Azure Monitor pricing page lists an initial 5 GB/month of ingestion without charge per billing account; confirm the current allowance, scope and applicable log plan for the subscription. Beyond that allowance, ingestion, retention, search and export costs depend on configuration and region.
 
+## AZ-01 personal-use comparison
+
+Keep the $98.53 continuously active scenario as a comparison. Evaluate a $15–$30 monthly target before any spending decision. This is an investigation range only.
+
+| Monthly case | API use at 1 vCPU and 2 GiB | Database | Frontend | Illustrative subtotal |
+|---|---|---|---|---:|
+| Local | Docker Compose | Local | Local | $0 Azure |
+| Intermittent | 40 active hours, zero replicas otherwise | $12.41 compute plus $3.68 storage | Eligible Free | $16.09 |
+| Intermittent with Standard | Same 40 hours | Same | $9 | $25.09 |
+
+Forty hours consume 144,000 vCPU-seconds and 288,000 GiB-seconds. Both fit the stated grants only if sufficient monthly subscription allowance remains. Assume requests remain within the grant. Check idle billing, persistent SignalR connections, cold starts, reconnection and NFR-06 latency against a warm replica. Compare East US 2 and East US. Include backup overage for 14-day retention, temporary restore capacity, registry, telemetry, identity, invitation email, storage, egress, networking and taxes before seeking approval. Keep log retention at D141 values.
+
+At M4 deploy disposable staging only after approval. Tag expiry and verify alerts before traffic. At M9 review actual usage and recovery evidence. Remove temporary restore resources after verification and record any remaining charges.
+

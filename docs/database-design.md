@@ -2,14 +2,14 @@
 
 ## Status
 
-This is a proposed logical model, not an approved schema or migration. The existing app stores whole JSON arrays locally and has no API/database schema to migrate directly. Confirm financial semantics before choosing final constraints.
+This is a proposed logical model, not an approved schema or migration. The existing app stores whole JSON arrays locally and has no API/database schema to migrate directly. Apply D081–D142 to the physical schema and migration tests.
 
 ## Proposed logical entities
 
 | Entity | Purpose | Important relationships / constraints |
 |---|---|---|
 | `UserAccount` | Authenticated principal mapping | External identity subject; no credentials stored in application DB |
-| `PokerGroup` / `Membership` | Proposed ownership and sharing boundary | One owner, configurable organizers and players |
+| `PokerGroup` / `Membership` | Proposed ownership and sharing boundary | One owner while active, configurable organizers and players |
 | `Profile` | Player/contact display data | Optional contact fields; consent/preferences separated or explicitly modeled |
 | `Game` | Session lifecycle and approved settings | Group, date, state, currency/config, concurrency version |
 | `GameParticipant` | Profile's participation in a game | Unique `(GameId, ProfileId)`; host and lifecycle flags |
@@ -20,7 +20,7 @@ This is a proposed logical model, not an approved schema or migration. The exist
 | `ConsentRecord` | Purpose-specific consent history | Subject, purpose, decision, time, revocation and retention metadata |
 | `TrainingAsset` | Optional consented training sample metadata | Storage pointer, labels/version, consent linkage, retention/deletion state |
 
-Names are provisional. A normalized ledger with derived balances is recommended over trusting client-submitted balance fields, but transaction definitions must be approved.
+Names are provisional. TECH-02–04 require PostgreSQL, EF Core, a transactional ledger and server-derived balances.
 
 ## Relationships
 
@@ -37,7 +37,7 @@ erDiagram
   SETTLEMENT_PROPOSAL ||--o{ SETTLEMENT_TRANSFER : includes
   GAME_PARTICIPANT ||--o{ SETTLEMENT_TRANSFER : pays
   GAME_PARTICIPANT ||--o{ SETTLEMENT_TRANSFER : receives
-  USER_ACCOUNT ||--o{ AUDIT_EVENT : performs
+  USER_ACCOUNT o|--o{ AUDIT_EVENT : performs
   PROFILE o|--o{ CONSENT_RECORD : subject
   USER_ACCOUNT o|--o{ CONSENT_RECORD : grants
   CONSENT_RECORD ||--o{ TRAINING_ASSET : authorizes
@@ -45,14 +45,21 @@ erDiagram
 
 ## Data types and integrity proposals
 
-- Use PostgreSQL `numeric`/EF Core `decimal` for monetary values; never binary floating point for money. Confirm scale and currency model before setting precision.
-- Store chip counts and fractional buy-in quantities using an explicit numeric type and unit; don't conflate chips, buy-in units, and currency.
+- Use PostgreSQL `numeric`/EF Core `decimal` for monetary values; never binary floating point for money. Validate USD and INR at scale two. Allow future scale zero or three by currency configuration.
+- Store whole points in 64-bit integers and half-purchase increments exactly. Enforce D085 inclusive limits with checked intermediate arithmetic.
 - Use one game currency. ISO currency codes are proposed for games and transfers.
 - Use UTC timestamps for instants, plus explicit local game date/time/time zone semantics where needed.
 - Enforce foreign keys, unique participant membership, positive transfer amounts, valid state transitions, and resource ownership.
 - Keep derived balances reproducible from entries; expose a ruleset version for historical interpretation.
 - Apply optimistic concurrency via a game version/row version and unique idempotency keys for mutating commands.
-- Avoid cascade deletion of financial history. Define archival, anonymization, and correction behavior first.
+- Avoid cascade deletion of financial history. Apply D132–D141 and the [retention schedule](security-design.md).
+
+## History constraints
+
+- Keep immutable join order, original UTC start, historical reporting zone, cap and setting revisions. Archive as a read-only overlay. Preserve prior lifecycle and an ever-finalized marker for D100.
+- Distinguish inherited expense selections from overrides. Enforce unique contributors including the payer. Link each correction to its source where applicable and forbid double reversal. Keep adjustment reasons, exact allocation inputs and rounding recipients.
+- Link many underlying allocations to one instruction unique by version, currency, payer and recipient. Cancel the entire current set on D098–D099. Derive reports from the latest eligible finalized version only.
+- Track invitation and request expiry separately, ownership acceptance, claim disputes, permissions, consent and revocation. Allow historical audit references to survive account deletion without retaining login identifiers.
 
 ## EF Core and migration practices
 
@@ -69,9 +76,9 @@ Keep contact fields optional until needed, scope them to authorized users, and a
 
 ## Proposed integrity and history details
 
-- Bind external issuer and subject to an account. Separate group membership from optional profile claims. Record role permissions, invitations, entry requests and ownership transfer acceptance. Enforce one owner per group and audit changes (D042–D050, D076).
+- Bind external issuer and subject to an account. Separate group membership from optional profile claims. Record role permissions, invitations, entry requests and ownership transfer acceptance. Enforce one owner per active group with a read-only ownerless archive exception and audit changes (D042–D050, D076).
 - Snapshot currency, amount, points ratio, group time zone and relevant defaults per game. Preserve exact quantities and original input units. Add reversal links, reason codes, prior version references and a marker for the first recorded buy-in (D001–D014, D077–D080).
-- Store expense items with payer, description, amount and contributor allocations. Preserve ordering and allocated minor units. Store signed adjustments separately. Derive poker-only statistics from eligible versions (D015–D025, D039–D041).
+- Store expense items with payer, description, amount and contributor allocations. Preserve ordering and allocated minor units. Store signed adjustments separately. Derive poker-only statistics from eligible versions (D015–D025, D039–D041). Derive both D143 results from the same version, excluding reversed adjustments and avoiding duplicate game rows.
 - Scope both endpoints of each transfer to the proposal’s game using composite foreign keys. Require distinct endpoints, version uniqueness and positive amounts. Allow zero transfers when all residuals are zero. Preserve custom origin and supersession history. No paid flag or payment ledger in MVP (D026–D038).
 - Persist scoped command keys, payload fingerprints, results and outbox records in the command transaction. Archive games with any financial history, including reversals. No legacy data migration (D069).
 - Training assets are future-only. Link consent to the consenting user and purpose, independent of a player profile where needed for standalone scans.

@@ -36,7 +36,7 @@ flowchart LR
   Ops -. host .-> DB
 ```
 
-The diagram is conceptual. Choose exact Azure products, network boundaries, data residency, and cost tiers during deployment design.
+The diagram is conceptual. See [Azure deployment](azure-deployment.md) for TECH-09. Network details, processing locations and tiers require validation.
 
 ## Modular monolith boundaries
 
@@ -56,16 +56,16 @@ Computer vision remains a separate Python service because its runtime, model lif
 
 ## Core architecture decisions
 
-| Decision | Proposal | Status / trade-off |
+| Decision | Selection or candidate | Status / trade-off |
 |---|---|---|
-| Client applications | React/Vite/MUI web plus Expo/React Native native app | Proposed stack; share API contracts, not presentation assumptions |
-| Backend shape | .NET 10 modular monolith with Clean Architecture | Proposed to keep deployment simple while preserving module boundaries |
-| Financial authority | .NET domain/application layer; PostgreSQL persistence | Proposed invariant; AI/CV cannot be authoritative |
+| Client applications | React, TypeScript, Vite, Material UI and TanStack Query | TECH-06 approved for web. React Native later, Expo proposed. |
+| Backend shape | .NET 10 modular monolith with Clean Architecture | TECH-01 approved to keep deployment simple while preserving module boundaries |
+| Financial authority | .NET domain/application layer; PostgreSQL persistence | TECH-02–04 approved; AI/CV cannot be authoritative |
 | CV runtime | Separate Python/FastAPI inference service | Proposed stack; adds service operations and network boundary |
 | Identity | Evaluate Microsoft Entra External ID | Owner selected this for evaluation; groups are the approved isolation boundary |
 | AI writes | Explicit user confirmation before AI-originated financial writes | Owner-approved baseline |
 | Image retention | Transient processing; retained samples require explicit consent | Owner-approved baseline; retention period and deletion details remain open |
-| Realtime | Authenticated SignalR subscriptions with resync/versioning | Proposed; transport and Azure hosting choice to validate |
+| Realtime | Authenticated SignalR subscriptions with resync/versioning | TECH-07 approved, hosted in the API with reliable publication |
 
 ## Deployment and quality attributes
 
@@ -77,7 +77,7 @@ Computer vision remains a separate Python service because its runtime, model lif
 
 ## Major risks and mitigations
 
-- **Unconfirmed accounting rules:** resolve with examples and invariant tests before financial implementation.
+- **Accounting regressions** — verify D081–D122 with examples and invariant tests before financial implementation.
 - **AI overreach:** use constrained function schemas, authorization, server validation, and confirmation gates.
 - **Vision uncertainty:** return confidence and require human review for all results.
 - **Cross-client divergence:** keep all financial rules on the server and contract-test both clients.

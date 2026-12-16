@@ -74,4 +74,8 @@ Support authorized historical insights, game and player management, buy-ins, ret
 
 Preview every action in a batch with its exact target, unit and value. Resolve duplicate names by asking. One confirmation covers the reviewed batch. Voice may confirm routine buy-ins, returns and expenses. Require an on-screen action for settlement and financial corrections. Proposed mixed-batch rule: use the strictest confirmation method and reject the whole batch if any action fails. Resolve Q16 before implementation. Test changes to permissions or arguments between preview and execution.
 
+## Baseline constraints
+
+D141 defaults to no application retention of prompts or voice recordings. Exclude raw content from diagnostics and evaluation traces. Check provider retention separately. Under D142 the deterministic domain alone computes settlements. Agents can request a preview and explain authorized results. They cannot independently approve settlement or bypass the separate Auto Adjust review.
+
 See the [decision register](decision-register.md) and [remaining decisions](open-questions.md).

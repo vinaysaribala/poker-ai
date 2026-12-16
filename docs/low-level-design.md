@@ -94,16 +94,25 @@ Settlement computation is a pure deterministic domain operation over a validated
 
 ## Client architecture
 
-- Web and native clients use generated or otherwise contract-checked API types.
-- Keep UI state separate from canonical server state. Avoid duplicated balance/settlement formulas in clients.
+- Web and native clients use TypeScript contracts generated from REST OpenAPI definitions.
+- Use TanStack Query for web server data. Keep UI state separate from canonical server state. Avoid duplicated balance/settlement formulas in clients.
 - Use a shared design language and accessible components while respecting native interaction conventions.
 - Require connectivity in MVP. See D052–D053 for later offline operation.
 
 ## Command consistency proposal
 
-For FR-05–FR-10 and FR-19–FR-22, load one authorized game snapshot. Check effective permissions and approval status. In one transaction compare and advance the game version, write entries, reversals, audit, retry result and outbox, and invalidate stale proposals. Publish only committed events. Rejoining reverses the prior return without adding a purchase. Removing a player must account for every affected entry. Resolve shared expenses under Q04 first.
+For FR-05–FR-10 and FR-19–FR-22, load one authorized game snapshot. Check effective permissions and approval status. In one transaction compare and advance the game version, write entries, reversals, audit, retry result and outbox, and invalidate stale proposals. Publish only committed events. Rejoining reverses the prior return without adding a purchase. Removing a player must account for every affected entry. Apply the [removal and rejoin rules](requirements.md) within that transaction.
 
-Keep points and equivalent buy-ins exact. Derive poker result separately from reimbursements less shares and signed adjustments. Reject unresolved point discrepancies. Apply approved monetary rounding and validate each player’s residual after custom instructions. Minimize additional transfers under Q06. Reconfirm from a fresh version after edits.
+## Deterministic settlement sequence
+
+1. Read unreversed purchases, explicit whole-point returns and active adjustments. Reject missing returns, fewer than two participants or unsafe arithmetic (D081–D085, D131). Original poker points equal returned minus issued. Select corrected points by default or original points on request before classifying games, computing streaks and aggregating monetary metrics (D144). For D143 report the original, active signed adjustment sum and their corrected sum before expenses, all from the same eligible version.
+2. Compute remaining discrepancy as total issued minus returned minus signed adjustments. For each manual allocation accept a positive whole magnitude and reason. Derive its sign on the server. Limit it to both the outstanding magnitude and the player's remaining corrected gain for deductions or loss for credits. Reject negative adjusted returns. Recheck after every change (D101–D109).
+3. After review, preview Auto Adjust using corrected points before expenses. Weight all eligible players by absolute corrected result. Floor each exact proportional magnitude and distribute leftover points by descending fractional remainder then original join order. Apply sign last. Confirm separately with reason and version check. A permitted organizer can reverse another's adjustment with reason after reopening if finalized (D110–D111).
+4. Require zero discrepancy. Convert corrected points to exact signed minor units using the purchase ratio and add paid expenses less allocated shares. Preserve rational precision until final allocation. Floor signed balances toward negative infinity. Give one unit each to the largest fractional remainders until the sum is zero, breaking ties by original join order. Audit recipients (D088–D090).
+5. Validate custom allocations individually and cumulatively against debt and credit. Report excess and block conflicts without resizing. Apply full resets under D098–D099. Custom mode must cover every residual. For automatic or hybrid completion count participants with nonzero residuals. Through 12 minimize additional transfers exactly. From 13 use deterministic greedy matching. For equally ranked choices, count distinct payer–recipient pairs across custom and automatic allocations in the same version and currency. Prefer fewer pairs, then earlier joining payers and recipients. In greedy mode apply this to tied steps without promising a global minimum (D112–D115, D145).
+6. Combine allocations by version, currency, payer and recipient after deduplication. Preserve each origin. Verify every residual is zero and every instruction positive. Require separate organizer review and confirmation at the current version.
+
+## Connectivity
 
 The MVP requires connectivity. Later offline queues retain command identities and source versions, synchronize automatically and expose conflicts to organizers. Offline proposals cannot authorize a final write.
 

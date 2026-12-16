@@ -28,12 +28,21 @@ Home / active games
 
 ## Core journeys
 
-1. **Create game:** set date and approved game rules; select participants/host; review expense arrangement before opening the game.
+1. **Create game:** set date and approved game rules; allow an empty roster and optional participating host; review expense arrangement before opening the game.
 2. **Record activity:** select participant, action, quantity, and unit; show updated canonical balance and confirmation feedback.
-3. **Review and settle:** inspect all balances and transfer proposal, understand source values, edit only through allowed domain actions, confirm, then see a receipt/history.
+3. **Review and settle:** inspect all balances and transfer proposal, understand source values, edit only through allowed domain actions, confirm, then see versioned instructions and history.
 4. **Use assistant (later):** speak/type a request, review interpreted game/person/value, clarify ambiguity, preview any write, confirm or cancel.
 5. **Use chip camera (later):** explain camera permission and transient processing, show detected denomination candidates and confidence, allow corrections, then submit only after user confirmation.
 6. **View statistics:** show filters, included games, calculation definition, and settled/corrected status.
+
+## Decision points in the web MVP
+
+Use React, TypeScript, Vite and Material UI with TanStack Query (TECH-06). Refresh authorized data on version gaps.
+
+- **Setup and entry.** Explain currency changes affect future games only. Show remaining cap, locked settings and approximate return equivalents. Require a second participant before settlement. Warn that rejoin or removal clears every draft instruction. Preview reversed expenses and redistributed shares on removal.
+- **Review.** Keep the payer selected. Distinguish inherited splits and overrides. Show the outstanding point difference and each eligible player's limit. Auto Adjust opens a before-and-after preview with reason and its own confirmation. Show custom conflicts with excess amounts. Disable settlement confirmation until reconciled.
+- **History.** Show archived games read-only with authorized restore. Mark reopened games excluded from reports. Offer all, archived and unarchived finalized views with currency-specific ROI. Show revision timestamp, prior version and a warning to check previous payments. Provide private copy and follow-up warnings under D123–D125.
+- **Account.** Separate membership from profile claims. Offer group leave, Download My Data and permanent deletion as distinct actions. List groups, successor acceptance and unfinished games before final deletion confirmation (D133–D138).
 
 ## Responsive behavior
 
@@ -80,7 +89,7 @@ Home / active games
 - Offer +0.5 and +1, timestamped history and reversal. Distinguish blank returns from explicit zero. Show restored chips on rejoin separately from new purchases. Preview the consequences of removal.
 - Show expense items, payers, selected contributors and overrides in expense history. The settlement summary has poker result, **one net expense line**, separate adjustment and final result. Require a reason for discrepancies and reopening.
 - Display all proposed transfers to the organizer. Identify preserved custom lines after recalculation. Require explicit confirmation. Offer authorized manual sharing and label revised versions. Do not show paid flags.
-- Show poker-only charts and accessible data tables with D040–D041 filters and metrics. Apply own-only defaults. Show pending entry approvals separately from committed balances.
+- Show poker-only charts and accessible data tables with D040–D041 filters and metrics. Apply own-only defaults. Show pending entry approvals separately from committed balances. Display Original poker, Adjustment and Corrected poker side by side with signed values. Offer a Corrected (default) / Original selector. Label charts and statistics with the active basis and preserve filters when switching (D143–D144).
 - When disconnected, indicate stale state and disable MVP operations requiring connectivity. Later offline screens show queued entries, conflicts and provisional previews. Require successful online sync before finalization.
 
 See the [decision register](decision-register.md) and [remaining decisions](open-questions.md).

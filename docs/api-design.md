@@ -2,7 +2,7 @@
 
 ## Status and conventions
 
-The legacy app has no HTTP API contract. The following is a proposed versioned contract, not an implemented endpoint list. Exact routes, authentication, and financial payloads depend on approved requirements.
+The legacy app has no HTTP API contract. The following is a proposed versioned contract, not an implemented endpoint list. TECH-05 selects REST and OpenAPI with generated TypeScript contracts. Route names and wire representations remain proposals.
 
 - Base path proposal: `/api/v1`.
 - JSON over HTTPS; stable error shape using RFC 9457-style problem details.
@@ -19,7 +19,7 @@ The legacy app has no HTTP API contract. The following is a proposed versioned c
 | Games | `GET/POST /games`, `GET/PATCH /games/{id}`, lifecycle transition operations |
 | Participants | Add/remove participant subject to history policy; retrieve participant state |
 | Financial entries | Append buy-in, return, expense, reversal or approved adjustment; retrieve history |
-| Settlements | Calculate proposal, retrieve proposal, confirm/cancel proposal, record approved manual transfer |
+| Settlements | Calculate proposal, retrieve proposal, confirm/cancel proposal, maintain custom instructions |
 | Statistics | Query scoped settled-game/player statistics with explicit formula/version |
 | AI commands (later) | Submit text/audio-derived command context; receive intent/proposal or grounded answer |
 | Vision (later) | Submit authorized image for transient recognition; receive candidate chip counts/confidence |
@@ -36,9 +36,21 @@ Prefer explicit commands for state transitions, such as confirming a settlement,
 
 Do not expose an endpoint that accepts arbitrary client-calculated final balances.
 
+## Required contract behavior · D081–D142
+
+| Operation | Server response or constraint |
+|---|---|
+| Game setup and entry | Return effective settings, lock state, remaining capacity and exact points. Reject fractional points and unsafe values with field errors. |
+| Rejoin or removal | Return affected reversals, expense changes and full instruction reset in the new game version. |
+| Auto Adjust | Separate preview and confirmation. Bind reason, version, participants and signed points. Recheck eligibility on commit. |
+| Settlement | Report conflicts and excess per custom line. Return consolidated instructions with version and revision warning. Reject stale confirmation. |
+| Reports | Accept and echo the statistics basis, defaulting to corrected when omitted (D144). Apply archive filters, historical time boundaries and per-currency ROI. Return original poker result, signed adjustment and corrected result together in history and authorized personal CSV (D143). |
+| Membership and privacy | Separate invitation acceptance, profile claim, disputed reassignment, leave, ownership acceptance and deletion confirmation. Include frozen-game warnings before deletion. |
+| Sharing | Recheck consent at generation. Return only permitted content under [security rules](security-design.md). Never infer delivery. |
+
 ## Realtime contract
 
-Use an authenticated SignalR hub (or approved equivalent) with game-scoped subscriptions. Candidate event envelope:
+Use an authenticated SignalR hub with game-scoped subscriptions. Candidate event envelope:
 
 ```json
 {

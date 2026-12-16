@@ -8,25 +8,21 @@ Poker AI is a planned, modern poker-night management product. It aims to retain 
 
 Start with a private, online responsive web application. Include authentication, groups, permissions, real-time updates, accounting, settlement instructions, manual sharing and poker-only statistics. Begin with fresh data. Payment tracking is deferred. Offline synchronization, native clients (Android before iOS), AI, voice, automated messaging and vision follow later.
 
-- [80 approved decisions](docs/decision-register.md)
+- [145 approved decisions](docs/decision-register.md)
 - [Remaining policy and implementation questions](docs/open-questions.md)
 
-## Proposed technology direction
+## Approved technology direction
 
-- Responsive web client: React, TypeScript, Vite, Material UI.
-- Native mobile client: React Native and Expo.
-- Backend: ASP.NET Core .NET 10, Clean Architecture, modular monolith.
-- Persistence: PostgreSQL and Entity Framework Core.
-- AI: Microsoft Foundry and Azure Speech, behind a guarded orchestration boundary.
-- Computer vision: Python, FastAPI, YOLO, OpenCV, and PyTorch.
-- Operations: Azure managed services, Docker, Terraform, and GitHub Actions.
+- Build the web MVP with React, TypeScript, Vite, Material UI and TanStack Query.
+- Use a .NET 10 ASP.NET Core modular monolith with simplified Clean Architecture, REST, OpenAPI, SignalR, EF Core and PostgreSQL.
+- Start locally with Docker Compose. Deploy approved milestones to Azure Static Web Apps, Container Apps and PostgreSQL Flexible Server through Terraform and GitHub Actions.
 
-See [high-level design](docs/high-level-design.md) for the system diagram and boundaries. The stack and cloud service choices are proposals to validate before implementation.
+See the [high-level design](docs/high-level-design.md) for system boundaries and [deployment plan](docs/azure-deployment.md) for provider checks, region comparison and spending gates. React Native, AI, speech and Python vision are later milestones. Specific AI providers and model tooling remain candidates.
 
 ## Documentation map
 
 - [Legacy application analysis](docs/legacy-application-analysis.md) - source-grounded current behavior and limitations.
-- [Requirements](docs/requirements.md) - proposed capabilities, acceptance criteria, and business-rule decisions.
+- [Requirements](docs/requirements.md) covers approved behavior and proposed acceptance examples.
 - [High-level design](docs/high-level-design.md) and [low-level design](docs/low-level-design.md).
 - [Database](docs/database-design.md), [API](docs/api-design.md), and [UI/UX](docs/ui-ux-design.md) designs.
 - [AI](docs/ai-architecture.md), [ML](docs/ml-architecture.md), and [Azure deployment](docs/azure-deployment.md) architecture.

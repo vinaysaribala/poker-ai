@@ -73,4 +73,8 @@ Select a predefined or custom chip set. Offer sample-assisted learning with sepa
 
 Standalone counting ends after review without a game command. A buy-in or return passes through normal authorization, exact unit conversion and explicit confirmation. Retain corrected training examples only with opt-in. Support review, revocation and deletion. Measure exact total accuracy, monetary error and rejection rates by scene alongside detection metrics.
 
+## Baseline constraints
+
+D141 requires transient processing by default. For consented training samples enforce deletion at withdrawal, account deletion or the approved deadline, whichever comes first. Q17 still governs that deadline and effects on trained models. Validate reviewed counts against D081–D085 before proposing a purchase or return. Keep standalone counting outside the ledger.
+
 See the [decision register](decision-register.md) and [remaining decisions](open-questions.md).

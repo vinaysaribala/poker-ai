@@ -80,4 +80,8 @@ Follow [the release plan](../PLANS.md) for sequencing. Start local React and .NE
 
 At each major milestone document the tested workflow, a simpler alternative, one failure and recovery, Azure cost measurements and unresolved questions. Native clients, offline entry, AI, voice and ML follow the online web release.
 
+## Baseline constraints
+
+D142 sets the initial practice sequence. Start with Docker Compose, xUnit and PostgreSQL transactions. Generate TypeScript contracts from OpenAPI, build a React form with Vite, Material UI and TanStack Query, then test with Vitest and Playwright. Demonstrate a lost connection and authorized SignalR recovery. At the cloud milestone rehearse Terraform review, GitHub Actions OIDC, monitoring and restore within the approved spending process. Later practice agent tool authorization before voice, then Python vision and consent-aware MLOps. Q14–Q18 remain release gates.
+
 See the [decision register](decision-register.md) and [remaining decisions](open-questions.md).

@@ -4,7 +4,7 @@
 
 ## Phase 0 — Policy and examples
 
-Approve worked examples for exact returns, adjustments, expenses, residual allocation, transfer optimization and revised instructions. Agree on permissions and privacy boundaries. Gate each feature on answers to its relevant open questions.
+Review and approve the [worked examples](docs/testing-strategy.md) against D081–D142 before implementing affected workflows. Apply the [approved permissions and privacy boundaries](docs/security-design.md). Resolve remaining questions before implementing each affected policy.
 
 ## Phase 1 — First online web workflow
 
@@ -12,7 +12,7 @@ Build a local authenticated React and .NET workflow with PostgreSQL, group isola
 
 ## Phase 2 — Online web MVP
 
-- Complete FR-01–FR-13 and FR-19–FR-22 within confirmed release scope. Resolve Q11 on profile linking and ownership transfer timing.
+- Complete FR-01–FR-13, FR-19–FR-22 and the MVP portions of FR-25–FR-26. Include secure profile linking, accepted ownership transfer, personal CSV export, account deletion and retention controls.
 - Include role controls, email/link/QR invitations, approval flows, real-time resync, reversals, settlements, revised manual summaries, history and poker statistics.
 - Verify financial fixtures, conflicting transactions, cross-group denial, consent boundaries, accessible mobile browsers, restore and rollback before release.
 - Exclude legacy imports, payment tracking, automatic settlement delivery, offline operation, AI, vision and native clients.

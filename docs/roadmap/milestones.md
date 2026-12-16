@@ -1,0 +1,26 @@
+# Implementation milestones
+
+Milestones are evidence gates, not dates. Demonstrations use synthetic accounts and data only. Any cloud provisioning requires the independent approval in AZ-01/AZ-02. Every milestone exit also requires updated traceability, documented learning notes and no unapproved financial behavior.
+
+| ID | Milestone | Includes | Measurable exit criteria | Demonstration plan |
+|---|---|---|---|---|
+| M0 | Local development foundation | FND-01–04, API-01 foundation, DB-01 baseline | A clean checkout follows the documented commands; local services report healthy; project checks run; CI rejects an intentional failing check; Terraform can be validated/planned without apply. | Start local services, show API health/OpenAPI, run checks, demonstrate blocked CI failure and a safe plan-only IaC review. |
+| M1 | Responsive React UI prototype | UX-01–03 | Prototype covers sign-in shell, group context, immediate-game path and financial entry patterns at phone/tablet/desktop widths; keyboard/focus/errors/empty/loading states reviewed; uses only synthetic fixtures. | Walk through desktop and narrow viewport; submit valid/invalid values; show focus order and error handling. |
+| M2 | Functional online core | AUTH-01–03, GRP-01, GAME-01, REAL-01 and core API/data slices | Approved sign-in methods are proven; roles and cross-group denial pass; an authorized user creates a group and immediate game; reconnect converges to server state. | Sign in as two synthetic users in separate groups; create game/roster; demonstrate authorized update, reconnect and denied cross-group request. |
+| M3 | Financial and settlement validation | LED-01–03, EXP-01–02, PART-01, ADJ-01–03, SET-01–05, HIST-01, REP-01–02, TST-01/02 | Game 01, Games 02–05, T10–T18 and 14,641-vector optimizer regression pass; all approved simulation discrepancies remain zero; custom/automatic/hybrid behavior and stale-confirmation denial pass. | Replay a representative purchase/return/expense/rejoin/adjustment scenario; show custom and optimized settlement, confirmation, revised report and automated test output. |
+| M4 | First Azure deployment | AZ-01/02, CI-01, TST-03; minimum approved web/API/database resources | Region/provider/tiers and budget are explicitly approved; budget alerts are active; OIDC deploy is protected; health, auth, migration, group isolation, rollback and cleanup are tested. | Show approved Terraform plan, protected deployment run, health dashboard and rollback/destroy instructions. Do not deploy before explicit authorization. |
+| M5 | AI-enabled application | AI-01–05, gated per Q16–Q17 | Read-only evaluation set has recorded accuracy/abstention results; tool calls are typed, authorized and confirmed; cancellation/failure/spend caps pass; speech/realtime use approved retention and costs. | Demonstrate a read-only query, ambiguous request abstention, a proposed financial change requiring confirmation, and safe cancellation/provider failure. |
+| M6 | Native mobile application | MOB-01–03 | Android then iOS complete the approved online web workflows; API/role parity, secure token storage, accessibility and reconnect pass on real or representative devices. | Demonstrate Android online game flow and then iOS parity; include expired-session and reconnect behavior. |
+| M7 | Computer-vision integration | CV-01/02 | Capture consent and correction/deletion pass; supported image conditions and confidence threshold are approved; unsupported/low-confidence input safely falls back; model does not mutate financial state. | Capture synthetic/approved chip scenes, show recognized values, user correction, low-confidence fallback and consent withdrawal. |
+| M8 | Custom ML model deployment | ML-01/02 | Only consented/versioned data used; dataset/model lineage and evaluation report exist; gated promotion, monitoring, rollback and deletion propagation are demonstrated. | Reproduce training/evaluation from a pinned version; promote a candidate in a non-production environment, trigger rollback, show drift/lineage evidence. |
+| M9 | Production-ready release | PROD-01–03, AZ-03, all in-scope test/trace rows | No unresolved critical/high security issue without explicit risk approval; load/SLO and restore goals meet approved targets; privacy/retention/accessibility gates pass; operator runbooks, budget alerts and rollback are usable. | Role-based end-to-end demo, monitoring/alert drill, backup restore/deletion replay, incident/rollback tabletop and signed release checklist. |
+
+## Milestone gates and sequencing
+
+- M1 may overlap with M0 but may not claim production-ready functionality.
+- M2 is the first online vertical slice; financial operations should land only after server authorization and data ownership are verified.
+- M3 is the MVP functional and financial release gate. Passing code tests without approved scenario parity is insufficient.
+- M4 is explicitly conditional: the user must authorize provisioning after reviewing AZ-01 cost/provider/region decisions. No roadmap text itself grants that permission.
+- M5, M6, M7 and M8 can be scheduled after M3 in their approved order; they do not block MVP.
+- Offline capability, messaging, scheduled games, public use and any other unresolved Q14/Q15/Q18 scope require a separate explicit decision before a milestone is added.
+

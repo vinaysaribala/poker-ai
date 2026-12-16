@@ -36,4 +36,4 @@ Before implementation begins, confirm the project phase and its acceptance crite
 
 ## Approved scope and unresolved policy
 
-Use [D001–D080](docs/decision-register.md) for approved behavior and [open questions](docs/open-questions.md) for unresolved rules. Keep the MVP online, group-scoped and web-first. Manual settlement sharing and invitation email are distinct. Defer payment tracking, automated settlement delivery, native clients, offline operation and AI/CV. Start fresh without legacy imports. Follow PLANS.md for phase gates.
+Use [D001–D145](docs/decision-register.md) for approved behavior and [open questions](docs/open-questions.md) for unresolved rules. Keep the MVP online, group-scoped and web-first. Manual settlement sharing and invitation email are distinct. Defer payment tracking, automated settlement delivery, native clients, offline operation and AI/CV. Start fresh without legacy imports. Follow PLANS.md and `docs/roadmap/` for phase gates.

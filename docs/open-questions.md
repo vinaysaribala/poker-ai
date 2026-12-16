@@ -1,6 +1,6 @@
 # Remaining decisions
 
-Questions are open unless marked resolved. Work can proceed on independent features. Resolve each before implementing the affected policy. Record answers as new decisions without renumbering [D001–D080](decision-register.md).
+Questions are open unless marked resolved. Work can proceed on independent features. Resolve each before implementing the affected policy. Record answers as new decisions without renumbering [D001–D145](decision-register.md).
 
 ## Review process
 

@@ -1,34 +1,36 @@
 # Implementation plan
 
-[Approved scope](docs/decision-register.md) governs these proposed engineering milestones. See [open decisions](docs/open-questions.md). No implementation or resource creation has been authorized by this plan.
+This roadmap operationalizes the approved baseline; it does not change it. Decision register [D001–D145](docs/decision-register.md) is authoritative. Current implementation status and unresolved gates are in [progress](docs/progress.md).
 
-## Phase 0 — Policy and examples
+## Roadmap documents
 
-Review and approve the [worked examples](docs/testing-strategy.md) against D081–D142 before implementing affected workflows. Apply the [approved permissions and privacy boundaries](docs/security-design.md). Resolve remaining questions before implementing each affected policy.
+- [Implementation phases and critical path](docs/roadmap/implementation-roadmap.md)
+- [Task-level backlog](docs/roadmap/implementation-backlog.md)
+- [Dependency graph](docs/roadmap/task-dependencies.md)
+- [Milestones and demonstration gates](docs/roadmap/milestones.md)
+- [Requirements and decision traceability](docs/roadmap/requirements-traceability.md)
+- [Learning roadmap](docs/roadmap/learning-roadmap.md)
+- [Azure costs and deployment stages](docs/roadmap/azure-cost-roadmap.md)
+- [Testing and simulation roadmap](docs/roadmap/testing-roadmap.md)
 
-## Phase 1 — First online web workflow
+## Approved sequencing
 
-Build a local authenticated React and .NET workflow with PostgreSQL, group isolation, profiles and immediate games. Evaluate each approved sign-in method. Introduce CI, Docker, Terraform and GitHub Actions early. At each major milestone use reviewed incremental Azure deployments and record cost, health and rollback evidence (D067–D068).
+1. Establish local development, repo quality gates, and responsive React prototypes.
+2. Build PostgreSQL/EF Core, .NET/OpenAPI, identity, group isolation, roles and invitations.
+3. Implement groups, profiles, immediate games and authorized online realtime updates.
+4. Implement the ledger, purchases/returns, expenses, participation changes, reversals and reconciliation.
+5. Implement custom/automatic/hybrid settlement, exact/greedy optimization, confirmation, history and revisions.
+6. Complete statistics, sharing, privacy, regression and online MVP release validation.
+7. Deploy an approved first Azure environment. Prepare Terraform and CI/CD earlier, but provision only after the cost/security/recovery gate.
+8. Continue in approved product order: Android then iOS; later offline; AI/text/tools then voice/conversational AI; vision and custom ML; production hardening.
 
-## Phase 2 — Online web MVP
+## Non-negotiable gates
 
-- Complete FR-01–FR-13, FR-19–FR-22 and the MVP portions of FR-25–FR-26. Include secure profile linking, accepted ownership transfer, personal CSV export, account deletion and retention controls.
-- Include role controls, email/link/QR invitations, approval flows, real-time resync, reversals, settlements, revised manual summaries, history and poker statistics.
-- Verify financial fixtures, conflicting transactions, cross-group denial, consent boundaries, accessible mobile browsers, restore and rollback before release.
-- Exclude legacy imports, payment tracking, automatic settlement delivery, offline operation, AI, vision and native clients.
+- Financial calculations follow the approved rules and simulation examples; no client or AI model is authoritative.
+- Every financial write is authorized, version-checked, idempotent and auditable; all settlement instructions require review/confirmation.
+- Keep the MVP online, group-scoped, fresh-start and web-first. No legacy import, payment tracking, automated settlement delivery, offline support, native app, AI or CV in MVP.
+- Resolve only the open questions relevant to a phase (Q10–Q18, provider/region/tier/budget and recovery details); do not reopen approved decisions.
+- Reuse Game 01, Games 02–05, T10–T18, and the 14,641-vector exhaustive settlement simulation as regression evidence.
+- No GitHub issues, application code, dependency installation, cloud provisioning, commit or push are part of this documentation roadmap.
 
-## Later milestones
-
-Proposed order below. D066 fixes web before Android before iOS. Other sequencing is open.
-
-1. Dedicated offline milestone (FR-23). Test conflict review and server-only final confirmation.
-2. Android then iOS. Contract, device, accessibility, secure storage and permission tests gate each platform.
-3. AI text then voice (FR-14–FR-16). Require evaluation evidence, correct confirmation method and provider failure isolation.
-4. Vision and training (FR-17–FR-18). Benchmark supported captures, consent deletion, promotion and rollback.
-5. Incremental messaging and scheduling (FR-24). Validate provider capabilities, consent, manual fallback and invitation boundaries. Keep payment tracking separately deferred.
-
-## Cross-phase quality gates
-
-- No unapproved financial behavior or unreviewed AI writes.
-- No personal data in test fixtures, logs, sample prompts, or training assets without approved consent.
-- API contracts, migrations, tests, threat model, accessibility, telemetry, and learning notes updated with each release.
+See `docs/roadmap/implementation-roadmap.md` for phase descriptions, parallel work, effort assumptions and critical dependencies.

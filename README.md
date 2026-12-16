@@ -4,7 +4,14 @@ Poker AI is a planned, modern poker-night management product. It aims to retain 
 
 > **Project status:** Documentation and architecture definition. Application code, cloud resources, and deployment pipelines have not been created.
 
-## Product direction
+## Approved scope
+
+Start with a private, online responsive web application. Include authentication, groups, permissions, real-time updates, accounting, settlement instructions, manual sharing and poker-only statistics. Begin with fresh data. Payment tracking is deferred. Offline synchronization, native clients (Android before iOS), AI, voice, automated messaging and vision follow later.
+
+- [80 approved decisions](docs/decision-register.md)
+- [Remaining policy and implementation questions](docs/open-questions.md)
+
+## Proposed technology direction
 
 - Responsive web client: React, TypeScript, Vite, Material UI.
 - Native mobile client: React Native and Expo.
@@ -27,10 +34,6 @@ See [high-level design](docs/high-level-design.md) for the system diagram and bo
 - [Implementation phases](PLANS.md) and [learning roadmap](docs/learning-roadmap.md).
 - [Contributor guidance](AGENTS.md) and [Copilot instructions](.github/copilot-instructions.md).
 
-## Important business-rule status
-
-The legacy source is evidence of current implementation, not authority for intended financial policy. Expense allocation, fractional buy-ins, precision and rounding, currency, settlement reversals, historical corrections, and the exact behavior to preserve require product-owner confirmation. Until then, document observed behavior as legacy behavior and treat new financial rules as undecided.
-
 ## Getting started
 
-There is no runnable application yet. Start with the requirements and decision log, confirm the unresolved product and security decisions, then follow the phased plan. Do not copy player data, credentials, or environment configuration from the legacy project.
+Read the decision register and requirements first. Resolve the relevant open questions and approve phase acceptance examples before implementation. The legacy analysis documents observed behavior only. Do not copy legacy data or credentials.

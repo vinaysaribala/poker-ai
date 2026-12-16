@@ -18,11 +18,11 @@ The legacy app has no HTTP API contract. The following is a proposed versioned c
 | Profiles | `GET/POST /profiles`, `GET/PATCH /profiles/{id}`, archive according to history policy |
 | Games | `GET/POST /games`, `GET/PATCH /games/{id}`, lifecycle transition operations |
 | Participants | Add/remove participant subject to history policy; retrieve participant state |
-| Financial entries | Append buy-in, return, expense, or approved adjustment; retrieve history |
+| Financial entries | Append buy-in, return, expense, reversal or approved adjustment; retrieve history |
 | Settlements | Calculate proposal, retrieve proposal, confirm/cancel proposal, record approved manual transfer |
 | Statistics | Query scoped settled-game/player statistics with explicit formula/version |
-| AI commands | Submit text/audio-derived command context; receive intent/proposal or grounded answer |
-| Vision | Submit authorized image for transient recognition; receive candidate chip counts/confidence |
+| AI commands (later) | Submit text/audio-derived command context; receive intent/proposal or grounded answer |
+| Vision (later) | Submit authorized image for transient recognition; receive candidate chip counts/confidence |
 
 Prefer explicit commands for state transitions, such as confirming a settlement, rather than overloading generic `PATCH` with hidden financial effects.
 
@@ -69,6 +69,12 @@ Authorize subscription and each reconnection. Clients detect gaps by version and
 - Audit financial actions and settlement confirmation; avoid logging full audio, image, contact, or prompt payloads by default.
 - Validate API and SignalR authorization with negative tests.
 
-## Open decisions
+## Additional proposed operations and safeguards
 
-Identity and token issuer/audience; participant share/invite flows; command-vs-resource route style; decimal wire format; pagination/filter semantics; API version support; upload strategy; request/response retention; exact realtime guarantees; and whether a gateway is needed at initial scale.
+- Scope profiles, games, reports, summaries and events to a group. Add membership, role configuration, profile claims, invitation redemption, approval requests and accepted ownership transfers (D042–D051, D075–D076).
+- Add explicit commands for early return, rejoin, removal, reversal, expense contributor override, adjustment with reason, reopening with reason and archival. Deny deletion after any financial history (D009–D025, D036–D038).
+- Return poker result, consolidated net expenses, separate adjustment, final amount, currency and version. Expose item history separately. Render individual or authorized group summaries for manual sharing. A revised summary identifies the superseded version. No MVP payment or automated settlement delivery endpoints.
+- Proposed retry contract after authorization: identical actor, scope, key and payload replay the original success. Changed payload under the same key conflicts. Stale new commands fail without partial writes. Use a versioned snapshot on resync and remove revoked subscriptions.
+- Offline replay, AI, voice and vision are later contracts. Bind a complete AI batch to one confirmation. Standalone vision has no ledger effect.
+
+See the [decision register](decision-register.md) and [remaining decisions](open-questions.md).

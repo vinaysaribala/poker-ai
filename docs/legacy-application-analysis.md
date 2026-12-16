@@ -80,10 +80,10 @@ These are source-level observations or likely defects, not a financial-policy ve
 ## Reuse and migration opportunities
 
 - Preserve the concepts of profiles, games, game participants, buy-ins/returns, expenses, settlements, and settled-game statistics.
-- Use the legacy UI/workflows as discovery input, not as a schema contract. Import should be an explicit, validated, user-controlled migration with preview and reconciliation.
-- Extract formulas and settlement examples into owner-reviewed specifications before reimplementation. Reconcile stored historical games with the approved target model.
+- Use the legacy UI/workflows as discovery input, not as a schema contract. D069 excludes imports.
+- Extract formulas and settlement examples into owner-reviewed specifications before reimplementation. Use synthetic examples only.
 
-## Questions requiring approval
+## Original discovery questions
 
 1. Are expenses pooled, paid by the host, or split among eligible contributors? Can the host contribute too?
 2. What are the authoritative units for buy-ins, chip returns, expenses, and settlements? Which currencies are supported?
@@ -104,3 +104,13 @@ All paths below are relative to the workspace root through `../pkorganizer-mobil
 - Email composition: `src/app/services/email.service.ts`.
 - Statistics: `src/app/home/stats.page/stats.page.ts`.
 - Toolchain and test configuration: `package.json`, `angular.json`, `tsconfig.json`, and `src/**/*.spec.ts`.
+
+## Independent review addendum
+
+- Editing controls lock after settlement, but the delete button remains enabled (game.component.html:249, game.component.ts:403–425). D038 replaces unrestricted deletion.
+- Conversion at game.component.ts:227–240 returns a formatted string. The reduction at 278–282 risks concatenation. At 200 points per unit, legacy conversion of 1 and 399 points gives 0.01 and 2.00. D005 preserves the exact total of 2.
+- Lines 158–162 compute from prior expense and host fields while replacing them. Lines 331–401 mutate residuals and can emit zero transfers. Recalculate from a complete snapshot and test per-player residuals.
+- stats.page.ts:23–45 accumulates without clearing on repeated emissions. D039 retains poker-only reporting. Repeated loads must produce the same totals.
+- D069 selects a fresh start. No import workflow is planned. The legacy questions above are historical discovery prompts.
+
+See the [decision register](decision-register.md) and [remaining decisions](open-questions.md).

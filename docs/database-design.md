@@ -9,9 +9,9 @@ This is a proposed logical model, not an approved schema or migration. The exist
 | Entity | Purpose | Important relationships / constraints |
 |---|---|---|
 | `UserAccount` | Authenticated principal mapping | External identity subject; no credentials stored in application DB |
-| `Household` / `Membership` | Proposed ownership and sharing boundary | Owner/member roles; subject to identity and tenancy decision |
+| `PokerGroup` / `Membership` | Proposed ownership and sharing boundary | One owner, configurable organizers and players |
 | `Profile` | Player/contact display data | Optional contact fields; consent/preferences separated or explicitly modeled |
-| `Game` | Session lifecycle and approved settings | Owner/household, date, state, currency/config, concurrency version |
+| `Game` | Session lifecycle and approved settings | Group, date, state, currency/config, concurrency version |
 | `GameParticipant` | Profile's participation in a game | Unique `(GameId, ProfileId)`; host and lifecycle flags |
 | `FinancialEntry` | Append-oriented buy-in, return, expense, or adjustment | Typed entry, participant, amount/quantity, unit, actor, timestamp, idempotency reference |
 | `SettlementProposal` | Suggested transfer set | Algorithm/ruleset version, source game version, status and creator |
@@ -26,18 +26,20 @@ Names are provisional. A normalized ledger with derived balances is recommended 
 
 ```mermaid
 erDiagram
-  HOUSEHOLD ||--o{ MEMBERSHIP : includes
+  POKER_GROUP ||--o{ MEMBERSHIP : includes
   USER_ACCOUNT ||--o{ MEMBERSHIP : has
-  HOUSEHOLD ||--o{ PROFILE : owns
-  HOUSEHOLD ||--o{ GAME : owns
+  POKER_GROUP ||--o{ PROFILE : owns
+  POKER_GROUP ||--o{ GAME : owns
   GAME ||--o{ GAME_PARTICIPANT : contains
   PROFILE ||--o{ GAME_PARTICIPANT : participates
   GAME_PARTICIPANT ||--o{ FINANCIAL_ENTRY : has
   GAME ||--o{ SETTLEMENT_PROPOSAL : proposes
-  SETTLEMENT_PROPOSAL ||--|{ SETTLEMENT_TRANSFER : includes
-  PROFILE ||--o{ SETTLEMENT_TRANSFER : pays_or_receives
+  SETTLEMENT_PROPOSAL ||--o{ SETTLEMENT_TRANSFER : includes
+  GAME_PARTICIPANT ||--o{ SETTLEMENT_TRANSFER : pays
+  GAME_PARTICIPANT ||--o{ SETTLEMENT_TRANSFER : receives
   USER_ACCOUNT ||--o{ AUDIT_EVENT : performs
-  PROFILE ||--o{ CONSENT_RECORD : subject
+  PROFILE o|--o{ CONSENT_RECORD : subject
+  USER_ACCOUNT o|--o{ CONSENT_RECORD : grants
   CONSENT_RECORD ||--o{ TRAINING_ASSET : authorizes
 ```
 
@@ -45,7 +47,7 @@ erDiagram
 
 - Use PostgreSQL `numeric`/EF Core `decimal` for monetary values; never binary floating point for money. Confirm scale and currency model before setting precision.
 - Store chip counts and fractional buy-in quantities using an explicit numeric type and unit; don't conflate chips, buy-in units, and currency.
-- Consider storing currency as an ISO currency code per game/transfer, subject to owner approval.
+- Use one game currency. ISO currency codes are proposed for games and transfers.
 - Use UTC timestamps for instants, plus explicit local game date/time/time zone semantics where needed.
 - Enforce foreign keys, unique participant membership, positive transfer amounts, valid state transitions, and resource ownership.
 - Keep derived balances reproducible from entries; expose a ruleset version for historical interpretation.
@@ -65,6 +67,13 @@ erDiagram
 
 Keep contact fields optional until needed, scope them to authorized users, and avoid returning them in unrelated APIs. Store training media outside the relational database only after explicit consent. Link each retained image to a purpose, consent record, access policy, retention deadline, and deletion workflow. Default image processing is transient.
 
-## Decisions requiring approval
+## Proposed integrity and history details
 
-Ledger event taxonomy; whether edits append reversals or mutate records; decimal precision and rounding; multi-currency behavior; game ownership/household design; history retention; right-to-delete/anonymization; migration/import strategy; and retention of voice transcripts or CV metadata.
+- Bind external issuer and subject to an account. Separate group membership from optional profile claims. Record role permissions, invitations, entry requests and ownership transfer acceptance. Enforce one owner per group and audit changes (D042–D050, D076).
+- Snapshot currency, amount, points ratio, group time zone and relevant defaults per game. Preserve exact quantities and original input units. Add reversal links, reason codes, prior version references and a marker for the first recorded buy-in (D001–D014, D077–D080).
+- Store expense items with payer, description, amount and contributor allocations. Preserve ordering and allocated minor units. Store signed adjustments separately. Derive poker-only statistics from eligible versions (D015–D025, D039–D041).
+- Scope both endpoints of each transfer to the proposal’s game using composite foreign keys. Require distinct endpoints, version uniqueness and positive amounts. Allow zero transfers when all residuals are zero. Preserve custom origin and supersession history. No paid flag or payment ledger in MVP (D026–D038).
+- Persist scoped command keys, payload fingerprints, results and outbox records in the command transaction. Archive games with any financial history, including reversals. No legacy data migration (D069).
+- Training assets are future-only. Link consent to the consenting user and purpose, independent of a player profile where needed for standalone scans.
+
+See the [decision register](decision-register.md) and [remaining decisions](open-questions.md).

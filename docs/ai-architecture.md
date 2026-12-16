@@ -21,8 +21,10 @@ sequenceDiagram
   participant DB as PostgreSQL
   U->>UI: Typed or spoken request
   opt Voice request
-    UI->>S: Audio with informed permission
-    S-->>UI: Transcript
+    UI->>O: Audio with informed permission
+    O->>S: Authorized transcription request
+    S-->>O: Transcript
+    O-->>UI: Show transcript
   end
   UI->>O: Text + authorized game context
   O->>F: Constrained prompt and tool schema
@@ -66,6 +68,10 @@ For every tool:
 
 Create a synthetic, owner-approved evaluation set covering common commands, ambiguous names, unit confusion, unsupported actions, unauthorized resources, prompt injection, noisy speech, and provider failures. Track intent/slot accuracy, clarification rate, unsafe-action attempts blocked, tool authorization outcomes, latency, and cost. Define thresholds before release. Human-review samples under an approved privacy process.
 
-## Open decisions
+## Approved later capabilities (D054–D059)
 
-Model/deployment selection, supported locales, speech-to-text vs text-to-speech scope, voice activation, confirmation UX, transcript retention, grounding data, maximum response latency/cost, evaluation thresholds, and whether external participants may use the assistant.
+Support authorized historical insights, game and player management, buy-ins, returns, expenses, settlement previews and calculation explanations. Let users press and hold or tap to start with automatic speech-end detection. Always show text and make speech output optional.
+
+Preview every action in a batch with its exact target, unit and value. Resolve duplicate names by asking. One confirmation covers the reviewed batch. Voice may confirm routine buy-ins, returns and expenses. Require an on-screen action for settlement and financial corrections. Proposed mixed-batch rule: use the strictest confirmation method and reject the whole batch if any action fails. Resolve Q16 before implementation. Test changes to permissions or arguments between preview and execution.
+
+See the [decision register](decision-register.md) and [remaining decisions](open-questions.md).

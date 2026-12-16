@@ -19,8 +19,10 @@ flowchart LR
   Registry[Versioned model registry]
   Deploy[Staged inference rollout]
 
-  Capture --> Consent --> Inference --> Review --> Confirm --> Domain
-  Consent -. optional explicit training consent .-> Labels
+  Consent --> Capture --> Inference --> Review --> Confirm
+  Confirm -->|game entry only| Domain
+  Confirm -->|standalone| Count[Display count]
+  Review -. separate training consent .-> Labels
   Labels --> Train --> Registry --> Deploy --> Inference
 ```
 
@@ -65,6 +67,10 @@ Drift signals include confidence distribution shifts, manual correction rate, de
 - Version the inference API and model independently; monitor service health separately from model quality.
 - Document retraining approval, rollback, model registry access, and incident response.
 
-## Open decisions
+## Supported workflows (D060–D064, post-MVP)
 
-Supported chip sets/denominations; stacked-chip counting approach; camera capture guidance; confidence thresholds and acceptable error rates; whether images or only derived annotations can be retained; consent revocation effects on trained models; Azure training/registry service choice; GPU requirements; and ownership of custom weights.
+Select a predefined or custom chip set. Offer sample-assisted learning with separate training consent. Evaluate photos and live scanning separately, starting with separated chips. Test stacks against known counts and flag hidden quantities as indeterminate. Require review and editable counts and denominations even at high confidence.
+
+Standalone counting ends after review without a game command. A buy-in or return passes through normal authorization, exact unit conversion and explicit confirmation. Retain corrected training examples only with opt-in. Support review, revocation and deletion. Measure exact total accuracy, monetary error and rejection rates by scene alongside detection metrics.
+
+See the [decision register](decision-register.md) and [remaining decisions](open-questions.md).

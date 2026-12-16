@@ -31,8 +31,8 @@ Home / active games
 1. **Create game:** set date and approved game rules; select participants/host; review expense arrangement before opening the game.
 2. **Record activity:** select participant, action, quantity, and unit; show updated canonical balance and confirmation feedback.
 3. **Review and settle:** inspect all balances and transfer proposal, understand source values, edit only through allowed domain actions, confirm, then see a receipt/history.
-4. **Use assistant:** speak/type a request, review interpreted game/person/value, clarify ambiguity, preview any write, confirm or cancel.
-5. **Use chip camera:** explain camera permission and transient processing, show detected denomination candidates and confidence, allow corrections, then submit only after user confirmation.
+4. **Use assistant (later):** speak/type a request, review interpreted game/person/value, clarify ambiguity, preview any write, confirm or cancel.
+5. **Use chip camera (later):** explain camera permission and transient processing, show detected denomination candidates and confidence, allow corrections, then submit only after user confirmation.
 6. **View statistics:** show filters, included games, calculation definition, and settled/corrected status.
 
 ## Responsive behavior
@@ -51,10 +51,10 @@ Home / active games
 - Confirm destructive actions and explain history effects. Do not silently overwrite settled state.
 - Preserve an accessible audit/history view and provide a way to report calculation discrepancies.
 
-## AI and camera UX
+## Later AI and camera UX
 
 - Display the transcript/recognized command and extracted entities before a financial write.
-- Provide "Edit", "Confirm", and "Cancel" actions; do not treat speech acknowledgement as confirmation unless explicitly designed and confirmed by the user.
+- Provide "Edit", "Confirm", and "Cancel" actions; apply D057 to the consolidated preview. Voice can confirm routine entries. Settlements and financial corrections require on-screen confirmation.
 - Explain uncertainty and ask a clarification question when a player, game, amount, or unit is ambiguous.
 - Show CV confidence and manual correction controls. Mark low-confidence output as unverified.
 - Explain when audio/image data is sent to a service and whether it is retained; follow the consent policy.
@@ -74,6 +74,13 @@ Home / active games
 - Narrow-screen layouts do not require horizontal scrolling for core tasks.
 - Realtime updates identify changed data and preserve a safe route to authoritative state.
 
-## Open questions
+## MVP interaction details
 
-Branding, terminology, whether profiles represent accounts or player aliases, game access/sharing, offline indicators, supported languages, notification preferences, and the definition of a usable table-side entry flow.
+- Start with group selection, three sign-in methods and profile linking. Distinguish membership invitations from future scheduled game invitations. Show local group time, game currency and active role.
+- Offer +0.5 and +1, timestamped history and reversal. Distinguish blank returns from explicit zero. Show restored chips on rejoin separately from new purchases. Preview the consequences of removal.
+- Show expense items, payers, selected contributors and overrides in expense history. The settlement summary has poker result, **one net expense line**, separate adjustment and final result. Require a reason for discrepancies and reopening.
+- Display all proposed transfers to the organizer. Identify preserved custom lines after recalculation. Require explicit confirmation. Offer authorized manual sharing and label revised versions. Do not show paid flags.
+- Show poker-only charts and accessible data tables with D040–D041 filters and metrics. Apply own-only defaults. Show pending entry approvals separately from committed balances.
+- When disconnected, indicate stale state and disable MVP operations requiring connectivity. Later offline screens show queued entries, conflicts and provisional previews. Require successful online sync before finalization.
+
+See the [decision register](decision-register.md) and [remaining decisions](open-questions.md).

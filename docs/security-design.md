@@ -7,7 +7,7 @@ Potential data includes account identifiers, player names and contact details, g
 ## Identity and authorization
 
 - Evaluate Microsoft Entra External ID for customer-facing identity; identity was selected for evaluation, not yet approved as the final provider.
-- Define household/game ownership, organizer and participant permissions, invitations, revocation, and account recovery.
+- Enforce separate poker groups, configurable roles and own-only player access by default. Resolve detailed permissions and recovery under Q10.
 - Enforce resource-level authorization in the API and realtime layer. Clients and model-generated arguments are untrusted.
 - Use least-privilege managed identities between Azure services; separate deployer, runtime, and human operator roles.
 - Apply MFA/conditional access for privileged operations as appropriate to the selected identity plan.
@@ -58,6 +58,12 @@ Controls: tool allowlists; typed schemas; server-derived user identity; per-reso
 - Retained media is consent-linked and deletable; default inference leaves no retained image.
 - Backup restore, security incident escalation, and deployment rollback procedures are exercised before production.
 
-## Open questions
+## Enforcement by release
 
-Identity model, privacy jurisdiction/legal basis, participant access, data retention, deletion vs audit obligations, encryption/key ownership, security monitoring retention, penetration-test scope, incident response ownership, and support operator access.
+MVP sign-in methods are passwordless email codes, Google and Microsoft (D073). Verify issuer, audience and stable subject. Proposed controls include short-lived, rate-limited codes, single-use claim tokens, revocable invitations and audited account recovery. A group link or QR code grants no automatic claim over an existing profile.
+
+Scope every action to effective membership, role, game, profile and entry mode. Test own-only defaults across API, charts, exports, sharing and live sessions. Remove revoked subscriptions promptly. Recheck approval authority before committing a player request. Require registered recipient acceptance and preserve exactly one owner during transfer.
+
+D032–D037 and D072 require recipient-specific consent and visibility checks before composing manual summaries. Do not expose a group summary beyond approved access while Q09 is open. Separate invitation email from settlement automation. Later offline caches, training images, microphone data and provider delivery each need independent retention and revocation tests.
+
+See the [decision register](decision-register.md) and [remaining decisions](open-questions.md).

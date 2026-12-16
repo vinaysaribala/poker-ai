@@ -50,6 +50,20 @@ Use property-based tests for conservation and randomized participant distributio
 - Build and scan immutable container artifacts before publishing.
 - Production changes require release approval, migration review, smoke tests, and rollback readiness.
 
-## Open decisions
+## Proposed traceability and release checks
 
-Supported test frameworks; numerical tolerances; exact acceptance thresholds; target browsers/devices; load/latency budgets; model benchmark dataset; evaluation privacy process; required coverage standards; and release-blocking security findings.
+| Test | Scope | Expected evidence |
+|---|---|---|
+| T01 | FR-04–FR-06, FR-19 | Run the exact conversion and rejoin examples in requirements. Test half increments, locking, zero vs missing, reversal and removal history. |
+| T02 | FR-20–FR-21 | Verify contributor overrides, host inclusion/exclusion, two payers, remainder order, separate adjustments and unresolved discrepancies blocking settlement. |
+| T03 | FR-07–FR-09 | Exercise all modes, fully custom and zero-transfer games, stale proposals, preserved manual transfers and replay. Compare count with small exhaustively solved examples under Q06. |
+| T04 | FR-10–FR-13 | Reopen with reason, supersede, archive, deny deletion after reversal, test all D040–D041 metrics and filters. Repeated reads never accumulate. Verify consent and manual share boundaries. |
+| T05 | FR-01–FR-03, FR-22 | Exercise three login methods, optional registration, claim and invite approval, transfer acceptance, role changes, entry modes and cross-group denial. |
+| T06 | FR-09, FR-12 | Race two child inserts at the same game version. Check one committed effect per command, matching audit and resync after dropped events. Revoke access during a live session. |
+| T07 | FR-14–FR-16, later | Test both voice modes, text fallback, duplicate names, batch confirmation, denied voice corrections and zero unconfirmed writes. |
+| T08 | FR-17–FR-18, later | Check mandatory review, standalone isolation, unknown stacks, consent withdrawal and correction deletion. |
+| T09 | FR-23–FR-24, later | Verify offline replay, conflict review, no offline confirmation, authorized delivery retries and scheduled invitation isolation. |
+
+Run the online MVP with synthetic data and no legacy imports. Record browser, accessibility, cost, restore and rollback evidence per milestone. Thresholds remain open under Q13, Q16 and Q17.
+
+See the [decision register](decision-register.md) and [remaining decisions](open-questions.md).

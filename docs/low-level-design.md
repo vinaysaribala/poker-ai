@@ -42,8 +42,7 @@ flowchart BT
   Infrastructure --> Application
   Application --> Domain
   Infrastructure --> Domain
-  Application --> Providers
-  Providers --> Infrastructure
+  Infrastructure --> Providers
 ```
 
 Domain and application logic must not depend on UI, EF Core, Azure SDKs, or an AI model. Provider adapters implement application-owned interfaces.
@@ -64,9 +63,9 @@ sequenceDiagram
   A->>P: Authorize resource and validate contract
   P->>D: Apply approved policy
   D-->>P: Result or domain validation errors
-  P->>DB: Persist atomically with audit/version
+  P->>DB: Persist atomically with audit/version and outbox
   DB-->>P: Commit
-  P->>H: Publish committed event/outbox item
+  P->>H: Dispatch committed outbox event
   A-->>C: Canonical result and new version
   H-->>C: Authorized update or resync notice
 ```
@@ -98,4 +97,14 @@ Settlement computation is a pure deterministic domain operation over a validated
 - Web and native clients use generated or otherwise contract-checked API types.
 - Keep UI state separate from canonical server state. Avoid duplicated balance/settlement formulas in clients.
 - Use a shared design language and accessible components while respecting native interaction conventions.
-- Offline reads may be cached; offline financial writes remain disabled until a conflict policy is approved.
+- Require connectivity in MVP. See D052–D053 for later offline operation.
+
+## Command consistency proposal
+
+For FR-05–FR-10 and FR-19–FR-22, load one authorized game snapshot. Check effective permissions and approval status. In one transaction compare and advance the game version, write entries, reversals, audit, retry result and outbox, and invalidate stale proposals. Publish only committed events. Rejoining reverses the prior return without adding a purchase. Removing a player must account for every affected entry. Resolve shared expenses under Q04 first.
+
+Keep points and equivalent buy-ins exact. Derive poker result separately from reimbursements less shares and signed adjustments. Reject unresolved point discrepancies. Apply approved monetary rounding and validate each player’s residual after custom instructions. Minimize additional transfers under Q06. Reconfirm from a fresh version after edits.
+
+The MVP requires connectivity. Later offline queues retain command identities and source versions, synchronize automatically and expose conflicts to organizers. Offline proposals cannot authorize a final write.
+
+See the [decision register](decision-register.md) and [remaining decisions](open-questions.md).

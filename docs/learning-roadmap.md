@@ -2,6 +2,8 @@
 
 The project is intended as a guided learning journey. Each stage should produce a working vertical slice and a short explanation of the engineering trade-offs. Keep a learning journal with questions and decisions; do not use real player data in exercises.
 
+Follow [the release plan](../PLANS.md) for sequencing. Start local React and .NET slices together, use Terraform and GitHub Actions at major milestones, and measure spend. Complete group permissions, manual settlement sharing and realtime authorization before launching the online MVP. In a dedicated later offline exercise, demonstrate replay, conflict resolution and blocked offline finalization.
+
 ## Stage 0 - Domain discovery and architecture
 
 **Learn:** requirements analysis, domain modeling, event/state diagrams, Clean Architecture, threat modeling, and requirements traceability.
@@ -26,15 +28,7 @@ The project is intended as a guided learning journey. Each stage should produce 
 
 **Evidence:** responsive accessible web journey and contract-compatible API client.
 
-## Stage 3 - React Native and Expo
-
-**Learn:** React Native components, Expo workflows, navigation, permissions, secure token handling, device testing, and platform differences.
-
-**Practice:** reproduce a core game-management journey on iOS/Android without duplicating domain math.
-
-**Evidence:** device-tested native build, accessibility review, and explicit camera permission UX.
-
-## Stage 4 - Realtime systems
+## Stage 3 - Realtime systems for MVP
 
 **Learn:** SignalR, event delivery, reconnects, authorization, concurrency, idempotency, and eventual consistency.
 
@@ -42,7 +36,15 @@ The project is intended as a guided learning journey. Each stage should produce 
 
 **Evidence:** integration tests for concurrent edits, reconnects, duplicates, and access denial.
 
-## Stage 5 - Generative AI and speech
+## Later — React Native and Expo (Android then iOS)
+
+**Learn:** React Native components, Expo workflows, navigation, permissions, secure token handling, device testing, and platform differences.
+
+**Practice:** reproduce a core game-management journey on iOS/Android without duplicating domain math.
+
+**Evidence:** device-tested native build, accessibility review, and explicit camera permission UX.
+
+## Later — Generative AI then speech
 
 **Learn:** Microsoft Foundry, structured output/function calling, grounding, prompt injection defenses, evaluation, Azure Speech, and cost/latency monitoring.
 
@@ -50,7 +52,7 @@ The project is intended as a guided learning journey. Each stage should produce 
 
 **Evidence:** evaluation set, safe tool allowlist, confirmation binding, and documented failure behavior.
 
-## Stage 6 - Computer vision
+## Later — Computer vision
 
 **Learn:** image capture, OpenCV, object detection, YOLO, PyTorch, annotation quality, train/validation/test splits, and model metrics.
 
@@ -58,7 +60,7 @@ The project is intended as a guided learning journey. Each stage should produce 
 
 **Evidence:** consent-aware dataset card, reproducible training run, per-class metrics, and manual-review flow.
 
-## Stage 7 - Azure, Terraform, and MLOps
+## Across milestones — Azure and Terraform, then MLOps during training
 
 **Learn:** Azure managed identity/networking, Key Vault, PostgreSQL operations, containers, Terraform state, GitHub Actions OIDC, observability, model registry, and staged rollout.
 
@@ -73,3 +75,9 @@ The project is intended as a guided learning journey. Each stage should produce 
 - Use synthetic fixtures and encourage the learner to write the first financial example/test.
 - Review code and diagrams together, explain failures without hiding them, and connect implementation back to acceptance criteria.
 - Avoid introducing microservices, Kubernetes, or extra platforms unless a measured requirement justifies them.
+
+## Learning evidence
+
+At each major milestone document the tested workflow, a simpler alternative, one failure and recovery, Azure cost measurements and unresolved questions. Native clients, offline entry, AI, voice and ML follow the online web release.
+
+See the [decision register](decision-register.md) and [remaining decisions](open-questions.md).

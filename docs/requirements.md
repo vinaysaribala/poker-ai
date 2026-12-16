@@ -1,50 +1,46 @@
 # Product requirements
 
-## Status and conventions
+The [decision register](decision-register.md) defines approved behavior. [Open questions](open-questions.md) identify remaining policy. Acceptance examples below are proposed tests. No implementation exists yet.
 
-These are proposed requirements based on the stated objective and read-only legacy analysis. Financial policy remains unapproved until the owner resolves the questions below. Use **MUST** for a target requirement after approval; before approval, treat each as a candidate.
+## Release boundary
 
-## Actors
+D065–D075 and D079–D080 establish an online responsive web MVP for private use. Start fresh. Include groups, configurable defaults, invitations, authenticated access, real-time updates, financial workflows, history, statistics and manual settlement sharing. Design for future public use. Shared API contracts support Android then iOS later.
 
-- **Organizer:** creates and manages profiles and games, records participant activity, reviews balances, and confirms settlement.
-- **Participant:** is represented in a game; may receive a shared game view or notification if access is granted.
-- **Administrator/support operator:** manages service health and approved operational tasks; must not receive unnecessary access to financial/contact data.
-- **AI assistant:** interprets natural language and may query or propose actions only within authenticated user permissions.
-- **Vision service:** estimates chip denominations/counts from a user-captured image; its output is advisory until reviewed.
+## Core workflows
 
-## Functional requirements
+| ID | Required behavior | Decisions |
+|---|---|---|
+| FR-01 | Organizers create and maintain profiles without requiring accounts. Later registration links history by secure invitation or approved claim. Define archive policy before removing referenced profiles. | D042, D044 |
+| FR-02 | Respect player preferences and consent for each destination. Minimize contact data. | D032–D034 |
+| FR-03 | Support passwordless email codes, Google and Microsoft. Isolate groups and configure Owner, Organizer and Player permissions. Default players to their own activity, instructions and statistics. | D043–D050, D073–D074 |
+| FR-04 | Create immediate games with group defaults, host and participants. Default to USD, 10 per 200 points, configurable per game for buy-in settings. Lock both settings after first buy-in. Use one currency per game without FX. Store UTC instants and display in the group zone initialized from creator device. | D001–D002, D010, D077–D080 |
+| FR-05 | Default to one editable initial buy-in. Record whole and half increments as timestamped transactions. Accept points or equivalent returns, preserve exact quantities and require explicit zero. | D003–D009 |
+| FR-06 | Derive authoritative results on the server under versioned rules. Reconcile points and round only final monetary results. Block unresolved differences. | D005, D020–D025 |
+| FR-07 | Generate automatic, custom or hybrid instructions. Prioritize fewer transfers. Cap each custom instruction at both remaining balances. | D026–D029 |
+| FR-08 | Organizer reviews every transfer before explicit confirmation finalizes the game. Payments are outside MVP. | D028–D030, D035 |
+| FR-09 | Invalidate stale previews and preserve valid manual instructions on recalculation. Prevent duplicate effects and reject stale edits. | D031, D051 |
+| FR-10 | Reopen with reason, preserve earlier versions and supersede on reconfirmation. Delete only games with no financial transactions. Archive others. | D036–D038 |
+| FR-11 | Report poker-only results. Include every filter and metric in D040–D041, including ROI, streaks and charts. | D039–D041 |
+| FR-12 | Deliver authorized changes automatically and resynchronize after disconnects. | D050–D051 |
+| FR-13 | Offer individual or group formatted summaries for manual sharing within permissions and consent. On revision prepare superseding instructions for all participants. Defer automated channel delivery. | D032–D034, D037, D072 |
+| FR-19 | Allow late joins, early returns with final settlement, rejoining with full chip restoration and optional additional purchases, and pre-settlement removal with automatic audited reversals. | D011–D014 |
+| FR-20 | Record amount, description and payer per expense. Split equally over selected players, using game defaults or item overrides. Host is optional in the split. Allocate remaining cents consistently. Reimburse actual spending. Audit changes until confirmation. | D015–D022 |
+| FR-21 | Assign discrepancies to specific players with mandatory reasons and audit history. Show poker, one net expense line, separate adjustment and final net. | D021–D025 |
+| FR-22 | Support multiple groups, configurable self-entry or approval requests, email invitations, links and QR codes with optional organizer approval. Ownership transfer requires registered recipient acceptance and audit. | D046–D049, D075–D076 |
 
-### Profiles and access
+## Later releases
 
-- **FR-01:** Users can create, view, update, and (subject to reference/history policy) archive profiles.
-- **FR-02:** Store only approved contact and consent fields; allow consent and notification preferences to be changed.
-- **FR-03:** Authenticate users and authorize access to their games/profiles. The identity provider and ownership model require approval.
+| ID | Required behavior | Decisions |
+|---|---|---|
+| FR-14 | Typed and spoken queries, historical insights, management actions and settlement previews. Support both microphone modes, visible text and optional speech output. | D054–D056 |
+| FR-15 | Authorize typed tools per action, clarify ambiguous players and preview all actions in a batch together. | D054, D058–D059 |
+| FR-16 | Require explicit confirmation of AI financial changes. Allow voice for routine buy-ins, returns and expenses. Require on-screen confirmation for settlements and corrections. | D057–D058 |
+| FR-17 | Support photo and live recognition with reviewed counts for buy-ins, returns and standalone counting. Evaluate stack feasibility. | D060–D061, D064 |
+| FR-18 | Support custom chip sets, sample-assisted learning, manual correction, revocable training consent, review and deletion. Evaluate and version models. | D061–D063 |
+| FR-23 | Queue offline entries, synchronize automatically and route conflicts to organizers. Previews remain provisional until online sync and conflict resolution. | D052–D053, D071 |
+| FR-24 | Stage automatic and manual delivery, direct SMS and WhatsApp invitations, scheduling, recurrence, RSVP and templates. Payment tracking remains deferred. | D032–D035, D049, D072, D075, D079–D080 |
 
-### Games and accounting
-
-- **FR-04:** Create and edit games with date, approved buy-in settings, participants, host, and approved expense configuration.
-- **FR-05:** Record buy-ins, chip returns, and expense contributions as validated domain operations; show derived player and game totals with units.
-- **FR-06:** Calculate balances with a single, versioned, deterministic server-side ruleset. The UI and AI must not calculate authoritative settlement amounts.
-- **FR-07:** Provide automatic settlement proposals and custom/manual settlement entries. Clearly explain transfers and show who pays whom, amount, and currency.
-- **FR-08:** Require explicit user review/confirmation before finalizing a settlement. Preserve a traceable history of changes.
-- **FR-09:** Prevent or explicitly handle invalid entries, duplicate commands, stale edits, and inconsistent totals.
-- **FR-10:** Support game lifecycle state and corrections according to an approved policy; do not assume settled data is immutable or freely editable.
-
-### Statistics, collaboration, and notifications
-
-- **FR-11:** Provide per-player and aggregate statistics with filters and definitions visible to users.
-- **FR-12:** Deliver authorized real-time game changes and recover from reconnects without silently dropping updates.
-- **FR-13:** Provide notifications only through approved channels and consent; do not rely on carrier email-to-SMS gateways as a durable delivery service.
-
-### AI and computer vision
-
-- **FR-14:** Accept typed commands and optional voice input; present interpreted intent, target game/player, and values for review.
-- **FR-15:** Use server-authorized function calling for a narrow allowlist of domain operations. AI responses cannot bypass normal validation.
-- **FR-16:** Require explicit confirmation for every AI-originated financial mutation. Support cancellation and clarify ambiguous commands rather than guessing.
-- **FR-17:** Recognize configured chip denominations/counts from camera input and display confidence/uncertainty. Require review before recording results.
-- **FR-18:** Support custom training, model evaluation, versioning, controlled rollout, rollback, and consent-aware data governance.
-
-## Cross-cutting requirements
+## Proposed non-functional requirements
 
 - **NFR-01 Security:** enforce authentication/authorization on API and real-time channels; protect secrets, personal data, and financial records.
 - **NFR-02 Correctness:** use decimal/fixed-point money values and explicit units; enforce invariants and concurrency protections at the server.
@@ -55,24 +51,14 @@ These are proposed requirements based on the stated objective and read-only lega
 - **NFR-07 Portability:** use containers for API and ML workloads and Terraform for repeatable Azure environments; avoid cloud-specific coupling where it adds no value.
 - **NFR-08 Auditability:** record actor, operation, target, time, and correlation/version data for financial state changes without logging secrets or unnecessary personal content.
 
-## Acceptance criteria candidates
+## Acceptance examples
 
-1. For every approved financial example, API results are deterministic and the sum of participant net balances equals zero within the approved precision policy.
-2. An invalid, unauthorized, stale, or duplicate write is rejected with a stable error and no partial financial mutation.
-3. A user can inspect a settlement proposal, understand every transfer, confirm or cancel it, and later view its audit history.
-4. Web and mobile clients present the same server-calculated balances and settlement state.
-5. Realtime subscribers receive only authorized game updates and can resynchronize after reconnect.
-6. AI ambiguity results in a clarification request; AI cannot finalize a financial write without explicit confirmation.
-7. Vision output includes denomination/count candidates and confidence; below the approved threshold it is flagged for manual review and does not update the ledger.
-8. A user can delete or revoke consent for retained training material according to the approved retention policy.
-9. Each release phase has unit, integration, end-to-end, security, accessibility, and operational evidence appropriate to its scope.
+1. With 200 points per buy-in, 237 points remains exactly 1.185 units. Missing returns block finalization. Explicit zero counts as recorded.
+2. Rejoining after returning 350 points restores 350. One additional purchase adds 200, so the player resumes with 550 and needs a fresh return.
+3. A $100 expense split three ways produces $33.34, $33.33 and $33.33 in the approved order. Expense shares and reimbursements net to zero.
+4. A +$50 poker result, −$15 net expenses and −$2 adjustment display +$33 net. Poker statistics show +$50.
+5. Every confirmed transfer is positive and reconciles individual residuals exactly. A changed version requires fresh review. Retry cannot duplicate the effect.
+6. A player with default settings cannot see another player’s private records via API, events, reports or share previews.
+7. Revised instructions identify the superseded version. No payment status is inferred from confirmation or sharing.
 
-## Decisions requiring approval
-
-- Accounting rules and source of truth: expense allocation, participant eligibility, host treatment, fractional quantities, precision, rounding, currency, settlement objective, manual transfer interaction, corrections, deletion, and historical imports.
-- Identity: evaluate Microsoft Entra External ID; decide account type, household/game ownership, invitations, participant access, and account recovery.
-- Offline mode: read-only cache versus queued writes and conflict resolution.
-- Notifications: channels, consent language, delivery provider, and data retention.
-- AI scope: supported commands, confirmation UX, voice privacy, transcript retention, and supported locales.
-- Vision scope: chip sets/denominations, capture conditions, confidence thresholds, consent, data retention, and training ownership.
-- Release scope: web and native launch order, supported browsers/devices, regions, service-level expectations, and cost envelope.
+See [test coverage](testing-strategy.md) and [release gates](../PLANS.md).

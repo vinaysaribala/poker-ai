@@ -73,6 +73,10 @@ Candidate services are not a commitment. Choose the simplest managed options tha
 - Add retention and deletion automation for consented media and logs.
 - Estimate costs for baseline and peak workloads before selecting hosting tiers, GPU, Speech, Foundry, or realtime service.
 
-## Decisions requiring approval
+## Incremental deployment under D067–D068
 
-Azure region/data residency; subscription/tenant structure; host product for API/web/CV; use of managed SignalR; private networking; gateway/WAF needs; storage duration; managed training/registry selection; availability targets; RPO/RTO; budget/cost ceiling; monitoring retention; and production release authority.
+The diagram covers the eventual system. Start locally, then deploy approved increments at major milestones using Terraform and GitHub Actions. Evaluate free tiers and on-demand capacity. Measure idle compute, database, monitoring, identity, invitation email and network usage separately. Estimate a budget from actual consumption before expanding. No specific service tier or provider is approved.
+
+For MVP evaluate one web/API deployment with hosted SignalR, PostgreSQL, identity integration for D073, email invitations and monitoring. Require restore and rollback evidence before hosted release. Exclude paid settlement messaging, AI, speech, image storage and inference until their milestones. Compare provider support for WhatsApp group destinations before committing to automation.
+
+See the [decision register](decision-register.md) and [remaining decisions](open-questions.md).

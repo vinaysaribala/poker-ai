@@ -1,54 +1,31 @@
 # Implementation plan
 
-This roadmap is a proposal. Each phase has a gate; phase completion does not imply that later features or cloud resources are approved. Do not begin application implementation until the open product, accounting, identity, and retention decisions in the design docs are resolved or explicitly deferred.
+[Approved scope](docs/decision-register.md) governs these proposed engineering milestones. See [open decisions](docs/open-questions.md). No implementation or resource creation has been authorized by this plan.
 
-## Phase 0 - Product and domain discovery
+## Phase 0 — Policy and examples
 
-- Confirm target users, session/household ownership, supported currencies, buy-in/expense accounting, rounding, settlement edits, and historical correction rules.
-- Approve requirements, data classifications, identity approach, retention, and initial release scope.
-- Use sanitized examples only.
-- **Exit gate:** each financial rule has an owner-approved example and expected result; unresolved questions are explicitly deferred.
+Approve worked examples for exact returns, adjustments, expenses, residual allocation, transfer optimization and revised instructions. Agree on permissions and privacy boundaries. Gate each feature on answers to its relevant open questions.
 
-## Phase 1 - Backend and durable domain
+## Phase 1 — First online web workflow
 
-- Establish .NET 10 Clean Architecture modular monolith and PostgreSQL/EF Core migrations.
-- Implement profile, game, participant, buy-in/return, expense, and settlement use cases as deterministic domain operations.
-- Add authorization, auditing, concurrency, idempotency, and reconciliation tests before client integration.
-- **Exit gate:** approved financial examples pass repeatable tests; records remain consistent after restart and concurrent updates are rejected or reconciled safely.
+Build a local authenticated React and .NET workflow with PostgreSQL, group isolation, profiles and immediate games. Evaluate each approved sign-in method. Introduce CI, Docker, Terraform and GitHub Actions early. At each major milestone use reviewed incremental Azure deployments and record cost, health and rollback evidence (D067–D068).
 
-## Phase 2 - Responsive web application
+## Phase 2 — Online web MVP
 
-- Build React/TypeScript/Vite/MUI workflows for profiles, games, player balances, settlements, and statistics.
-- Deliver accessible responsive layouts and clear confirmation/error states.
-- **Exit gate:** all accepted MVP user journeys meet requirements on supported desktop and mobile browsers.
+- Complete FR-01–FR-13 and FR-19–FR-22 within confirmed release scope. Resolve Q11 on profile linking and ownership transfer timing.
+- Include role controls, email/link/QR invitations, approval flows, real-time resync, reversals, settlements, revised manual summaries, history and poker statistics.
+- Verify financial fixtures, conflicting transactions, cross-group denial, consent boundaries, accessible mobile browsers, restore and rollback before release.
+- Exclude legacy imports, payment tracking, automatic settlement delivery, offline operation, AI, vision and native clients.
 
-## Phase 3 - Native mobile application
+## Later milestones
 
-- Build Expo/React Native client for the same authenticated API and approved core workflows.
-- Define offline behavior and conflict resolution before enabling offline writes.
-- **Exit gate:** critical workflows, permissions, accessibility, and update behavior pass supported iOS/Android device testing.
+Proposed order below. D066 fixes web before Android before iOS. Other sequencing is open.
 
-## Phase 4 - Real-time collaboration
-
-- Add authorized game-room subscriptions and versioned updates, with reconnect/resync behavior.
-- **Exit gate:** concurrent changes, disconnections, duplicate messages, and unauthorized subscriptions are covered by integration tests.
-
-## Phase 5 - AI text and voice assistance
-
-- Add Microsoft Foundry orchestration and Azure Speech transcription/synthesis as optional adapters.
-- Start with read-only queries and action proposals; require a human confirmation for every AI-originated financial write.
-- **Exit gate:** evaluation set meets agreed intent/slot, refusal, grounding, latency, and safety thresholds; all tool calls pass server authorization and domain validation.
-
-## Phase 6 - Chip recognition and custom model training
-
-- Build a consent-aware data and labeling workflow, YOLO training/evaluation pipeline, and isolated FastAPI inference service.
-- Keep low-confidence output advisory and require review before ledger writes.
-- **Exit gate:** model meets agreed per-denomination precision/recall and calibration targets on representative held-out conditions; privacy and rollback tests pass.
-
-## Phase 7 - Production operations and MLOps
-
-- Define Azure environments, Terraform modules, deployment approvals, monitoring, backups, restore drills, and model promotion.
-- **Exit gate:** recovery objectives, security controls, deployment rollback, cost limits, and operational ownership are approved and demonstrated.
+1. Dedicated offline milestone (FR-23). Test conflict review and server-only final confirmation.
+2. Android then iOS. Contract, device, accessibility, secure storage and permission tests gate each platform.
+3. AI text then voice (FR-14–FR-16). Require evaluation evidence, correct confirmation method and provider failure isolation.
+4. Vision and training (FR-17–FR-18). Benchmark supported captures, consent deletion, promotion and rollback.
+5. Incremental messaging and scheduling (FR-24). Validate provider capabilities, consent, manual fallback and invitation boundaries. Keep payment tracking separately deferred.
 
 ## Cross-phase quality gates
 

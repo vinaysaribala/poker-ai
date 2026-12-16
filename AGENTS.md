@@ -33,3 +33,7 @@ This repository is currently documentation-only. Do not claim that proposed serv
 ## Future code changes
 
 Before implementation begins, confirm the project phase and its acceptance criteria. Use the repository's chosen tooling and targeted tests; do not add dependencies or cloud resources without an approved design. Review security, privacy, accessibility, and financial invariants for every relevant change.
+
+## Approved scope and unresolved policy
+
+Use [D001–D080](docs/decision-register.md) for approved behavior and [open questions](docs/open-questions.md) for unresolved rules. Keep the MVP online, group-scoped and web-first. Manual settlement sharing and invitation email are distinct. Defer payment tracking, automated settlement delivery, native clients, offline operation and AI/CV. Start fresh without legacy imports. Follow PLANS.md for phase gates.

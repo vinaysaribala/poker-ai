@@ -42,7 +42,7 @@ The diagram is conceptual. Choose exact Azure products, network boundaries, data
 
 Keep one deployable ASP.NET Core application initially, with clear internal module boundaries and no direct client-to-database access:
 
-- **Identity and access:** authentication integration, ownership, permissions, and invitations.
+- **Identity and access:** group ownership, roles, configurable approval, invitations and profile claims.
 - **Profiles:** profile/contact preferences and consent.
 - **Games:** game lifecycle, participants, host, and game settings.
 - **Ledger and settlement:** buy-ins, chip returns, expenses, balance calculation, proposals, confirmation, and audit history.
@@ -58,11 +58,11 @@ Computer vision remains a separate Python service because its runtime, model lif
 
 | Decision | Proposal | Status / trade-off |
 |---|---|---|
-| Client applications | React/Vite/MUI web plus Expo/React Native native app | Required stack; share API contracts, not presentation assumptions |
+| Client applications | React/Vite/MUI web plus Expo/React Native native app | Proposed stack; share API contracts, not presentation assumptions |
 | Backend shape | .NET 10 modular monolith with Clean Architecture | Proposed to keep deployment simple while preserving module boundaries |
 | Financial authority | .NET domain/application layer; PostgreSQL persistence | Proposed invariant; AI/CV cannot be authoritative |
-| CV runtime | Separate Python/FastAPI inference service | Required stack; adds service operations and network boundary |
-| Identity | Evaluate Microsoft Entra External ID | Owner selected this for evaluation; tenant/household model remains open |
+| CV runtime | Separate Python/FastAPI inference service | Proposed stack; adds service operations and network boundary |
+| Identity | Evaluate Microsoft Entra External ID | Owner selected this for evaluation; groups are the approved isolation boundary |
 | AI writes | Explicit user confirmation before AI-originated financial writes | Owner-approved baseline |
 | Image retention | Transient processing; retained samples require explicit consent | Owner-approved baseline; retention period and deletion details remain open |
 | Realtime | Authenticated SignalR subscriptions with resync/versioning | Proposed; transport and Azure hosting choice to validate |
@@ -79,11 +79,13 @@ Computer vision remains a separate Python service because its runtime, model lif
 
 - **Unconfirmed accounting rules:** resolve with examples and invariant tests before financial implementation.
 - **AI overreach:** use constrained function schemas, authorization, server validation, and confirmation gates.
-- **Vision uncertainty:** return confidence and require review for low-confidence results.
+- **Vision uncertainty:** return confidence and require human review for all results.
 - **Cross-client divergence:** keep all financial rules on the server and contract-test both clients.
 - **Cloud cost/complexity:** implement a local/container development path and introduce managed services incrementally.
 - **Realtime ordering:** version events and provide an authoritative resync endpoint.
 
-## Open decisions
+## Delivery boundaries
 
-See `requirements.md` and `azure-deployment.md` for detailed questions on tenancy, offline writes, supported currencies, data residency, identity, service-level targets, and Azure product choices.
+D065–D080 place authenticated web, group access, authorized real-time delivery, invitation email and manual summary generation in MVP. Private first, fresh data, no payment tracking. The diagram includes future clients and adapters. Deploy locally developed increments at milestones. Later offline previews are provisional. Final confirmation always goes through the online API. Android precedes iOS. Automated messaging and AI/CV can be added independently.
+
+See the [decision register](decision-register.md) and [remaining decisions](open-questions.md).

@@ -1,0 +1,103 @@
+# Repository and solution structure
+
+## Status
+
+The current repository contains project documentation and contributor guidance, not application source code. The target layout below records approved boundaries and illustrative folder locations; it does not mean those projects exist or authorize additional services, dependencies, cloud resources, or product decisions.
+
+The approved architecture remains in the [high-level design](high-level-design.md), [low-level design](low-level-design.md), and [decision register](decision-register.md), especially D065–D070 and D142. This map is a navigation aid and does not change that baseline.
+
+## Current repository
+
+```text
+/
+├── .github/
+│   └── copilot-instructions.md
+├── docs/
+│   ├── adr/                         # Implementation decision index
+│   ├── roadmap/                     # Phases, backlog, tests and traceability
+│   ├── learning/                    # Mentor-led learning notes
+│   └── *.md                         # Approved requirements, design and evidence
+├── .editorconfig
+├── AGENTS.md
+├── PLANS.md
+└── README.md
+```
+
+`docs/adr/` and `docs/learning/` are documentation locations. There are currently no runnable application components, so there are no app run/build/test commands to provide. The `src/`, `web/`, native, vision, test and infrastructure paths in the target map are not present until their approved implementation tasks create them; each task must add runnable commands when it creates a component.
+
+## Target logical layout
+
+The backend layout follows the proposal in [low-level design](low-level-design.md). Client, ML and infrastructure locations are illustrative organization, not new architecture decisions; confirm exact project paths when those phases are authorized.
+
+```text
+src/
+├── Poker.Api/                         # ASP.NET Core host, auth, REST, SignalR, composition
+├── BuildingBlocks/
+│   ├── Domain/                        # Framework-independent domain primitives
+│   ├── Application/                   # Use cases, policies, transaction contracts
+│   └── Infrastructure/                # EF Core, migrations and external adapters
+└── Modules/
+    ├── Profiles/
+    ├── Games/
+    ├── Ledger/
+    ├── Insights/
+    ├── Collaboration/
+    ├── Ai/                            # Server-side AI policy/provider adapter
+    ├── Vision/                        # API-side request/review adapter, not model hosting
+    └── Notifications/
+
+web/                                   # React, TypeScript, Vite, MUI, TanStack Query
+mobile/                                # React Native / Expo, post-MVP
+services/vision/                       # Separate Python / FastAPI inference service, later
+tests/
+├── Unit/
+├── Integration/
+├── Contract/
+└── Architecture/
+infra/                                 # Terraform and deployment workflows, gated milestones
+```
+
+## Ownership and dependency boundaries
+
+| Area | Owns | Must not own |
+|---|---|---|
+| .NET domain/application modules | Authoritative rules, validation, authorization decisions, financial calculations and use cases | React/React Native UI, EF Core details, cloud SDKs, AI-generated financial truth |
+| API host | HTTP/SignalR composition, authentication plumbing and application composition | Authoritative rules duplicated from domain modules or direct model-controlled database writes |
+| Infrastructure | EF Core persistence, migrations and external provider adapters | Business policy, authorization decisions or ownership of domain rules |
+| React web / future native client | Presentation, accessible interactions, server-state requests and user review/confirmation | Authoritative balances, settlement decisions, identity claims or authorization policy |
+| Python vision service (later) | Isolated inference and candidate counts/confidence | Direct PostgreSQL writes, final financial values or unreviewed game mutations |
+| Tests | Verify domain invariants, integration contracts, authorization, client journeys and architecture constraints | Real player records, secrets, or replacing approved simulation results with implementation output |
+| Infrastructure (later) | Repeatable, owner-approved deployment configuration | Unapproved paid resources, long-lived deployment credentials, or hidden environment-specific behavior |
+
+Dependency direction:
+
+```mermaid
+flowchart LR
+  Web[React web / native clients] --> Api[Authenticated ASP.NET Core API]
+  Api --> App[Application use cases]
+  App --> Domain[Domain policies]
+  Infra[EF Core / provider adapters] --> App
+  Infra --> Domain
+  Api --> VisionAdapter[Vision API adapter]
+  VisionAdapter --> VisionService[Separate FastAPI inference service]
+  VisionService -. candidate counts only .-> VisionAdapter
+```
+
+Clients do not connect directly to PostgreSQL or model storage. Domain and application rules do not depend on UI, EF Core, Azure SDKs, or an AI model. The .NET application remains a modular monolith; the Python inference service is separate because of its runtime and model lifecycle. The Vision module inside the API is an adapter/review boundary, not a second model host.
+
+## Naming and contribution conventions
+
+- Keep module names aligned with the approved domains in the high-level design. Prefer explicit module/application contracts over cross-module persistence access.
+- Use language conventions when projects are created: PascalCase for .NET project/type names, PascalCase for TypeScript components/types and camelCase for values/functions, and Python's conventional snake_case for modules/functions. Reuse an existing project formatter rather than inventing additional style rules.
+- Use lowercase kebab-case for documentation filenames where consistent with the existing docs. Keep requirement/decision identifiers stable and link to their source rather than copying approved policy into an ADR.
+- Keep public API contracts versioned and generated from the server contract. Shared TypeScript contracts do not make a client authoritative.
+- Start work from the [README](../README.md), follow [AGENTS.md](../AGENTS.md), then read the applicable requirements/decisions and roadmap card. Update tests and docs with implementation; use synthetic data.
+- FND-01 creates no project files. Use the local setup and quality-gate instructions from their own approved tasks once runnable components exist. Never document a future build/test command as currently executable.
+
+## Tooling baseline
+
+The root [`.editorconfig`](../.editorconfig) sets UTF-8, LF line endings, final newlines, whitespace cleanup and spaces, with four-space indentation for C# and Python and two spaces for other files. Language-specific formatters, analyzers and exact frontend package versions are selected with their implementation tasks; this file does not install or configure them.
+
+## Architecture decision records
+
+See the [ADR index and conventions](adr/README.md). D001–D145 and D142 TECH-01–TECH-12 remain the approved product/architecture authority; implementation ADRs may document lower-level choices but cannot silently reopen or replace those decisions.

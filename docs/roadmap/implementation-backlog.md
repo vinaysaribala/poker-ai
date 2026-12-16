@@ -16,6 +16,7 @@ This backlog is a planning artifact, not authorization to start implementation. 
 ## Phase A — Local foundation and UI prototype
 
 ### FND-01 — Establish repository and solution boundaries
+- **Status:** Complete — documentation and repository configuration only.
 - **Feature / requirements / decisions:** Foundation; NFR-01–NFR-06; D065–D070, D142.
 - **Description / deliverables:** Define the agreed modular-monolith, web, native, API, ML and infrastructure boundaries; establish naming, ownership, local contribution and ADR conventions.
 - **Components:** root guidance, solution/project map, `.editorconfig`, architecture decision index.

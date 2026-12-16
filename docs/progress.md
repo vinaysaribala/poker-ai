@@ -2,20 +2,20 @@
 
 ## Current status
 
-**Stage:** Approved architecture baseline translated into a dependency-driven implementation roadmap. **Application implementation has not started.**
+**Stage:** M0 — FND-01 complete (repository documentation/configuration only). No application source code has been created.
 
 - Approved decisions: D001–D145.
 - Business simulations: financial, expense distribution, rejoining/reversals, statistical reporting and payment optimization have been approved; outstanding simulation discrepancies: **0**.
 - Roadmap revised under the approved review package. CR-01–03, HR-01–08, MR-01–07 and LR-01–03 are addressed in planning. Implementation evidence is outstanding.
 - Existing application: remains read-only; no legacy application files changed.
-- New repository: no application code, dependencies or migrations added by this roadmap.
+- New repository: no application code, dependencies or migrations added. FND-01 added repository documentation and `.editorconfig` only.
 - External actions: no GitHub issues created; no Azure resources provisioned; no commits or pushes.
 
 ## Milestone status
 
 | Milestone | Status | Exit evidence still required |
 |---|---|---|
-| M0 Local development foundation | Planned | Clean-checkout setup, local health, checks, plan-only IaC validation. |
+| M0 Local development foundation | In progress — FND-01 complete | FND-02–04, local health/checks and plan-only IaC validation remain. |
 | M1 Responsive React UI prototype | Planned | Synthetic walkthrough at responsive breakpoints with accessibility checks. |
 | M2 Functional online core | Planned | Identity proof, role/cross-group matrix, group/game flow and realtime resync. |
 | M3 Financial and settlement validation | Planned | Both statistical bases, local recovery, security, sharing, financial fixtures and optimizer oracle pass. |
@@ -25,6 +25,15 @@
 | M6 Native mobile application | Deferred | Web core stable; Android parity before iOS. |
 | M7 Computer-vision integration | Deferred | Approved capture/consent/threshold policy and safe fallback. |
 | M8 Custom ML model deployment | Deferred | Approved consented data, reproducible evaluation, gated promotion/rollback. |
+
+## FND-01 evidence
+
+- **Status:** Complete; documentation and repository configuration only.
+- **Artifacts:** [repository/solution structure](solution-structure.md), [ADR index](adr/README.md), root `.editorconfig`, [FND-01 learning notes](learning/FND-01-foundation-notes.md), and updated root navigation/guidance.
+- **AC-FND-01:** Current tree and target logical layout are clearly distinguished; no runnable application components are claimed; API/domain/UI/vision ownership boundaries match the approved design.
+- **TC-FND-01:** Relative links, Markdown fences, whitespace, `.editorconfig` basics and absence of unauthorized source-project folders were checked. Boundary ownership was reviewed against D142 and the high-/low-level designs. `git diff --check` passed for tracked changes.
+- **Contributor walkthrough limitation:** The documented route was walked in the current worktree. A fresh clone cannot contain these uncommitted files, and no commit was authorized; fresh-clone verification remains for a later approved commit/CI check.
+- **Tests not applicable:** No application code exists, so unit/integration builds were not run. No dependency, cloud resource, GitHub issue, commit or push was created.
 
 ## Open decisions and blockers
 
@@ -69,5 +78,5 @@ When implementation is authorized, update this file after each milestone with th
 | MR-06–07 | Q16 gates AI and speech. Q17 gates vision and training. Q18 governs future ordering. |
 | LR-01–02 | Scope task references to applicable decisions. Issue titles and branches are optional. |
 
-Next planning checkpoint is M0. Start with FND-01 only when implementation is authorized. No product decision was added or reopened.
+M0 remains in progress. FND-02 is the next backlog task, but it has not started; no work beyond FND-01 was performed. No product decision was added or reopened.
 

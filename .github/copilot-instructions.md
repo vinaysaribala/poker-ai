@@ -2,7 +2,9 @@
 
 ## Repository context
 
-Poker AI is a planned poker-management platform. The repository currently contains documentation only; the architecture is a proposal, not an implemented system. The legacy Angular/Ionic application is available beside this repository as `../pkorganizer-mobile` for read-only behavior analysis.
+Poker AI is a planned poker-management platform. The repository currently contains project documentation and repository-level configuration, but no application source code; the architecture is a proposal, not an implemented system. The legacy Angular/Ionic application is available beside this repository as `../pkorganizer-mobile` for read-only behavior analysis.
+
+Use [the repository and solution map](../docs/solution-structure.md) to distinguish existing files from planned projects. Do not scaffold future directories outside the authorized task.
 
 ## Non-negotiable domain constraints
 

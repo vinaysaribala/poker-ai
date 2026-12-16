@@ -21,6 +21,7 @@ See the [high-level design](docs/high-level-design.md) for system boundaries and
 
 ## Documentation map
 
+- [Repository and solution structure](docs/solution-structure.md) distinguishes the current documentation-only repository from the target logical layout.
 - [Legacy application analysis](docs/legacy-application-analysis.md) - source-grounded current behavior and limitations.
 - [Requirements](docs/requirements.md) covers approved behavior and proposed acceptance examples.
 - [High-level design](docs/high-level-design.md) and [low-level design](docs/low-level-design.md).
@@ -28,8 +29,9 @@ See the [high-level design](docs/high-level-design.md) for system boundaries and
 - [AI](docs/ai-architecture.md), [ML](docs/ml-architecture.md), and [Azure deployment](docs/azure-deployment.md) architecture.
 - [Security](docs/security-design.md) and [testing](docs/testing-strategy.md) strategies.
 - [Implementation phases](PLANS.md) and [learning roadmap](docs/learning-roadmap.md).
+- [Implementation ADR index](docs/adr/README.md) records future technical choices without replacing approved decisions.
 - [Contributor guidance](AGENTS.md) and [Copilot instructions](.github/copilot-instructions.md).
 
 ## Getting started
 
-Read the decision register and requirements first. Resolve the relevant open questions and approve phase acceptance examples before implementation. The legacy analysis documents observed behavior only. Do not copy legacy data or credentials.
+For project orientation, read this README and the [repository/solution map](docs/solution-structure.md), then follow [AGENTS.md](AGENTS.md) and the phase/task acceptance criteria in [PLANS.md](PLANS.md). Read the [decision register](docs/decision-register.md) and [requirements](docs/requirements.md) before changing behavior. Resolve applicable open questions and obtain required approval before implementation. The legacy analysis documents observed behavior only. Do not copy legacy data or credentials.

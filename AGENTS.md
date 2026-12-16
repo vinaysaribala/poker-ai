@@ -2,7 +2,9 @@
 
 ## Project status and scope
 
-This repository is currently documentation-only. Do not claim that proposed services, endpoints, schemas, tests, or infrastructure already exist. Do not generate application code, install dependencies, provision cloud resources, or import personal/player data unless explicitly requested in a later task.
+This repository currently has project documentation and repository-level configuration, but no application source code. Do not claim that proposed services, endpoints, schemas, tests, or infrastructure already exist. Do not generate application code, install dependencies, provision cloud resources, or import personal/player data unless explicitly requested in a later task.
+
+See [the repository and solution map](docs/solution-structure.md) to distinguish existing files from the proposed target layout. Create only the projects and folders authorized by the current roadmap task.
 
 ## Source of truth
 

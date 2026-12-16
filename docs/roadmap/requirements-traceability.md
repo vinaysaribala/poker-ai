@@ -2,11 +2,21 @@
 
 ## Status and method
 
-This is the planning traceability baseline for [approved requirements](../requirements.md), [D001–D145](../decision-register.md), and the approved [simulation/test baseline](../testing-strategy.md). It maps requirements and every approved decision to backlog tasks, stable acceptance IDs (AC-*), and test evidence IDs (TC-* or approved scenarios). It is not evidence that implementation has passed.
+This is the traceability baseline for [approved requirements](../requirements.md), [D001–D145](../decision-register.md), and the approved [simulation/test baseline](../testing-strategy.md). It maps requirements and every approved decision to backlog tasks, stable acceptance IDs (AC-*), and test evidence IDs (TC-* or approved scenarios). Implementation status is recorded separately below; planned coverage is not evidence that all application tests have passed.
 
 **Decision coverage:** D001–D145 are all represented below as non-overlapping ranges or individual IDs. Coverage check: 145 approved decisions; 145 mapped; 0 known gaps. Ranges are inclusive. Tasks that document a constraint, hold an approval gate or implement a later release count as coverage; they do not imply that deferred behavior is in MVP.
 
 **Open-question rule:** Q10–Q18 and remaining provider, region, tier, retention and recovery details are explicit gates. Any missing approval is marked as a gate, not treated as an uncovered decision or silently resolved. See [open questions](../open-questions.md) and [progress](../progress.md).
+
+## Implemented task evidence
+
+### FND-01 — Repository and solution boundaries
+
+- **Status:** Complete; documentation and repository configuration only.
+- **Trace:** NFR-01–NFR-06 and D065–D070/D142 remain the unchanged authority. The D065–D070 and D142 rows below include FND-01. NFR-01–NFR-06 are constraints considered by its boundary map; FND-01 documents but does not implement runtime controls.
+- **Evidence:** [solution structure](../solution-structure.md), [ADR conventions/index](../adr/README.md), root `.editorconfig`, [root guidance](../../AGENTS.md), and [FND-01 learning notes](../learning/FND-01-foundation-notes.md).
+- **AC-FND-01 / TC-FND-01:** The working-tree map distinguishes existing docs/config from planned projects; link/fence/whitespace and `.editorconfig` checks pass; module ownership was reviewed against approved designs. No source project or runtime capability is claimed.
+- **Limit:** This is documentation/configuration evidence, not proof that runtime security, correctness, privacy, reliability, accessibility, or performance NFRs are implemented. A fresh clone was not tested because the changes are uncommitted and no commit was authorized.
 
 ## Requirement → decision → task → acceptance → test
 

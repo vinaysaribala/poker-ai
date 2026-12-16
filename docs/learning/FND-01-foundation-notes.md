@@ -57,4 +57,3 @@ The FND-01 defaults use UTF-8 and LF for cross-platform consistency; spaces thro
 
 5. **What belongs in an ADR versus the approved decision register?**
    The decision register holds approved product/business behavior and the baseline technical package. An ADR records a material implementation choice and its alternatives/consequences. An ADR cannot silently alter an approved D decision; conflicts require explicit owner approval.
-

@@ -47,8 +47,8 @@ src/
     └── Notifications/
 
 web/                                   # React, TypeScript, Vite, MUI, TanStack Query
-mobile/                                # React Native / Expo, post-MVP
-services/vision/                       # Separate Python / FastAPI inference service, later
+mobile/                                # React Native after MVP. Expo is a candidate.
+services/vision/                       # Future Python inference service. FastAPI is a candidate.
 tests/
 ├── Unit/
 ├── Integration/
@@ -79,7 +79,7 @@ flowchart LR
   Infra[EF Core / provider adapters] --> App
   Infra --> Domain
   Api --> VisionAdapter[Vision API adapter]
-  VisionAdapter --> VisionService[Separate FastAPI inference service]
+  VisionAdapter --> VisionService[Separate Python inference service]
   VisionService -. candidate counts only .-> VisionAdapter
 ```
 
@@ -97,6 +97,8 @@ Clients do not connect directly to PostgreSQL or model storage. Domain and appli
 ## Tooling baseline
 
 The root [`.editorconfig`](../.editorconfig) sets UTF-8, LF line endings, final newlines, whitespace cleanup and spaces, with four-space indentation for C# and Python and two spaces for other files. Language-specific formatters, analyzers and exact frontend package versions are selected with their implementation tasks; this file does not install or configure them.
+
+EditorConfig guides editors when saving. Git can independently convert line endings during checkout. On Windows, `git ls-files --eol` may show `i/lf` for the indexed file and `w/crlf` for the working copy. Check both before diagnosing formatting changes. No repository-wide Git conversion policy is introduced here.
 
 ## Architecture decision records
 

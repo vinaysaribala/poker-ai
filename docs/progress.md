@@ -9,7 +9,7 @@
 - Roadmap revised under the approved review package. CR-01–03, HR-01–08, MR-01–07 and LR-01–03 are addressed in planning. Implementation evidence is outstanding.
 - Existing application: remains read-only; no legacy application files changed.
 - New repository: no application code, dependencies or migrations added. FND-01 added repository documentation and `.editorconfig` only.
-- External actions: no GitHub issues created; no Azure resources provisioned; no commits or pushes.
+- FND-01 was committed locally as `88def29`. The independent review and corrections created no commit, push, GitHub issue or Azure resource.
 
 ## Milestone status
 
@@ -31,9 +31,10 @@
 - **Status:** Complete; documentation and repository configuration only.
 - **Artifacts:** [repository/solution structure](solution-structure.md), [ADR index](adr/README.md), root `.editorconfig`, [FND-01 learning notes](learning/FND-01-foundation-notes.md), and updated root navigation/guidance.
 - **AC-FND-01:** Current tree and target logical layout are clearly distinguished; no runnable application components are claimed; API/domain/UI/vision ownership boundaries match the approved design.
-- **TC-FND-01:** Relative links, Markdown fences, whitespace, `.editorconfig` basics and absence of unauthorized source-project folders were checked. Boundary ownership was reviewed against D142 and the high-/low-level designs. `git diff --check` passed for tracked changes.
-- **Contributor walkthrough limitation:** The documented route was walked in the current worktree. A fresh clone cannot contain these uncommitted files, and no commit was authorized; fresh-clone verification remains for a later approved commit/CI check.
-- **Tests not applicable:** No application code exists, so unit/integration builds were not run. No dependency, cloud resource, GitHub issue, commit or push was created.
+- **Clean checkout.** Verified that the index matched `88def29`, then exported all 34 tracked files with `git checkout-index --all` into an empty temporary directory. Followed the README through the solution map, contributor guidance, plan, backlog, decisions, requirements, ADR index and learning notes. The only non-Markdown file was `.editorconfig`.
+- **Independent review.** The original commit had an extra blank line at the end of the learning notes. The follow-up corrects that and the evidence record, labels Expo and FastAPI as candidates and explains editor versus Git line endings. No Git conversion policy changed.
+- **TC-FND-01.** The corrected tree passes relative link, Markdown fence, EditorConfig and whitespace checks. Compare the full task with `git diff --check fe1f72b`. The boundary walkthrough confirms D142 ownership and no client or model authority over financial operations.
+- **Scope.** No application project exists to build or test. M0 remains in progress.
 
 ## Open decisions and blockers
 

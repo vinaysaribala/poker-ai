@@ -15,8 +15,8 @@ This is the traceability baseline for [approved requirements](../requirements.md
 - **Status:** Complete; documentation and repository configuration only.
 - **Trace:** NFR-01–NFR-06 and D065–D070/D142 remain the unchanged authority. The D065–D070 and D142 rows below include FND-01. NFR-01–NFR-06 are constraints considered by its boundary map; FND-01 documents but does not implement runtime controls.
 - **Evidence:** [solution structure](../solution-structure.md), [ADR conventions/index](../adr/README.md), root `.editorconfig`, [root guidance](../../AGENTS.md), and [FND-01 learning notes](../learning/FND-01-foundation-notes.md).
-- **AC-FND-01 / TC-FND-01:** The working-tree map distinguishes existing docs/config from planned projects; link/fence/whitespace and `.editorconfig` checks pass; module ownership was reviewed against approved designs. No source project or runtime capability is claimed.
-- **Limit:** This is documentation/configuration evidence, not proof that runtime security, correctness, privacy, reliability, accessibility, or performance NFRs are implemented. A fresh clone was not tested because the changes are uncommitted and no commit was authorized.
+- **AC-FND-01 / TC-FND-01.** The [independent walkthrough](../progress.md#fnd-01-evidence) verified the contributor path in a clean checkout of `88def29`. The corrected working tree distinguishes planned projects from existing files and passes documentation and configuration checks. The boundary diagram preserves server authority under D142.
+- **Limit.** Runtime NFRs require implementation and test evidence in later tasks. FND-01 has no runnable application components.
 
 ## Requirement → decision → task → acceptance → test
 

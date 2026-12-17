@@ -126,6 +126,7 @@ This backlog is a planning artifact, not authorization to start implementation. 
 - **DoD:** common DoD plus ERD and migration review.
 
 ### API-01 — Establish .NET API, OpenAPI and generated client contract
+- **Status:** In progress — runnable API foundation, contract tests and generated TypeScript contract approach are being implemented.
 - **Feature / requirements / decisions:** API; FR-09, FR-12, NFR-01–02, NFR-08; D051, D142 TECH-01/05.
 - **Description / deliverables:** Establish ASP.NET Core modular monolith boundaries, REST conventions, validation/error format, OpenAPI generation/versioning and generated TypeScript client approach.
 - **Components:** API host, application/domain/infrastructure boundaries, OpenAPI pipeline, contract checks.

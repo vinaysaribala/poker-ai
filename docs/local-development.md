@@ -1,8 +1,8 @@
 # Local development
 
-FND-02 establishes the local PostgreSQL dependency for later API and web implementation.
-The repository has no runnable API or web projects yet. Docker Compose must not be
-documented as running application components until API-01 and a web task create them.
+FND-02 establishes the local PostgreSQL dependency. API-01 establishes the initial
+ASP.NET Core service. Docker Compose also contains the API foundation; the web
+application remains absent until its approved implementation task creates it.
 
 ## Prerequisites
 
@@ -123,14 +123,9 @@ row before reset, table absence after reset and cleanup in [progress](progress.m
 
 ## API and web services
 
-The Compose file currently contains PostgreSQL only because no API or web application
-exists. API-01 is responsible for establishing the ASP.NET Core host and adding its
-service/build configuration. The authorized web task is responsible for adding the
-React/Vite service and its ports. These tasks must update this guide and remove the
-corresponding no-service limitation.
-
-Until those projects exist, do not claim API health, OpenAPI, browser health or application
-startup commands.
+API-01 provides the `api` Compose service. It exposes live health and synthetic
+status/echo contracts; it does not add PostgreSQL persistence, identity or financial
+behavior. The authorized web task owns the React/Vite service and ports.
 
 ## Troubleshooting
 

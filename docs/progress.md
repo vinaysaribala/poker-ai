@@ -68,6 +68,34 @@ PR remains unmerged.
 - **Scope:** No Azure credentials, state, resources, apply or destroy operation
   was used.
 
+## API-01 evidence
+
+- **Status:** In progress; local implementation and contract verification are complete,
+  with independent review and hosted CI evidence still pending.
+- **Artifacts:** `Poker.slnx`, the four modular-monomolith .NET projects under
+  [src](../src), the integration tests under [tests](../tests), the live
+  [OpenAPI snapshot](../contracts/openapi/poker-api-v1.json), the
+  [TypeScript generation setup](../contracts/typescript/README.md), the API
+  Compose service and [API-01 learning notes](learning/API-01-foundation-notes.md).
+- **Build:** `dotnet restore Poker.slnx`, `dotnet format Poker.slnx --verify-no-changes`,
+  and `dotnet build Poker.slnx --configuration Release --no-restore` passed with zero
+  warnings and zero errors.
+- **Tests:** `dotnet test Poker.slnx --configuration Release --no-build` passed 8
+  integration tests covering live health, status, correlation/security headers,
+  validation problem details, malformed JSON in Development/Production,
+  unknown routes, typed response schemas and live/snapshot OpenAPI parity.
+- **Contract:** `openapi-typescript 7.10.1` generated
+  [poker-api-v1.ts](../contracts/generated/poker-api-v1.ts) from the exported
+  OpenAPI 3.1.1 snapshot.
+- **Compose:** `docker compose --env-file .env.example config --quiet` passed.
+  A disposable build started PostgreSQL and API; both reported healthy, live
+  `/health/live` returned 200 and `/api/v1/status` returned the synthetic
+  `Poker.Api` 1.0.0 status. The API container was removed afterward; PostgreSQL
+  remained running.
+- **Scope:** No database schema, migrations, identity, authorization,
+  financial calculations, realtime events, cloud resources or deployment were
+  added.
+
 ## AI-assisted workflow configuration
 
 Shared mentor-led implementation and independent review procedures are in

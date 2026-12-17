@@ -1,0 +1,12 @@
+{
+  "name": "poker-api-contract",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "generate": "openapi-typescript ../openapi/poker-api-v1.json -o ../generated/poker-api-v1.ts",
+    "check": "openapi-typescript ../openapi/poker-api-v1.json -o ../generated/poker-api-v1.ts --check"
+  },
+  "devDependencies": {
+    "openapi-typescript": "7.10.1"
+  }
+}

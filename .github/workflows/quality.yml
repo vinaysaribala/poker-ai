@@ -1,0 +1,26 @@
+name: Repository quality
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  repository-quality:
+    name: Repository quality
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Test documentation checker
+        run: python3 -m unittest discover -s tools/tests -p "test_*.py"
+      - name: Check documentation
+        run: python3 tools/check_docs.py
+      - name: Validate Compose configuration
+        run: docker compose --env-file .env.example config --quiet

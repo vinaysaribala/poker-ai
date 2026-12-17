@@ -1,2 +1,2 @@
-This temporary acceptance probe deliberately links to a missing target:
-[broken](missing-fnd03-probe-target.md)
+This temporary acceptance probe now links to a repository target:
+[project overview](../README.md)

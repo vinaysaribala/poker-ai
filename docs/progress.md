@@ -49,6 +49,25 @@ temporary probe was removed; see the dated [review revalidation](reviews/FND-03-
 for run IDs and final-tree evidence. FND-03 acceptance criteria are verified; the
 PR remains unmerged.
 
+## FND-04 evidence
+
+- **Status:** In progress. The local plan-only fixture and guardrails pass, but
+  hosted workflow/run and independent policy-security review remain to be
+  demonstrated.
+- **Artifacts:** [Infrastructure runbook](infrastructure-runbook.md), the
+  [Terraform boundary](../infra/terraform/README.md), the providerless
+  [Terraform fixture](../infra/terraform/versions.tf), the
+  [plan-only workflow](../.github/workflows/infrastructure.yml), and the
+  [FND-04 learning notes](learning/FND-04-foundation-notes.md).
+- **Local static evidence:** `python tools/check_iac.py` passed.
+- **Tests:** `python -m unittest discover -s tools/tests -p "test_*.py"` passed
+  16 tests, including apply/destroy and providerless-fixture regressions.
+- **Terraform:** `hashicorp/terraform:1.13.5` ran format-check, init,
+  validate and plan successfully against the providerless fixture. Init and plan
+  reported no Azure provider or resource changes.
+- **Scope:** No Azure credentials, state, resources, apply or destroy operation
+  was used.
+
 ## AI-assisted workflow configuration
 
 Shared mentor-led implementation and independent review procedures are in

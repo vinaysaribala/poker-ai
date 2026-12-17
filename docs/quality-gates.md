@@ -21,6 +21,21 @@ These commands do not start containers or require `.env.local`; the Compose chec
 uses the synthetic example. Environment variables already set in the shell can
 override `.env.example`.
 
+FND-04 also provides a plan-only infrastructure check:
+
+```powershell
+python tools/check_iac.py
+docker run --rm -v "${PWD}:/workspace" -w /workspace hashicorp/terraform:1.13.5 fmt -check -recursive infra/terraform
+docker run --rm -v "${PWD}:/workspace" -w /workspace hashicorp/terraform:1.13.5 -chdir=infra/terraform init -backend=false
+docker run --rm -v "${PWD}:/workspace" -w /workspace hashicorp/terraform:1.13.5 -chdir=infra/terraform validate
+docker run --rm -v "${PWD}:/workspace" -w /workspace hashicorp/terraform:1.13.5 -chdir=infra/terraform plan -input=false -refresh=false -lock=false
+```
+
+These commands validate the providerless FND-04 fixture only. They do not
+authenticate to Azure, create state, apply changes or provision resources. The
+approved [infrastructure runbook](infrastructure-runbook.md) defines future
+environment, state, OIDC, plan, drift and cleanup procedures.
+
 The documentation check lists Git-tracked and unignored new Markdown files. Its link
 inventory is built from Git-tracked files and unignored untracked files, not arbitrary
 files present on the host. A link target must be in that inventory and remain inside
@@ -42,6 +57,11 @@ The [Repository quality workflow](../.github/workflows/quality.yml) runs the sam
 three checks on pull requests and pushes to `main`. It uses read-only repository
 permissions and does not deploy or use application secrets. The job reports the
 `Repository quality` check.
+
+The separate [Infrastructure plan-only guardrails workflow](../.github/workflows/infrastructure.yml)
+runs the static infrastructure guardrail checker and the providerless Terraform
+format, init, validate and plan sequence. It uses read-only repository permissions
+and contains no apply or destroy command.
 
 A workflow does **not** make a check required. After the workflow has run on a
 branch, a repository administrator must separately configure branch protection or

@@ -18,6 +18,12 @@ This is the traceability baseline for [approved requirements](../requirements.md
 - **AC-FND-01 / TC-FND-01.** The [independent walkthrough](../progress.md#fnd-01-evidence) verified the contributor path in a clean checkout of `88def29`. The corrected working tree distinguishes planned projects from existing files and passes documentation and configuration checks. The boundary diagram preserves server authority under D142.
 - **Limit.** Runtime NFRs require implementation and test evidence in later tasks. FND-01 has no runnable application components.
 
+### FND-02 — Reproducible local development
+
+- D067, D068, TECH-02 and TECH-10 cover local PostgreSQL with [Compose](../../compose.yaml) before cloud deployment.
+- NFR-01 covers loopback publication, a required local password, the [disposable template](../../.env.example) and [Git exclusions](../../.gitignore). Application authorization remains with later tasks.
+- AC-FND-02 and TC-FND-02 passed. The [local setup guide](../local-development.md) was verified on [Windows and a fresh Ubuntu VM](../progress.md#fnd-02-evidence) for PostgreSQL startup, health, persistence, disposable reset and cleanup.
+
 ## Requirement → decision → task → acceptance → test
 
 | Requirement | Approved decision(s) | Implementation task(s) | Acceptance evidence | Test evidence |
@@ -110,7 +116,7 @@ This ordered ledger is intentionally non-overlapping. Every integer from 001 to 
 
 | NFR | Implementation tasks | Acceptance / test evidence |
 |---|---|---|
-| NFR-01 Security | AUTH-01–03, REAL-01, TST-03, AZ-02/03, PROD-01 | AC-AUTH-01–03, AC-REAL-01, AC-TST-03, AC-AZ-02/03, AC-PROD-01; TC-AUTH, TC-REAL, TC-TST-03, TC-AZ, TC-PROD-01 |
+| NFR-01 Security | FND-02, AUTH-01–03, REAL-01, TST-03, AZ-02/03, PROD-01 | AC-FND-02, AC-AUTH-01–03, AC-REAL-01, AC-TST-03, AC-AZ-02/03, AC-PROD-01; TC-FND-02, TC-AUTH, TC-REAL, TC-TST-03, TC-AZ, TC-PROD-01 |
 | NFR-02 Correctness | DB-01, API-01, LED/EXP/PART/ADJ/SET, TST-01/02 | AC-DB-01, AC-API-01, domain ACs, AC-TST-01/02; TC-DB/API, TC-LED/EXP/PART/ADJ/SET, approved simulations |
 | NFR-03 Privacy | UX-01, SHR-01, PRV-01/02, CV-01, AI-01/04, TST-03 | AC-UX-01, AC-SHR-01, AC-PRV-01/02, AC-CV-01, AC-AI-01/04; TC-UX-01, TC-SHR, TC-PRV, TC-CV, TC-AI, T18 |
 | NFR-04 Reliability | REAL-01, SET-05, AZ-02/03, PRV-02, PROD-02 | AC-REAL-01, AC-SET-05, AC-AZ-02/03, AC-PRV-02, AC-PROD-02; TC reconnect/idempotency/restore/load |

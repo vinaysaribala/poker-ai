@@ -6,7 +6,7 @@ documented as running application components until API-01 and a web task create 
 
 ## Prerequisites
 
-- Docker Desktop or Docker Engine with Docker Compose v2.
+- Docker Desktop or Docker Engine with Docker Compose supporting `up --wait --wait-timeout` (check `docker compose up --help`).
 - A repository checkout.
 
 Docker Compose is the approved local-only topology (TECH-10). No Azure resource,
@@ -14,22 +14,22 @@ identity provider, paid service or real player data is used.
 
 ## Initial setup
 
-From the repository root:
+From the repository root, choose one shell. Skip the copy if you already have an `.env.local` file.
 
 ```bash
 cp .env.example .env.local
-docker compose --env-file .env.local up -d postgres
+docker compose --env-file .env.local up -d --wait --wait-timeout 120 postgres
 docker compose --env-file .env.local ps
-docker compose --env-file .env.local logs -f postgres
+docker compose --env-file .env.local logs --tail=50 postgres
 ```
 
 On Windows PowerShell, copy the template with:
 
 ```powershell
 Copy-Item .env.example .env.local
-docker compose --env-file .env.local up -d postgres
+docker compose --env-file .env.local up -d --wait --wait-timeout 120 postgres
 docker compose --env-file .env.local ps
-docker compose --env-file .env.local logs -f postgres
+docker compose --env-file .env.local logs --tail=50 postgres
 ```
 
 The password in `.env.example` is deliberately local-only and disposable. Do not copy
@@ -41,7 +41,8 @@ changing those values later does not update an existing database.
 
 ## Service health
 
-Wait until the `postgres` service reports `(healthy)`:
+Startup waits up to 120 seconds for health. If it fails, inspect the logs before continuing.
+Confirm that the `postgres` service reports `(healthy)`:
 
 ```bash
 docker compose --env-file .env.local ps
@@ -59,18 +60,24 @@ with the configured `POSTGRES_USER` and `POSTGRES_DB`.
 ## Persistence check
 
 The named `postgres_data` volume persists PostgreSQL data across container restarts.
-With no application schema yet, verify the engine and volume using disposable SQL:
+Use a disposable database without an existing `fnd02_smoke` table. Substitute your configured
+user and database throughout if needed. Run each step only if the previous one succeeds.
 
 ```powershell
 docker compose --env-file .env.local exec postgres psql -U poker_ai -d poker_ai -c "CREATE TABLE fnd02_smoke (id integer PRIMARY KEY); INSERT INTO fnd02_smoke VALUES (1);"
-docker compose --env-file .env.local restart postgres
+docker compose --env-file .env.local stop postgres
+docker compose --env-file .env.local up -d --wait --wait-timeout 120 postgres
 docker compose --env-file .env.local ps
+```
+
+Continue only after startup succeeds and the service reports `(healthy)`. Expect one row with ID `1`.
+
+```powershell
 docker compose --env-file .env.local exec postgres psql -U poker_ai -d poker_ai -c "SELECT * FROM fnd02_smoke;"
 ```
 
-Wait until PostgreSQL is healthy after the restart; the query should return `1`.
-Use only a disposable database without an existing `fnd02_smoke` table. Remove the
-smoke table when the smoke test is complete:
+For a clean-machine test, keep the table for the reset check below. Otherwise, remove only
+the table you created:
 
 ```powershell
 docker compose --env-file .env.local exec postgres psql -U poker_ai -d poker_ai -c "DROP TABLE fnd02_smoke;"
@@ -91,14 +98,28 @@ Remove containers and network state while preserving the database volume:
 docker compose --env-file .env.local down
 ```
 
-Delete disposable local data and recreate a clean database:
+**Destructive reset.** Proceed only if all database data in this Compose project may be discarded.
+Delete the volume and recreate the database:
 
 ```bash
 docker compose --env-file .env.local down -v
-docker compose --env-file .env.local up -d postgres
+docker compose --env-file .env.local up -d --wait --wait-timeout 120 postgres
 ```
 
-Use `down -v` only when all local database data may be discarded.
+## Clean-machine smoke test (TC-FND-02)
+
+On a fresh machine or VM with a new checkout and no existing project data, follow initial
+setup, service health and the persistence check. Leave the synthetic table in place.
+Run the destructive reset above only in that disposable project. After healthy startup,
+verify that the table is gone. The result must be `t`.
+
+```powershell
+docker compose --env-file .env.local exec postgres psql -U poker_ai -d poker_ai -Atc "SELECT to_regclass('public.fnd02_smoke') IS NULL;"
+```
+
+Clean up the disposable project with `docker compose --env-file .env.local down -v`.
+Record the checkout revision, OS, Docker and Compose versions, image pull, health,
+row before reset, table absence after reset and cleanup in [progress](progress.md).
 
 ## API and web services
 

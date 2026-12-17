@@ -2,7 +2,7 @@
 
 ## Current status
 
-**Stage:** M0 — FND-01 complete; FND-02 in progress (local development configuration only). No application source code has been created.
+**Stage:** M0 in progress. FND-01 and FND-02 are complete. No application source code has been created.
 
 - Approved decisions: D001–D145.
 - Business simulations: financial, expense distribution, rejoining/reversals, statistical reporting and payment optimization have been approved; outstanding simulation discrepancies: **0**.
@@ -15,7 +15,7 @@
 
 | Milestone | Status | Exit evidence still required |
 |---|---|---|
-| M0 Local development foundation | In progress — FND-01 complete | FND-02–04, local health/checks and plan-only IaC validation remain. |
+| M0 Local development foundation | In progress — FND-01 and FND-02 complete | FND-03, FND-04, API-01 foundation, DB-01 baseline and remaining [M0 checks](roadmap/milestones.md) are pending. |
 | M1 Responsive React UI prototype | Planned | Synthetic walkthrough at responsive breakpoints with accessibility checks. |
 | M2 Functional online core | Planned | Identity proof, role/cross-group matrix, group/game flow and realtime resync. |
 | M3 Financial and settlement validation | Planned | Both statistical bases, local recovery, security, sharing, financial fixtures and optimizer oracle pass. |
@@ -79,5 +79,31 @@ When implementation is authorized, update this file after each milestone with th
 | MR-06–07 | Q16 gates AI and speech. Q17 gates vision and training. Q18 governs future ordering. |
 | LR-01–02 | Scope task references to applicable decisions. Issue titles and branches are optional. |
 
-M0 remains in progress. FND-02 added `compose.yaml`, `.env.example`, `.gitignore`, the local-development guide and learning notes. On the existing Windows development machine, Docker Compose validated the configuration, started PostgreSQL healthy on loopback, and confirmed readiness. A separately named disposable Compose project preserved a synthetic row through stop/start and lost it after a volume reset; its resources were removed. The main local database volume was not reset. A clean-machine smoke test remains outstanding, so FND-02 is not yet complete. API health remains an M0 integration check for API-01. FND-03, FND-04 and the remaining M0 evidence are not complete. No product decision was added or reopened.
+## FND-02 evidence
 
+On 2026-12-17, a fresh export of `26a1062` with the revised [setup guide](local-development.md)
+was tested on the existing Windows host with Docker Engine 29.10.2, Compose v5.8.1 and
+the cached `postgres:16-alpine` image. A separate project used a new volume, a copy of
+`.env.example` as `.env.local` and loopback port 35432.
+
+- Compose configuration passed. Startup reached healthy status and `pg_isready` accepted connections.
+- The synthetic row returned ID `1` after stop and health-checked startup.
+- After volume removal and recreation, the table absence check returned `t`.
+- The disposable container, network and volume were removed. The main service remained healthy on port 5432.
+
+### Clean-machine validation
+
+AC-FND-02 and TC-FND-02 passed on 2026-12-17. The developer supplied terminal output
+from a fresh Ubuntu Server 24.04.5 LTS Hyper-V VM with Docker Engine 29.1.3 and
+Compose 2.40.3. The VM used an archive of the tracked files at `26a1062` with the
+documentation corrections. Docker commands ran with `sudo`.
+
+- Copying `.env.example` to `.env.local` and validating Compose succeeded. Docker pulled
+  `postgres:16-alpine`, created the network and volume, and reported a healthy service
+  on `127.0.0.1:5432`. The readiness probe accepted connections.
+- SQL returned ID `1` from `fnd02_smoke` before and after stopping and starting PostgreSQL.
+- After `down -v` and healthy startup on a new volume, the table absence query returned `t`.
+- Final cleanup removed the container, network and volume. Compose and Docker listed
+  no remaining project containers or volumes.
+
+API health remains an M0 integration check under API-01.

@@ -1,0 +1,7 @@
+**/bin/
+**/obj/
+.git/
+.env
+.env.local
+.env.*.local
+contracts/typescript/node_modules/

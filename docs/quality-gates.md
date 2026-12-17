@@ -93,3 +93,18 @@ API-01 and web implementation tasks must introduce their actual formatter, lint,
 type/build and unit-test commands as applicable. Run those same commands locally
 and in CI, keeping failures visible. Integration, accessibility and security tests
 belong to the tasks and milestone gates that implement those capabilities.
+
+API-01 currently adds these mirrored local/CI commands:
+
+```powershell
+dotnet restore Poker.slnx
+dotnet format Poker.slnx --verify-no-changes
+dotnet build Poker.slnx --configuration Release --no-restore
+dotnet test Poker.slnx --configuration Release --no-build
+docker compose --env-file .env.example config --quiet
+```
+
+The API integration tests use in-process ASP.NET Core hosting and synthetic data.
+They do not require PostgreSQL or cloud services. The exported OpenAPI document
+and generated TypeScript contract are reviewed under API-01; generation is not
+authority over server validation or authorization.

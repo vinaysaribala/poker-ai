@@ -2,13 +2,13 @@
 
 ## Current status
 
-**Stage:** M0 — FND-01 complete (repository documentation/configuration only). No application source code has been created.
+**Stage:** M0 — FND-01 complete; FND-02 in progress (local development configuration only). No application source code has been created.
 
 - Approved decisions: D001–D145.
 - Business simulations: financial, expense distribution, rejoining/reversals, statistical reporting and payment optimization have been approved; outstanding simulation discrepancies: **0**.
 - Roadmap revised under the approved review package. CR-01–03, HR-01–08, MR-01–07 and LR-01–03 are addressed in planning. Implementation evidence is outstanding.
 - Existing application: remains read-only; no legacy application files changed.
-- New repository: no application code, dependencies or migrations added. FND-01 added repository documentation and `.editorconfig` only.
+- New repository: no application code, dependencies or migrations added. FND-01 added repository documentation and `.editorconfig`; FND-02 added PostgreSQL Compose configuration, local-only environment guidance and setup documentation.
 - FND-01 was committed locally as `88def29`. The independent review and corrections created no commit, push, GitHub issue or Azure resource.
 
 ## Milestone status
@@ -79,5 +79,5 @@ When implementation is authorized, update this file after each milestone with th
 | MR-06–07 | Q16 gates AI and speech. Q17 gates vision and training. Q18 governs future ordering. |
 | LR-01–02 | Scope task references to applicable decisions. Issue titles and branches are optional. |
 
-M0 remains in progress. FND-02 is the next backlog task, but it has not started; no work beyond FND-01 was performed. No product decision was added or reopened.
+M0 remains in progress. FND-02 added `compose.yaml`, `.env.example`, `.gitignore`, the local-development guide and learning notes. On the existing Windows development machine, Docker Compose validated the configuration, started PostgreSQL healthy on loopback, and confirmed readiness. A separately named disposable Compose project preserved a synthetic row through stop/start and lost it after a volume reset; its resources were removed. The main local database volume was not reset. A clean-machine smoke test remains outstanding, so FND-02 is not yet complete. API health remains an M0 integration check for API-01. FND-03, FND-04 and the remaining M0 evidence are not complete. No product decision was added or reopened.
 

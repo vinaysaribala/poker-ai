@@ -18,12 +18,19 @@ The approved architecture remains in the [high-level design](high-level-design.m
 │   ├── learning/                    # Mentor-led learning notes
 │   └── *.md                         # Approved requirements, design and evidence
 ├── .editorconfig
+├── .env.example
+├── .gitignore
+├── compose.yaml                     # Local PostgreSQL service and volume
 ├── AGENTS.md
 ├── PLANS.md
 └── README.md
 ```
 
 `docs/adr/` and `docs/learning/` are documentation locations. There are currently no runnable application components, so there are no app run/build/test commands to provide. The `src/`, `web/`, native, vision, test and infrastructure paths in the target map are not present until their approved implementation tasks create them; each task must add runnable commands when it creates a component.
+
+FND-02 provides a local PostgreSQL Compose service and the [local development guide](local-development.md).
+API and web Compose services are deliberately absent until their owning tasks create
+runnable projects.
 
 ## Target logical layout
 

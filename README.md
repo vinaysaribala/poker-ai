@@ -35,3 +35,7 @@ See the [high-level design](docs/high-level-design.md) for system boundaries and
 ## Getting started
 
 For project orientation, read this README and the [repository/solution map](docs/solution-structure.md), then follow [AGENTS.md](AGENTS.md) and the phase/task acceptance criteria in [PLANS.md](PLANS.md). Read the [decision register](docs/decision-register.md) and [requirements](docs/requirements.md) before changing behavior. Resolve applicable open questions and obtain required approval before implementation. The legacy analysis documents observed behavior only. Do not copy legacy data or credentials.
+
+To start the approved local PostgreSQL dependency, follow [Local development](docs/local-development.md).
+At this stage, Docker Compose provides the database only; API and web commands are
+available only after their approved implementation tasks create those projects.

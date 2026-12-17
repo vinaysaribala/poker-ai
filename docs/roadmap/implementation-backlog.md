@@ -30,6 +30,7 @@ This backlog is a planning artifact, not authorization to start implementation. 
 - **DoD:** common DoD plus architecture map and contributor path reviewed.
 
 ### FND-02 — Define reproducible local development
+- **Status:** In progress — local PostgreSQL health, persistence and disposable reset passed on the development machine; clean-machine smoke evidence remains outstanding.
 - **Feature / requirements / decisions:** Foundation; NFR-01; D067, D068.
 - **Description / deliverables:** Specify Docker Compose local dependencies and repeatable commands for PostgreSQL, API and web; document environment-variable setup without storing secrets.
 - **Components:** Compose topology, local setup guide, health checks, sample non-sensitive config.

@@ -58,6 +58,7 @@ This backlog is a planning artifact, not authorization to start implementation. 
 - **DoD:** common DoD plus sample CI evidence.
 
 ### FND-04 — Prepare infrastructure-as-code and release guardrails
+- **Status:** In progress — local guardrail documentation and static plan-only fixture are being implemented; hosted workflow evidence remains separate.
 - **Feature / requirements / decisions:** Foundation; NFR-06; D067–D068, D140–D142.
 - **Description / deliverables:** Define Terraform module/environment conventions, state security, approval gates, drift handling and destroy/cleanup procedure; do not apply or provision.
 - **Components:** infrastructure plan, environment separation, state and release runbook.

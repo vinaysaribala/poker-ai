@@ -1,0 +1,30 @@
+name: Infrastructure plan-only guardrails
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  terraform-static:
+    name: Terraform static plan-only validation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Check plan-only guardrails
+        run: python3 tools/check_iac.py
+      - name: Format Terraform fixture
+        run: docker run --rm -v "${{ github.workspace }}:/workspace" -w /workspace hashicorp/terraform:1.13.5 fmt -check -recursive infra/terraform
+      - name: Initialize Terraform fixture
+        run: docker run --rm -v "${{ github.workspace }}:/workspace" -w /workspace hashicorp/terraform:1.13.5 -chdir=infra/terraform init -backend=false
+      - name: Validate Terraform fixture
+        run: docker run --rm -v "${{ github.workspace }}:/workspace" -w /workspace hashicorp/terraform:1.13.5 -chdir=infra/terraform validate
+      - name: Plan Terraform fixture
+        run: docker run --rm -v "${{ github.workspace }}:/workspace" -w /workspace hashicorp/terraform:1.13.5 -chdir=infra/terraform plan -input=false -refresh=false -lock=false

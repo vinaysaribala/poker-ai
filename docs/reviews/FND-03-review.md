@@ -126,3 +126,78 @@ notice for the pinned checkout action. It did not affect the successful check.
 
 **Ready for merge; not merged.** AC-FND-03, TC-FND-03 and all four approved
 findings are verified. No subsequent task is authorized by this revalidation.
+
+## 2026-12-17 — Independent Codex revalidation
+
+Reviewed FND-03 from `90def90` through PR #1 head `c431924`. Local checks included
+the working tree. Uncommitted assistant workflow edits were outside the task scope.
+
+| Finding | Result | Evidence |
+|---|---|---|
+| FND03-R01 | Resolved | Active ruleset 29835112 requires strict Repository quality checks on main with no bypass actors. |
+| FND03-R02 | Resolved | Inline examples were skipped while a missing real link on the same line was reported. |
+| FND03-R03 | Resolved | Checkout escape and re-entry rejected, valid internal parent link accepted, ignored and untracked inventory tests passed. |
+| FND03-R04 | Resolved | Learning notes lines 36–51 explain cache costs, invalidation, trust and future adoption. |
+
+AC-FND-03 and TC-FND-03 passed for the PR. GitHub CLI confirmed the deliberate
+documentation failure in run 50124875290 and passing runs 50125037684,
+50125628979 and 50127197300. The earlier reviewer recorded the historical
+blocked state. PR #1 was open and CLEAN at this check.
+
+The three [documented commands](../quality-gates.md) passed locally with 11
+unit tests, 50 Markdown files and Compose exit 0 despite a local Docker config
+access warning. `git diff --check 90def90` passed.
+
+### FND03-R05 — P2 Medium — Open — Unstaged asset deletion passes locally
+
+`tools/check_docs.py:91,148–149,159`. In a temporary Git repository, adding
+README.md and its linked logo.png to the index and then deleting the image from
+disk yielded no errors. Staging the deletion yielded a missing-target error.
+The cached inventory still contains the deleted path, so a developer checking
+before staging can see a false pass. Require an existing target as well as
+inventory membership and add a regression covering both deletion states.
+
+**Ready with caveats.** The required hosted gate works. R05 affects local feedback
+before staging. No correction, merge or subsequent task was authorized here.
+
+## 2026-12-17 — FND03-R05 revalidation
+
+**Scope:** Fixed only the R05 stale-inventory behavior in the Markdown link
+checker. The checker now requires the resolved target to exist on disk as well as
+to belong to the tracked/unignored repository inventory. Existing repository
+boundary checks are unchanged.
+
+### Finding status
+
+| Finding | Result | Evidence |
+|---|---|---|
+| FND03-R05 — Unstaged asset deletion passes locally | Resolved | New regression tests confirm both an unstaged deleted asset still listed in Git's cached inventory and a staged asset deletion are reported as missing link targets. |
+| Existing repository boundary protections | Preserved | The existing path escape, host-only file, and valid in-repository parent/sibling regression tests continue to pass. |
+
+### Validation
+
+| Command | Result |
+|---|---|
+| `python -m unittest discover -s tools/tests -p "test_*.py"` | 13 tests passed, including both deletion regressions. |
+| `python tools/check_docs.py` | 50 Markdown files passed. |
+| `docker compose --env-file .env.example config --quiet` | Passed. |
+| `git diff --check` | Passed. |
+
+**Decision:** R05 is resolved. No commit, push, merge, or FND-04 work was done.
+
+## 2026-12-17 — Independent Codex revalidation of FND03-R05
+
+**Resolved locally.** Reviewed the checker and two new tests against `c431924`.
+In a separate temporary Git repository, the checker returned 0 with the linked
+image present, 1 after deletion, 1 after staging the deletion and 0 after
+restoring the image. R01–R04 remain resolved. No new findings.
+
+All three [local quality commands](../quality-gates.md) passed with 13 tests,
+50 Markdown files and Compose exit 0 despite a Docker configuration access
+warning. `git diff --check` passed.
+
+**Ready with caveats.** Prior AC-FND-03 and TC-FND-03 evidence stands. GitHub
+confirmed strict ruleset 29835112 remains active without bypass actors. PR #1
+was open and CLEAN with successful run 50127197300 at `c431924`. That revision
+excludes the uncommitted R05 fix and tests. Hosted validation of the updated
+revision is pending. No publication, merge or task change was authorized.

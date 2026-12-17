@@ -2,7 +2,7 @@
 
 ## Current status
 
-**Stage:** M0 in progress. FND-01 and FND-02 are complete. No application source code has been created.
+**Stage:** M0 in progress. FND-01, FND-02 and FND-03 are complete. No application source code has been created.
 
 - Approved decisions: D001–D145.
 - Business simulations: financial, expense distribution, rejoining/reversals, statistical reporting and payment optimization have been approved; outstanding simulation discrepancies: **0**.
@@ -15,7 +15,7 @@
 
 | Milestone | Status | Exit evidence still required |
 |---|---|---|
-| M0 Local development foundation | In progress — FND-01 and FND-02 complete | FND-03, FND-04, API-01 foundation, DB-01 baseline and remaining [M0 checks](roadmap/milestones.md) are pending. |
+| M0 Local development foundation | In progress — FND-01–03 complete | FND-04, API-01 foundation, DB-01 baseline and remaining [M0 checks](roadmap/milestones.md) are pending. |
 | M1 Responsive React UI prototype | Planned | Synthetic walkthrough at responsive breakpoints with accessibility checks. |
 | M2 Functional online core | Planned | Identity proof, role/cross-group matrix, group/game flow and realtime resync. |
 | M3 Financial and settlement validation | Planned | Both statistical bases, local recovery, security, sharing, financial fixtures and optimizer oracle pass. |
@@ -35,6 +35,29 @@
 - **Independent review.** The original commit had an extra blank line at the end of the learning notes. The follow-up corrects that and the evidence record, labels Expo and FastAPI as candidates and explains editor versus Git line endings. No Git conversion policy changed.
 - **TC-FND-01.** The corrected tree passes relative link, Markdown fence, EditorConfig and whitespace checks. Compare the full task with `git diff --check fe1f72b`. The boundary walkthrough confirms D142 ownership and no client or model authority over financial operations.
 - **Scope.** No application project exists to build or test. M0 remains in progress.
+
+## FND-03 evidence
+
+The [quality-gate guide](quality-gates.md) and repository workflow define matching
+local and CI checks for documentation, checker tests and Compose configuration.
+All three local commands passed; the GitHub workflow passed on the feature branch.
+An approved broken-link probe failed the hosted `Repository quality` check, and
+GitHub marked the PR `BLOCKED`. The active `Require Repository quality on main`
+ruleset requires that check with strict status checks and no bypass actors. After
+repair, the hosted check passed and the PR became merge-eligible (`CLEAN`). The
+temporary probe was removed; see the dated [review revalidation](reviews/FND-03-review.md)
+for run IDs and final-tree evidence. FND-03 acceptance criteria are verified; the
+PR remains unmerged.
+
+## AI-assisted workflow configuration
+
+Shared mentor-led implementation and independent review procedures are in
+`docs/workflows/`. Copilot repository instructions and task prompts are in
+`.github/`; four repository-scoped Codex skills are in `.agents/skills/`. These
+configuration changes do not implement FND-03, change application functionality,
+or change approved product decisions. Copilot prompt discovery and Codex skill
+discovery require manual verification in their respective clients; GitHub merge
+protection remains a separate administrator configuration.
 
 ## Open decisions and blockers
 

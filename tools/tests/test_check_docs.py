@@ -138,6 +138,53 @@ class CheckMarkdownTests(unittest.TestCase):
             self.assertIn(Path("untracked.md"), files)
             self.assertNotIn(Path("ignored.md"), files)
 
+    def test_unstaged_asset_deletion_is_reported(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            (root / "README.md").write_text("[logo](logo.png)\n", encoding="utf-8")
+            (root / "logo.png").write_bytes(b"image")
+            subprocess.run(
+                ["git", "add", "README.md", "logo.png"],
+                cwd=root,
+                check=True,
+            )
+
+            (root / "logo.png").unlink()
+            files = _repository_files(root)
+
+            self.assertIn(Path("logo.png"), files)
+            errors = check_markdown(root / "README.md", root, files)
+            self.assertEqual(len(errors), 1)
+            self.assertIn("missing repository link target", errors[0])
+            self.assertIn("logo.png", errors[0])
+
+    def test_staged_asset_deletion_is_reported(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            (root / "README.md").write_text("[logo](logo.png)\n", encoding="utf-8")
+            (root / "logo.png").write_bytes(b"image")
+            subprocess.run(
+                ["git", "add", "README.md", "logo.png"],
+                cwd=root,
+                check=True,
+            )
+
+            (root / "logo.png").unlink()
+            subprocess.run(
+                ["git", "add", "-u", "--", "logo.png"],
+                cwd=root,
+                check=True,
+            )
+            files = _repository_files(root)
+
+            self.assertNotIn(Path("logo.png"), files)
+            errors = check_markdown(root / "README.md", root, files)
+            self.assertEqual(len(errors), 1)
+            self.assertIn("missing repository link target", errors[0])
+            self.assertIn("logo.png", errors[0])
+
 
 if __name__ == "__main__":
     unittest.main()

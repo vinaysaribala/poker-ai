@@ -31,6 +31,8 @@ See the [high-level design](docs/high-level-design.md) for system boundaries and
 - [Implementation phases](PLANS.md) and [learning roadmap](docs/learning-roadmap.md).
 - [Implementation ADR index](docs/adr/README.md) records future technical choices without replacing approved decisions.
 - [Contributor guidance](AGENTS.md) and [Copilot instructions](.github/copilot-instructions.md).
+- [AI-assisted development workflows](docs/workflows/README.md) standardize task work
+  and independent review across Copilot and Codex.
 
 ## Getting started
 
@@ -39,3 +41,5 @@ For project orientation, read this README and the [repository/solution map](docs
 To start the approved local PostgreSQL dependency, follow [Local development](docs/local-development.md).
 At this stage, Docker Compose provides the database only; API and web commands are
 available only after their approved implementation tasks create those projects.
+
+Run the current repository checks using the [quality-gate guide](docs/quality-gates.md).

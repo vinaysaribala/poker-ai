@@ -88,7 +88,10 @@ def check_markdown(
             except (OSError, ValueError):
                 errors.append(f"{path}:{number}: link target escapes repository: {target}")
                 continue
-            if not _is_repository_target(repo_relative, repository_files):
+            if not destination.exists() or not _is_repository_target(
+                repo_relative,
+                repository_files,
+            ):
                 errors.append(f"{path}:{number}: missing repository link target: {target}")
 
     if fence is not None:

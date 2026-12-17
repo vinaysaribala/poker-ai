@@ -45,16 +45,16 @@ permissions and does not deploy or use application secrets. The job reports the
 
 A workflow does **not** make a check required. After the workflow has run on a
 branch, a repository administrator must separately configure branch protection or
-a ruleset for `main` to require pull requests and the `Repository quality` status
-check, with bypass privileges constrained as appropriate. Confirm the exact status
-name shown by GitHub before selecting it. Repository settings are not changed by
-this task.
+a ruleset for `main` to require the `Repository quality` status check, with bypass
+privileges constrained as appropriate. The active ruleset `Require Repository
+quality on main` requires this exact check with strict status checks and no bypass
+actors.
 
 To prove the gate, use an approved test pull request with a deliberately broken
 local Markdown link. Verify the check fails and GitHub blocks the merge for a user
 without bypass privileges. Fix the link, verify the check passes and record both
-results. Do not merge a broken change. CI execution and merge-block evidence remain
-outstanding until a workflow is pushed and this test is performed.
+results. The FND-03 review record documents the hosted failure, blocked PR, repaired
+link, passing check and resulting merge eligibility. Do not merge a broken change.
 
 ## Troubleshooting
 

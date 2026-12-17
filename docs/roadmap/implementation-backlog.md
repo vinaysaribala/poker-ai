@@ -44,6 +44,7 @@ This backlog is a planning artifact, not authorization to start implementation. 
 - **DoD:** common DoD plus verified setup guide.
 
 ### FND-03 — Define automated repository quality gates
+- **Status:** Complete — local and hosted checks passed; the required `Repository quality` check blocked a PR with an intentional broken link, then passed after repair.
 - **Feature / requirements / decisions:** Foundation; NFR-01, NFR-05; D067–D068.
 - **Description / deliverables:** Specify format/lint/type/build/unit-test and documentation checks by project; keep CI fast and deterministic.
 - **Components:** workflow design, test commands, quality-gate documentation.

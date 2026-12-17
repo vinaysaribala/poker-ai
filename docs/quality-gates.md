@@ -1,0 +1,75 @@
+# Repository quality gates
+
+FND-03 establishes checks for the current documentation-only repository and local
+Compose configuration. There are no API or web projects to lint, type-check, build
+or test yet. Their owning tasks must add local commands and corresponding CI steps
+when those projects exist.
+
+## Run locally
+
+Prerequisites: Git, Python 3.9 or later and Docker Compose. From the repository root,
+run each command and stop if it fails:
+
+```powershell
+python -m unittest discover -s tools/tests -p "test_*.py"
+python tools/check_docs.py
+docker compose --env-file .env.example config --quiet
+```
+
+On systems where Python 3 is named `python3`, replace `python` with `python3`.
+These commands do not start containers or require `.env.local`; the Compose check
+uses the synthetic example. Environment variables already set in the shell can
+override `.env.example`.
+
+The documentation check lists Git-tracked and unignored new Markdown files. Its link
+inventory is built from Git-tracked files and unignored untracked files, not arbitrary
+files present on the host. A link target must be in that inventory and remain inside
+the repository; `..` references are allowed when they stay within its boundary.
+Ignored files and host-only files are not valid targets. A new untracked target can
+pass locally, so include it in the change; CI will reject a target absent from the
+checkout.
+
+The checker skips links inside fenced code blocks and matched inline code spans. It
+checks UTF-8 readability and closed fenced blocks, but does not validate anchors,
+external URLs, multi-line inline code spans, or every Markdown syntax variation.
+Tests cover missing links, inline examples, repository-boundary paths, unavailable
+targets and fences. The Compose command validates configuration, not PostgreSQL
+health or persistence; see [local development](local-development.md) for runtime checks.
+
+## CI and merge protection
+
+The [Repository quality workflow](../.github/workflows/quality.yml) runs the same
+three checks on pull requests and pushes to `main`. It uses read-only repository
+permissions and does not deploy or use application secrets. The job reports the
+`Repository quality` check.
+
+A workflow does **not** make a check required. After the workflow has run on a
+branch, a repository administrator must separately configure branch protection or
+a ruleset for `main` to require the `Repository quality` status check, with bypass
+privileges constrained as appropriate. The active ruleset `Require Repository
+quality on main` requires this exact check with strict status checks and no bypass
+actors.
+
+To prove the gate, use an approved test pull request with a deliberately broken
+local Markdown link. Verify the check fails and GitHub blocks the merge for a user
+without bypass privileges. Fix the link, verify the check passes and record both
+results. The FND-03 review record documents the hosted failure, blocked PR, repaired
+link, passing check and resulting merge eligibility. Do not merge a broken change.
+
+## Troubleshooting
+
+- For a missing Markdown target, resolve the path relative to the Markdown file;
+  include the target in the change if it is new.
+- For an unclosed fence, match the opening backtick or tilde marker and length.
+- For a Compose validation error, check the example values and Compose version
+  without printing real environment files or credentials.
+- If CI does not appear or block a merge, inspect the workflow run and the applicable
+  branch rules, including bypass permissions. A locally passing command is not
+  evidence of a required GitHub check.
+
+## Future project checks
+
+API-01 and web implementation tasks must introduce their actual formatter, lint,
+type/build and unit-test commands as applicable. Run those same commands locally
+and in CI, keeping failures visible. Integration, accessibility and security tests
+belong to the tasks and milestone gates that implement those capabilities.

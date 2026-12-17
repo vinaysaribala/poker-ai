@@ -12,6 +12,9 @@ This roadmap operationalizes the approved baseline; it does not change it. Decis
 - [Learning roadmap](docs/roadmap/learning-roadmap.md)
 - [Azure costs and deployment stages](docs/roadmap/azure-cost-roadmap.md)
 - [Testing and simulation roadmap](docs/roadmap/testing-roadmap.md)
+- [Mentor-led development workflow](docs/workflows/development-workflow.md)
+- [Independent code-review workflow](docs/workflows/code-review-workflow.md)
+- [AI assistant prompts and Codex skills](docs/workflows/README.md)
 
 ## Delivery sequence
 

@@ -11,12 +11,18 @@ The approved architecture remains in the [high-level design](high-level-design.m
 ```text
 /
 ├── .github/
-│   └── copilot-instructions.md
+│   ├── copilot-instructions.md
+│   ├── prompts/                     # Reusable Copilot task prompts
+│   └── workflows/                   # Repository quality checks
+├── .agents/
+│   └── skills/                      # Repository-scoped Codex skills
 ├── docs/
 │   ├── adr/                         # Implementation decision index
 │   ├── roadmap/                     # Phases, backlog, tests and traceability
 │   ├── learning/                    # Mentor-led learning notes
+│   ├── workflows/                   # Shared assistant workflows
 │   └── *.md                         # Approved requirements, design and evidence
+├── tools/                           # Documentation checker and its tests
 ├── .editorconfig
 ├── .env.example
 ├── .gitignore

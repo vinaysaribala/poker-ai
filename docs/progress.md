@@ -15,7 +15,7 @@
 
 | Milestone | Status | Exit evidence still required |
 |---|---|---|
-| M0 Local development foundation | In progress — FND-01–03 complete | FND-04, API-01 foundation, DB-01 baseline and remaining [M0 checks](roadmap/milestones.md) are pending. |
+| M0 Local development foundation | In progress — FND-01–03 and DB-01 complete | FND-04, API-01 foundation and remaining [M0 checks](roadmap/milestones.md) are pending. |
 | M1 Responsive React UI prototype | Planned | Synthetic walkthrough at responsive breakpoints with accessibility checks. |
 | M2 Functional online core | Planned | Identity proof, role/cross-group matrix, group/game flow and realtime resync. |
 | M3 Financial and settlement validation | Planned | Both statistical bases, local recovery, security, sharing, financial fixtures and optimizer oracle pass. |
@@ -98,8 +98,7 @@ PR remains unmerged.
 
 ## DB-01 evidence
 
-- **Status:** In progress; local PostgreSQL migration and constraint evidence pass,
-  with independent review and hosted CI evidence still pending.
+- **Status:** Complete. Local migration/constraint evidence and hosted CI evidence pass.
 - **Artifacts:** `PokerDbContext`, baseline entity/configuration classes under
   [src/Poker.Infrastructure/Persistence](../src/Poker.Infrastructure/Persistence),
   [initial EF migration](../src/Poker.Infrastructure/Persistence/Migrations),
@@ -129,6 +128,9 @@ PR remains unmerged.
   player, financial or identity data was used.
 - **Scope:** No identity provider, API use cases, game/ledger behavior, migration
   deployment or cloud resource was added.
+- **Hosted CI:** [PR #4](https://github.com/vinaysaribala/poker-ai/pull/4) passed
+  both `Repository quality` and `Terraform static plan-only validation` checks.
+  The commit was `68dc43c10a92301cb04ddc3bbd3243850839c0eb`.
 
 ## AI-assisted workflow configuration
 

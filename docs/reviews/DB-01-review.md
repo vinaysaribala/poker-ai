@@ -539,3 +539,26 @@ transaction, and verify final owner/archive state with a fresh connection.
 - No `Task.Delay` synchronization remains in the R07 or shared-owner schedule.
 - PostgreSQL error assertions reject unrelated exceptions.
 - Hosted CI remains unverified; no branch push or pull request was created.
+
+## 2026-12-18 — Hosted CI and completion evidence
+
+### Scope
+
+The corrected DB-01 implementation was committed as `68dc43c10a92301cb04ddc3bbd3243850839c0eb`
+and published in [PR #4](https://github.com/vinaysaribala/poker-ai/pull/4).
+
+### Validation
+
+- `Repository quality` passed on hosted GitHub Actions.
+- `Terraform static plan-only validation` passed on hosted GitHub Actions.
+- PR #4 is mergeable and all reported status checks are successful.
+- R07 stale-snapshot automation passed 4/4 local theory cases.
+- The full local .NET suite passed 31/31 tests and Python suite passed 22/22 tests.
+- Migration drift, documentation, Compose, TypeScript and local migration replay
+  passed.
+
+### Decision
+
+**Complete locally and in hosted CI.** DB-01 acceptance and test evidence is
+verified. Hosted CI is not a merge or deployment approval. The M2 group
+creation journey and independent follow-up review remain separate gates.

@@ -113,7 +113,7 @@ This backlog is a planning artifact, not authorization to start implementation. 
 ## Phase B — Data, API, identity and online core
 
 ### DB-01 — Create relational model and migration baseline
-- **Status:** In progress — EF Core/PostgreSQL baseline, migration and disposable database tests are being implemented.
+- **Status:** Complete — EF Core/PostgreSQL baseline, migration, disposable database tests and hosted CI evidence passed.
 - **Feature / requirements / decisions:** Data; FR-01–FR-13, FR-19–FR-22, FR-25–FR-26; D001–D010, D042–D053, D065–D080, D081–D100, D126–D142.
 - **Description / deliverables:** Map approved entities, ownership, tenant/group boundaries, currencies, point precision, lifecycle, audit/versioning and retention to PostgreSQL/EF Core constraints and migrations.
 - **Components:** conceptual/logical schema, EF Core model, initial migrations, migration test plan.

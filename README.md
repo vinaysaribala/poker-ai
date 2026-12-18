@@ -43,7 +43,7 @@ At this stage, Docker Compose provides the database only; API and web commands a
 available only after their approved implementation tasks create those projects.
 
 Run the current repository checks using the [quality-gate guide](docs/quality-gates.md).
-API-01 establishes the first runnable ASP.NET Core foundation under [src/Poker.Api](src/Poker.Api);
+API-01 establishes the first runnable ASP.NET Core foundation under [backend/src/Poker.Api](backend/src/Poker.Api);
 run the [quality-gate guide](docs/quality-gates.md) for restore, format, build and contract tests.
 FND-04 preparation and the non-provisioning infrastructure boundary are documented in the
 [infrastructure runbook](docs/infrastructure-runbook.md).

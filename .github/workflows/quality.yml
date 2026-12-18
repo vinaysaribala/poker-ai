@@ -36,12 +36,12 @@ jobs:
           persist-credentials: false
       - name: Restore and format API
         run: |
-          dotnet restore Poker.slnx
-          dotnet format Poker.slnx --verify-no-changes
+          dotnet restore backend/Poker.slnx
+          dotnet format backend/Poker.slnx --verify-no-changes
       - name: Build and test API
         run: |
-          dotnet build Poker.slnx --configuration Release --no-restore
-          dotnet test Poker.slnx --configuration Release --no-build
+          dotnet build backend/Poker.slnx --configuration Release --no-restore
+          dotnet test backend/Poker.slnx --configuration Release --no-build
       - name: Check generated TypeScript contract
         working-directory: contracts/typescript
         run: |

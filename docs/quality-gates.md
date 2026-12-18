@@ -117,10 +117,10 @@ live API or the later UX-02 prototype.
 API-01 currently adds these mirrored local/CI commands:
 
 ```powershell
-dotnet restore Poker.slnx
-dotnet format Poker.slnx --verify-no-changes
-dotnet build Poker.slnx --configuration Release --no-restore
-dotnet test Poker.slnx --configuration Release --no-build
+dotnet restore backend/Poker.slnx
+dotnet format backend/Poker.slnx --verify-no-changes
+dotnet build backend/Poker.slnx --configuration Release --no-restore
+dotnet test backend/Poker.slnx --configuration Release --no-build
 docker compose --env-file .env.example config --quiet
 ```
 
@@ -133,10 +133,10 @@ DB-01 also runs real PostgreSQL integration tests:
 
 ```powershell
 docker compose --env-file .env.example up -d postgres
-dotnet test Poker.slnx --configuration Release --no-build
+dotnet test backend/Poker.slnx --configuration Release --no-build
 dotnet tool run dotnet-ef migrations script 0 Db01InitialBaseline `
-  --project src/Poker.Infrastructure/Poker.Infrastructure.csproj `
-  --startup-project src/Poker.Api/Poker.Api.csproj `
+  --project backend/src/Poker.Infrastructure/Poker.Infrastructure.csproj `
+  --startup-project backend/src/Poker.Api/Poker.Api.csproj `
   --context PokerDbContext `
   --idempotent
 ```

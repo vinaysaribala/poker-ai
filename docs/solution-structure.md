@@ -2,7 +2,7 @@
 
 ## Status
 
-The current repository contains project documentation and contributor guidance, not application source code. The target layout below records approved boundaries and illustrative folder locations; it does not mean those projects exist or authorize additional services, dependencies, cloud resources, or product decisions.
+The .NET solution lives in [backend](../backend), alongside the [React application](../web). Shared API contracts remain at the repository root.
 
 The approved architecture remains in the [high-level design](high-level-design.md), [low-level design](low-level-design.md), and [decision register](decision-register.md), especially D065–D070 and D142. This map is a navigation aid and does not change that baseline.
 
@@ -10,6 +10,12 @@ The approved architecture remains in the [high-level design](high-level-design.m
 
 ```text
 /
+├── backend/Poker.slnx
+├── backend/src/                     # API, Application, Domain and Infrastructure
+├── backend/tests/                   # API and database integration tests
+├── web/                             # React application and tests
+├── contracts/                       # OpenAPI and TypeScript
+├── infra/                           # Infrastructure definitions
 ├── .github/
 │   ├── copilot-instructions.md
 │   ├── prompts/                     # Reusable Copilot task prompts
@@ -26,24 +32,20 @@ The approved architecture remains in the [high-level design](high-level-design.m
 ├── .editorconfig
 ├── .env.example
 ├── .gitignore
-├── compose.yaml                     # Local PostgreSQL service and volume
+├── compose.yaml                     # Local services
 ├── AGENTS.md
 ├── PLANS.md
 └── README.md
 ```
 
-`docs/adr/` and `docs/learning/` are documentation locations. There are currently no runnable application components, so there are no app run/build/test commands to provide. The `src/`, `web/`, native, vision, test and infrastructure paths in the target map are not present until their approved implementation tasks create them; each task must add runnable commands when it creates a component.
-
-FND-02 provides a local PostgreSQL Compose service and the [local development guide](local-development.md).
-API and web Compose services are deliberately absent until their owning tasks create
-runnable projects.
+Run [quality checks](quality-gates.md) from the repository root. Moving the solution and projects together preserves relative project references. See the [local development guide](local-development.md) for Compose setup.
 
 ## Target logical layout
 
 The backend layout follows the proposal in [low-level design](low-level-design.md). Client, ML and infrastructure locations are illustrative organization, not new architecture decisions; confirm exact project paths when those phases are authorized.
 
 ```text
-src/
+backend/src/
 ├── Poker.Api/                         # ASP.NET Core host, auth, REST, SignalR, composition
 ├── BuildingBlocks/
 │   ├── Domain/                        # Framework-independent domain primitives
@@ -62,7 +64,7 @@ src/
 web/                                   # React, TypeScript, Vite, MUI, TanStack Query
 mobile/                                # React Native after MVP. Expo is a candidate.
 services/vision/                       # Future Python inference service. FastAPI is a candidate.
-tests/
+backend/tests/
 ├── Unit/
 ├── Integration/
 ├── Contract/

@@ -90,17 +90,17 @@ The initial EF Core migration creates:
   EF reloads affected group entities after membership writes.
 
 The migration is versioned with EF Core and has an idempotent SQL script at
-[Db01InitialBaseline.sql](../src/Poker.Infrastructure/Persistence/Migrations/Db01InitialBaseline.sql).
+[Db01InitialBaseline.sql](../backend/src/Poker.Infrastructure/Persistence/Migrations/Db01InitialBaseline.sql).
 Use the local tool manifest for migrations:
 
 ```powershell
 dotnet tool run dotnet-ef migrations add <MigrationName> `
-  --project src/Poker.Infrastructure/Poker.Infrastructure.csproj `
-  --startup-project src/Poker.Api/Poker.Api.csproj `
+  --project backend/src/Poker.Infrastructure/Poker.Infrastructure.csproj `
+  --startup-project backend/src/Poker.Api/Poker.Api.csproj `
   --context PokerDbContext
 dotnet tool run dotnet-ef migrations script 0 Db01InitialBaseline `
-  --project src/Poker.Infrastructure/Poker.Infrastructure.csproj `
-  --startup-project src/Poker.Api/Poker.Api.csproj `
+  --project backend/src/Poker.Infrastructure/Poker.Infrastructure.csproj `
+  --startup-project backend/src/Poker.Api/Poker.Api.csproj `
   --context PokerDbContext `
   --idempotent
 ```

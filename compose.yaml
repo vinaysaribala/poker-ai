@@ -4,7 +4,7 @@ services:
   api:
     build:
       context: .
-      dockerfile: src/Poker.Api/Dockerfile
+      dockerfile: backend/src/Poker.Api/Dockerfile
     restart: unless-stopped
     environment:
       ASPNETCORE_ENVIRONMENT: Development

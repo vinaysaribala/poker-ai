@@ -86,7 +86,7 @@ public sealed class ApiContractTests : IClassFixture<WebApplicationFactory<Progr
         var snapshotPath = Path.GetFullPath(
             Path.Combine(
                 AppContext.BaseDirectory,
-                "../../../../../contracts/openapi/poker-api-v1.json"));
+                "../../../../../../contracts/openapi/poker-api-v1.json"));
         var snapshot = JsonNode.Parse(await File.ReadAllTextAsync(snapshotPath));
 
         Assert.NotNull(live);

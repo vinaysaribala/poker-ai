@@ -94,6 +94,26 @@ type/build and unit-test commands as applicable. Run those same commands locally
 and in CI, keeping failures visible. Integration, accessibility and security tests
 belong to the tasks and milestone gates that implement those capabilities.
 
+## UX-01 web design-system checks
+
+The React project under [web](../web) introduces:
+
+```powershell
+cd web
+npm install
+npm run typecheck
+npm run lint
+npm run test
+npm run build
+npx playwright install chromium
+npm run test:e2e
+```
+
+Vitest covers component rendering and keyboard/dialog behavior. Playwright
+covers desktop and phone viewport smoke plus axe accessibility violations.
+These commands prove the design-system foundation only; they do not prove a
+live API or the later UX-02 prototype.
+
 API-01 currently adds these mirrored local/CI commands:
 
 ```powershell

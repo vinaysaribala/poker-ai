@@ -138,6 +138,25 @@ PR remains unmerged.
   both `Repository quality` and `Terraform static plan-only validation` checks.
   The commit was `68dc43c10a92301cb04ddc3bbd3243850839c0eb`.
 
+## UX-01 evidence
+
+- **Status:** Complete — local implementation, R01–R07 corrections, viewport/
+  accessibility smoke and hosted PR CI passed.
+- **Artifacts:** [web](../web) React/TypeScript/Vite app, MUI theme and the
+  AppShell, status alert and confirmation dialog primitives.
+- **Build:** `npm run typecheck`, `npm run lint`, `npm run test` and
+  `npm run build` pass locally.
+- **Accessibility:** `npm run test:e2e` passed 2 Playwright projects
+  (desktop and phone) with axe violations at zero.
+- **Findings:** UX01-R01 through R05 passed local retest. Focus contrast/ring,
+  reduced motion, narrow/tablet/desktop viewport checks, dialog focus cycle/
+  restoration and transient Playwright artifacts are covered.
+- **Hosted CI:** [PR #5](https://github.com/vinaysaribala/poker-ai/pull/5) passed
+  both `Repository quality` and `Terraform static plan-only validation`.
+  Commit `6a998b69518f2466a3889b53fe005b2777b1df12`.
+- **Scope:** Synthetic data only. No API, auth, financial authority,
+  persistence or cloud resource was added.
+
 ## AI-assisted workflow configuration
 
 Shared mentor-led implementation and independent review procedures are in

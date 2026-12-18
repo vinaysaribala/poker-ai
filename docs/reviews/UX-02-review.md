@@ -112,3 +112,36 @@ The build reports only a nonblocking bundle-size warning above 500 kB.
 **Complete locally.** Hosted CI and physical-device evidence remain outstanding
 and are not represented as passed. No commit, push, deployment or hosted resource
 operation was performed.
+
+## 2026-12-18 · Codex revalidation of commit 602f691
+
+### Scope and acceptance
+
+Retested UX-02 on a clean checkout at `602f691` against parent `6d79c8c`.
+UX-01 is complete. **AC-UX-02 passed** for responsive game interaction and
+explicit loading, empty and error examples. **TC-UX-02 passed** for browser
+smoke and keyboard navigation.
+
+### Findings and follow-up
+
+No new findings. All three P2 findings remain **verified fixed**.
+
+- UX02-R01 — Adding Casey produced the expected participant row.
+- UX02-R02 — Switching to Family Table cleared the draft Drew and the Casey row.
+- UX02-R03 — Cancelling and confirming produced distinct outcomes. Confirmation
+  replaced the cancellation message.
+
+### Validation
+
+From `web/`, `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd run test`
+(8/8), `npm.cmd run build` and `npm.cmd run test:e2e` (8/8 including axe)
+passed. Vite reported a nonblocking chunk-size warning above 500 kB.
+An independent `node --input-type=module` probe using Vite preview and
+Playwright Chromium verified all three fixes with keyboard input alone on
+the production build at 320, 768 and 1280 px. Final document widths matched
+the viewports. `git diff --check 6d79c8c HEAD` passed.
+
+### Decision
+
+**Ready locally.** Hosted CI and physical devices were not verified.
+Revalidation only. No implementation or task status changes were authorized.

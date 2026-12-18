@@ -1,0 +1,206 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Poker.Infrastructure.Persistence.Entities;
+
+namespace Poker.Infrastructure.Persistence.Configurations;
+
+public sealed class UserAccountConfiguration : IEntityTypeConfiguration<UserAccountEntity>
+{
+    public void Configure(EntityTypeBuilder<UserAccountEntity> builder)
+    {
+        builder.ToTable("user_accounts");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Issuer).HasMaxLength(512).IsRequired();
+        builder.Property(x => x.Subject).HasMaxLength(512).IsRequired();
+        builder.HasIndex(x => new { x.Issuer, x.Subject }).IsUnique();
+        builder.Property(x => x.DeletedAt).HasColumnType("timestamp with time zone");
+    }
+}
+
+public sealed class PokerGroupConfiguration : IEntityTypeConfiguration<PokerGroupEntity>
+{
+    public void Configure(EntityTypeBuilder<PokerGroupEntity> builder)
+    {
+        builder.ToTable("poker_groups", table =>
+        {
+            table.HasCheckConstraint(
+                "CK_poker_groups_currency",
+                "\"CurrencyCode\" IN ('USD', 'INR')");
+        });
+
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Name).HasMaxLength(100).IsRequired();
+        builder.Property(x => x.CurrencyCode).HasMaxLength(3).IsRequired();
+        builder.Property(x => x.TimeZoneId).HasMaxLength(64).IsRequired();
+        builder.Property(x => x.CreatedAt).HasColumnType("timestamp with time zone");
+        builder.Property(x => x.OwnerVersion)
+            .IsConcurrencyToken()
+            .ValueGeneratedOnAdd()
+            .HasDefaultValue(1L);
+        builder.HasIndex(x => new { x.IsArchived, x.CreatedAt });
+    }
+}
+
+public sealed class ProfileConfiguration : IEntityTypeConfiguration<ProfileEntity>
+{
+    public void Configure(EntityTypeBuilder<ProfileEntity> builder)
+    {
+        builder.ToTable("profiles");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.DisplayName).HasMaxLength(100).IsRequired();
+        builder.HasAlternateKey(x => new { x.Id, x.GroupId });
+        builder.HasIndex(x => new { x.GroupId, x.AccountId })
+            .IsUnique()
+            .HasFilter("\"AccountId\" IS NOT NULL");
+        builder.HasIndex(x => x.GroupId);
+        builder.HasOne(x => x.Group)
+            .WithMany()
+            .HasForeignKey(x => x.GroupId)
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(x => x.Account)
+            .WithMany()
+            .HasForeignKey(x => x.AccountId)
+            .OnDelete(DeleteBehavior.SetNull);
+    }
+}
+
+public sealed class MembershipConfiguration : IEntityTypeConfiguration<MembershipEntity>
+{
+    public void Configure(EntityTypeBuilder<MembershipEntity> builder)
+    {
+        builder.ToTable("memberships");
+        builder.HasKey(x => x.Id);
+        builder.HasIndex(x => new { x.GroupId, x.AccountId }).IsUnique();
+        builder.HasIndex(x => x.GroupId)
+            .IsUnique()
+            .HasFilter("\"Role\" = 2");
+        builder.HasOne(x => x.Group)
+            .WithMany()
+            .HasForeignKey(x => x.GroupId)
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(x => x.Account)
+            .WithMany()
+            .HasForeignKey(x => x.AccountId)
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public sealed class GameConfiguration : IEntityTypeConfiguration<GameEntity>
+{
+    public void Configure(EntityTypeBuilder<GameEntity> builder)
+    {
+        builder.ToTable("games", table =>
+        {
+            table.HasCheckConstraint(
+                "CK_games_currency",
+                "\"CurrencyCode\" IN ('USD', 'INR')");
+            table.HasCheckConstraint(
+                "CK_games_buy_in",
+                "\"BuyInAmount\" >= 0.01 AND \"BuyInAmount\" <= 100000 "
+                + "AND scale(\"BuyInAmount\") <= 2");
+            table.HasCheckConstraint(
+                "CK_games_points",
+                "\"PointsPerBuyIn\" > 0 AND \"PointsPerBuyIn\" <= 1000000 "
+                + "AND (\"PointsPerBuyIn\" % 2) = 0");
+        });
+
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.CurrencyCode).HasMaxLength(3).IsRequired();
+        builder.Property(x => x.TimeZoneId).HasMaxLength(64).IsRequired();
+        builder.Property(x => x.BuyInAmount).HasColumnType("numeric");
+        builder.Property(x => x.PointsPerBuyIn);
+        builder.Property(x => x.StartedAt).HasColumnType("timestamp with time zone");
+        builder.Property(x => x.RowVersion)
+            .IsConcurrencyToken()
+            .ValueGeneratedNever();
+        builder.HasAlternateKey(x => new { x.Id, x.GroupId });
+        builder.HasIndex(x => new { x.GroupId, x.StartedAt, x.Id });
+        builder.HasIndex(x => new { x.GroupId, x.State });
+        builder.HasOne(x => x.Group)
+            .WithMany()
+            .HasForeignKey(x => x.GroupId)
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public sealed class GameParticipantConfiguration : IEntityTypeConfiguration<GameParticipantEntity>
+{
+    public void Configure(EntityTypeBuilder<GameParticipantEntity> builder)
+    {
+        builder.ToTable("game_participants");
+        builder.HasKey(x => x.Id);
+        builder.HasIndex(x => new { x.GameId, x.ProfileId }).IsUnique();
+        builder.HasIndex(x => new { x.GameId, x.JoinOrder }).IsUnique();
+        builder.HasAlternateKey(x => new { x.Id, x.GameId });
+        builder.Property(x => x.JoinOrder).HasColumnType("integer");
+        builder.HasOne(x => x.Game)
+            .WithMany()
+            .HasForeignKey(x => new { x.GameId, x.GroupId })
+            .HasPrincipalKey(x => new { x.Id, x.GroupId })
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(x => x.Profile)
+            .WithMany()
+            .HasForeignKey(x => new { x.ProfileId, x.GroupId })
+            .HasPrincipalKey(x => new { x.Id, x.GroupId })
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public sealed class FinancialEntryConfiguration : IEntityTypeConfiguration<FinancialEntryEntity>
+{
+    public void Configure(EntityTypeBuilder<FinancialEntryEntity> builder)
+    {
+        builder.ToTable("financial_entries", table =>
+        {
+            table.HasCheckConstraint(
+                "CK_financial_entries_minor_unit_amount",
+                "\"MinorUnitAmount\" BETWEEN -9999999999999999 AND 9999999999999999 "
+                + "AND scale(\"MinorUnitAmount\") = 0");
+        });
+
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.MinorUnitAmount).HasColumnType("numeric");
+        builder.Property(x => x.IdempotencyKey).HasMaxLength(128).IsRequired();
+        builder.Property(x => x.CorrelationId).HasMaxLength(128).IsRequired();
+        builder.Property(x => x.RecordedAt).HasColumnType("timestamp with time zone");
+        builder.HasIndex(x => new { x.GameId, x.ParticipantId, x.RecordedAt });
+        builder.HasIndex(x => new { x.ActorAccountId, x.IdempotencyKey }).IsUnique();
+        builder.HasOne(x => x.Game)
+            .WithMany()
+            .HasForeignKey(x => x.GameId)
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(x => x.Participant)
+            .WithMany()
+            .HasForeignKey(x => new { x.ParticipantId, x.GameId })
+            .HasPrincipalKey(x => new { x.Id, x.GameId })
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(x => x.ActorAccount)
+            .WithMany()
+            .HasForeignKey(x => x.ActorAccountId)
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public sealed class AuditEventConfiguration : IEntityTypeConfiguration<AuditEventEntity>
+{
+    public void Configure(EntityTypeBuilder<AuditEventEntity> builder)
+    {
+        builder.ToTable("audit_events");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Operation).HasMaxLength(100).IsRequired();
+        builder.Property(x => x.Target).HasMaxLength(200).IsRequired();
+        builder.Property(x => x.CorrelationId).HasMaxLength(128).IsRequired();
+        builder.Property(x => x.PayloadFingerprint).HasMaxLength(128);
+        builder.Property(x => x.OccurredAt).HasColumnType("timestamp with time zone");
+        builder.HasIndex(x => new { x.TargetGroupId, x.OccurredAt });
+        builder.HasIndex(x => x.CorrelationId);
+        builder.HasOne(x => x.ActorAccount)
+            .WithMany()
+            .HasForeignKey(x => x.ActorAccountId)
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(x => x.TargetGroup)
+            .WithMany()
+            .HasForeignKey(x => x.TargetGroupId)
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}

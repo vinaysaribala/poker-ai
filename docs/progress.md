@@ -96,6 +96,40 @@ PR remains unmerged.
   financial calculations, realtime events, cloud resources or deployment were
   added.
 
+## DB-01 evidence
+
+- **Status:** In progress; local PostgreSQL migration and constraint evidence pass,
+  with independent review and hosted CI evidence still pending.
+- **Artifacts:** `PokerDbContext`, baseline entity/configuration classes under
+  [src/Poker.Infrastructure/Persistence](../src/Poker.Infrastructure/Persistence),
+  [initial EF migration](../src/Poker.Infrastructure/Persistence/Migrations),
+  [DB-01 learning notes](learning/DB-01-foundation-notes.md), and the
+  [database design](database-design.md).
+- **Migration:** EF Core 10.0.13 and Npgsql provider 10.0.0 generated the
+  `Db01InitialBaseline` migration and idempotent SQL script. Migration was applied
+  to and rolled back from disposable PostgreSQL databases.
+- **Tests:** 31 tests passed, including 8 API contract tests and 23 PostgreSQL
+  DB-01 tests. DB-01 coverage verifies from-empty migration/rollback,
+  active-owner constraints, cross-group and cross-game references, exact
+  currency/point precision, stale-version conflicts, unique membership/
+  participants, direct SQL precision rejection, USD/INR limits and exact
+  PostgreSQL 23505 idempotency conflicts. R07 coverage keeps both ownership
+  transactions open, establishes explicit Repeatable Read and Read Committed
+  snapshots, exercises move/unarchive in both commit orders and verifies the
+  final state with a fresh connection.
+- **OwnerVersion:** EF reloads tracked source/destination groups after membership
+  changes, consecutive owner moves refresh the shared version, and stale contexts
+  reject subsequent group writes through optimistic concurrency.
+- **Migration replay:** A disposable PostgreSQL 16 container applied the migration,
+  migrated to zero, re-applied, replayed the idempotent SQL twice and confirmed
+  one membership and one group owner trigger. The disposable container was removed.
+- **Line endings:** A narrowly scoped `.gitattributes` policy keeps generated
+  TypeScript and OpenAPI JSON LF in Git and the working tree.
+- **Host:** PostgreSQL 16 with a synthetic disposable database per test. No real
+  player, financial or identity data was used.
+- **Scope:** No identity provider, API use cases, game/ledger behavior, migration
+  deployment or cloud resource was added.
+
 ## AI-assisted workflow configuration
 
 Shared mentor-led implementation and independent review procedures are in

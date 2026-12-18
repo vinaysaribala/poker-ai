@@ -86,6 +86,7 @@ This backlog is a planning artifact, not authorization to start implementation. 
 - **DoD:** common DoD plus component usage notes.
 
 ### UX-02 — Build responsive application shell and prototype
+- **Status:** Complete locally — responsive routes, application shell, synthetic immediate-game flow and loading/empty/error states passed component, build and Playwright revalidation. Hosted CI and physical-device evidence remain outstanding.
 - **Feature / requirements / decisions:** UI; FR-01, FR-03, FR-04, FR-11–FR-12; D065–D066, D077–D080.
 - **Description / deliverables:** Build navigation, loading/error/empty states, group context and a clickable prototype of the approved immediate-game path using synthetic data.
 - **Components:** React routing, application shell, group switcher, page layouts, prototype fixtures.

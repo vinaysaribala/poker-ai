@@ -157,6 +157,24 @@ PR remains unmerged.
 - **Scope:** Synthetic data only. No API, auth, financial authority,
   persistence or cloud resource was added.
 
+## UX-02 evidence
+
+- **Status:** Complete locally. UX02-R01 through UX02-R03 are verified fixed.
+  React routing, responsive shell and synthetic group/game prototype passed
+  component, build and browser evidence.
+- **Artifacts:** [web application](../web), React route pages, responsive
+  AppShell navigation, synthetic prototype state page and
+  [UX-02 learning notes](learning/UX-02-app-shell-notes.md).
+- **Build:** `npm run typecheck`, `npm run lint`, `npm run test` and
+  `npm run build` pass locally.
+- **Accessibility:** `npm run test:e2e` passed 8 Playwright checks across
+  desktop and phone projects at 320, 768 and 1280 pixel widths; axe violations
+  were zero after navigation list semantics were corrected.
+- **Hosted CI:** Not verified in this revalidation. No PR or hosted status
+  was claimed. Physical devices were not verified.
+- **Scope:** Synthetic data only. No API, auth, persistence, financial calculation,
+  authorization or cloud resource was added.
+
 ## AI-assisted workflow configuration
 
 Shared mentor-led implementation and independent review procedures are in

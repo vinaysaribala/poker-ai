@@ -58,7 +58,7 @@ This backlog is a planning artifact, not authorization to start implementation. 
 - **DoD:** common DoD plus sample CI evidence.
 
 ### FND-04 — Prepare infrastructure-as-code and release guardrails
-- **Status:** In progress — local guardrail documentation and static plan-only fixture are being implemented; hosted workflow evidence remains separate.
+- **Status:** Complete — plan-only workflow, guardrail corrections and merged PR hosted CI evidence passed.
 - **Feature / requirements / decisions:** Foundation; NFR-06; D067–D068, D140–D142.
 - **Description / deliverables:** Define Terraform module/environment conventions, state security, approval gates, drift handling and destroy/cleanup procedure; do not apply or provision.
 - **Components:** infrastructure plan, environment separation, state and release runbook.
@@ -127,7 +127,7 @@ This backlog is a planning artifact, not authorization to start implementation. 
 - **DoD:** common DoD plus ERD and migration review.
 
 ### API-01 — Establish .NET API, OpenAPI and generated client contract
-- **Status:** In progress — runnable API foundation, contract tests and generated TypeScript contract approach are being implemented.
+- **Status:** Complete — stable OpenAPI contract, typed client approach, consistent problems and hosted CI evidence passed.
 - **Feature / requirements / decisions:** API; FR-09, FR-12, NFR-01–02, NFR-08; D051, D142 TECH-01/05.
 - **Description / deliverables:** Establish ASP.NET Core modular monolith boundaries, REST conventions, validation/error format, OpenAPI generation/versioning and generated TypeScript client approach.
 - **Components:** API host, application/domain/infrastructure boundaries, OpenAPI pipeline, contract checks.

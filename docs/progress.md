@@ -51,9 +51,8 @@ PR remains unmerged.
 
 ## FND-04 evidence
 
-- **Status:** In progress. The local plan-only fixture and guardrails pass, but
-  hosted workflow/run and independent policy-security review remain to be
-  demonstrated.
+- **Status:** Complete. The local plan-only fixture and guardrail corrections pass,
+  and merged PR #2 hosted CI evidence passed.
 - **Artifacts:** [Infrastructure runbook](infrastructure-runbook.md), the
   [Terraform boundary](../infra/terraform/README.md), the providerless
   [Terraform fixture](../infra/terraform/versions.tf), the
@@ -67,11 +66,12 @@ PR remains unmerged.
   reported no Azure provider or resource changes.
 - **Scope:** No Azure credentials, state, resources, apply or destroy operation
   was used.
+- **Hosted CI:** [PR #2](https://github.com/vinaysaribala/poker-ai/pull/2) passed
+  both `Repository quality` and `Terraform static plan-only validation`.
 
 ## API-01 evidence
 
-- **Status:** In progress; local implementation and contract verification are complete,
-  with independent review and hosted CI evidence still pending.
+- **Status:** Complete. Local implementation, independent revalidation and hosted CI evidence passed.
 - **Artifacts:** `Poker.slnx`, the four modular-monomolith .NET projects under
   [src](../src), the integration tests under [tests](../tests), the live
   [OpenAPI snapshot](../contracts/openapi/poker-api-v1.json), the
@@ -95,6 +95,12 @@ PR remains unmerged.
 - **Scope:** No database schema, migrations, identity, authorization,
   financial calculations, realtime events, cloud resources or deployment were
   added.
+- **Hosted CI:** [PR #3](https://github.com/vinaysaribala/poker-ai/pull/3) merged.
+  `Repository quality` and `Terraform static plan-only validation` passed in
+  hosted GitHub Actions.
+- **Live smoke:** A final loopback host returned `Healthy` at `/health/live`,
+  `Poker.Api` 1.0.0 at `/api/v1/status`, and `/api/v1/status` plus
+  `/api/v1/echo` in the live OpenAPI document.
 
 ## DB-01 evidence
 

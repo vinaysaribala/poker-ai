@@ -562,3 +562,41 @@ and published in [PR #4](https://github.com/vinaysaribala/poker-ai/pull/4).
 **Complete locally and in hosted CI.** DB-01 acceptance and test evidence is
 verified. Hosted CI is not a merge or deployment approval. The M2 group
 creation journey and independent follow-up review remain separate gates.
+
+## 2026-12-18 UTC — Independent DB-01 revalidation by Codex
+
+### Scope and acceptance
+
+Reviewed PR #4 at `e43802d` against `635ece7`. AC-DB-01 and TC-DB-01
+passed for the database baseline. The group creation journey belongs to M2.
+
+### Findings and follow-up
+
+**DB01-R07 resolved.** Both connections establish their initial reads.
+The move-first branch now requires the membership move to commit before
+the stale unarchive statement runs. That statement must affect zero rows
+or raise 40001 or P0001. The earlier lock timeout cannot satisfy this
+check. A fresh context checks the committed ownership state. All four
+theory cases passed. R01–R06 remain resolved. No new blocking findings.
+
+### Validation
+
+- Repeated the original validation commands and the eighth review's EF,
+  Compose and TypeScript commands. Restore, format, Release build (zero
+  warnings or errors), 31 .NET tests, 22 Python tests, Compose and
+  TypeScript passed. No pending model changes. Generated SQL matched the
+  export after newline and outer whitespace normalization.
+- Replayed the SQL twice in a disposable PostgreSQL 16 container. All
+  eight independent deletion and move schedules left zero ownerless
+  active groups. Migration, rollback, relationship and precision checks
+  passed. Removed the container.
+- `git diff --check 635ece7...HEAD` passed. Verified the head and mergeable
+  state with `gh pr view 4`. `gh pr checks 4 --watch --interval 5` confirmed
+  [Repository quality](https://github.com/vinaysaribala/poker-ai/actions/runs/50201144627)
+  and [Terraform static plan-only validation](https://github.com/vinaysaribala/poker-ai/actions/runs/50201144626)
+  passed for this revision.
+
+### Decision
+
+**Ready.** No outstanding DB-01 findings. Revalidation only was authorized.
+This review entry is local and was not part of the hosted checks.

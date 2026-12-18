@@ -72,8 +72,8 @@ PR remains unmerged.
 ## API-01 evidence
 
 - **Status:** Complete. Local implementation, independent revalidation and hosted CI evidence passed.
-- **Artifacts:** `Poker.slnx`, the four modular-monomolith .NET projects under
-  [src](../src), the integration tests under [tests](../tests), the live
+- **Artifacts:** `backend/Poker.slnx`, the four modular-monomolith .NET projects under
+  [backend/src](../backend/src), the integration tests under [backend/tests](../backend/tests), the live
   [OpenAPI snapshot](../contracts/openapi/poker-api-v1.json), the
   [TypeScript generation setup](../contracts/typescript/README.md), the API
   Compose service and [API-01 learning notes](learning/API-01-foundation-notes.md).
@@ -106,8 +106,8 @@ PR remains unmerged.
 
 - **Status:** Complete. Local migration/constraint evidence and hosted CI evidence pass.
 - **Artifacts:** `PokerDbContext`, baseline entity/configuration classes under
-  [src/Poker.Infrastructure/Persistence](../src/Poker.Infrastructure/Persistence),
-  [initial EF migration](../src/Poker.Infrastructure/Persistence/Migrations),
+  [backend/src/Poker.Infrastructure/Persistence](../backend/src/Poker.Infrastructure/Persistence),
+  [initial EF migration](../backend/src/Poker.Infrastructure/Persistence/Migrations),
   [DB-01 learning notes](learning/DB-01-foundation-notes.md), and the
   [database design](database-design.md).
 - **Migration:** EF Core 10.0.13 and Npgsql provider 10.0.0 generated the

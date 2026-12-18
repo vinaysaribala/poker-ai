@@ -3,7 +3,7 @@
 ## Backend solution layout proposal
 
 ```text
-src/
+backend/src/
   Poker.Api/                 HTTP, auth policies, SignalR, composition root
   BuildingBlocks/
     Domain/                  IDs, domain events, validation primitives
@@ -18,7 +18,7 @@ src/
     Ai/                      command policy, confirmation, provider adapters
     Vision/                  inference adapter and review workflow
     Notifications/            consent-aware delivery
-tests/
+backend/tests/
   Unit/
   Integration/
   Contract/

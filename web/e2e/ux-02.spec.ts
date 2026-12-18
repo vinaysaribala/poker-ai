@@ -8,30 +8,58 @@ const viewports = [
   { name: 'desktop', width: 1280, height: 800 },
 ]
 
-test('synthetic design showcase is keyboard and narrow-screen usable', async ({
+test('synthetic application prototype is keyboard and narrow-screen usable', async ({
   page,
 }) => {
   await page.goto('/')
 
   await expect(
-    page.getByRole('heading', { name: 'Poker AI design system' }),
+    page.getByRole('heading', { name: 'Poker AI' }),
   ).toBeVisible()
   await expect(
-    page.getByRole('table', { name: 'Synthetic player results' }),
+    page.getByRole('heading', { name: 'Friday Night' }),
   ).toBeVisible()
 
-  const trigger = page.getByRole('button', { name: 'Open confirmation' })
+  await page.getByRole('link', { name: 'Open immediate game' }).click()
+  await expect(
+    page.getByRole('heading', { name: 'Friday Night · Immediate game' }),
+  ).toBeVisible()
+
+  const trigger = page.getByRole('button', { name: 'Review open game' })
   await trigger.focus()
   await page.keyboard.press('Enter')
   await expect(
-    page.getByRole('dialog', { name: 'Confirm synthetic action' }),
+    page.getByRole('dialog', { name: 'Open synthetic game?' }),
   ).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(
-    page.getByRole('dialog', { name: 'Confirm synthetic action' }),
+    page.getByRole('dialog', { name: 'Open synthetic game?' }),
   ).not.toBeVisible()
 
-  await expect(page.getByRole('textbox', { name: 'Player name' })).toBeVisible()
+  await trigger.click()
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  await expect(page.getByText('Opening cancelled')).toBeVisible()
+
+  await trigger.click()
+  await page.getByRole('button', { name: 'Confirm' }).click()
+  await expect(page.getByText('Synthetic game opened')).toBeVisible()
+
+  await expect(page.getByRole('textbox', { name: 'Participant name' })).toBeVisible()
+  await page.getByRole('textbox', { name: 'Participant name' }).fill('Casey')
+  await page.getByRole('button', { name: 'Add synthetic participant' }).click()
+  await expect(page.getByRole('cell', { name: 'Casey' })).toBeVisible()
+  await expect(
+    page.getByRole('textbox', { name: 'Participant name' }),
+  ).toHaveValue('')
+
+  await page.getByRole('combobox', { name: 'Current group' }).click()
+  await page.getByRole('option', { name: 'Family Table' }).click()
+  await expect(
+    page.getByRole('heading', { name: 'Family Table · Immediate game' }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('textbox', { name: 'Participant name' }),
+  ).toHaveValue('')
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,
@@ -51,13 +79,14 @@ for (const viewport of viewports) {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.goto('/')
 
-    const trigger = page.getByRole('button', { name: 'Open confirmation' })
+    await page.goto('/games/immediate')
+    const trigger = page.getByRole('button', { name: 'Review open game' })
     await trigger.focus()
     await expect(trigger).toBeFocused()
     await page.keyboard.press('Enter')
 
     const dialog = page.getByRole('dialog', {
-      name: 'Confirm synthetic action',
+      name: 'Open synthetic game?',
     })
     await expect(dialog).toBeVisible()
 

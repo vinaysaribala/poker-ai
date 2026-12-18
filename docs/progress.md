@@ -15,7 +15,7 @@
 
 | Milestone | Status | Exit evidence still required |
 |---|---|---|
-| M0 Local development foundation | In progress — FND-01–03 complete | FND-04, API-01 foundation, DB-01 baseline and remaining [M0 checks](roadmap/milestones.md) are pending. |
+| M0 Local development foundation | In progress — FND-01–03 and DB-01 complete | FND-04, API-01 foundation and remaining [M0 checks](roadmap/milestones.md) are pending. |
 | M1 Responsive React UI prototype | Planned | Synthetic walkthrough at responsive breakpoints with accessibility checks. |
 | M2 Functional online core | Planned | Identity proof, role/cross-group matrix, group/game flow and realtime resync. |
 | M3 Financial and settlement validation | Planned | Both statistical bases, local recovery, security, sharing, financial fixtures and optimizer oracle pass. |
@@ -51,9 +51,8 @@ PR remains unmerged.
 
 ## FND-04 evidence
 
-- **Status:** In progress. The local plan-only fixture and guardrails pass, but
-  hosted workflow/run and independent policy-security review remain to be
-  demonstrated.
+- **Status:** Complete. The local plan-only fixture and guardrail corrections pass,
+  and merged PR #2 hosted CI evidence passed.
 - **Artifacts:** [Infrastructure runbook](infrastructure-runbook.md), the
   [Terraform boundary](../infra/terraform/README.md), the providerless
   [Terraform fixture](../infra/terraform/versions.tf), the
@@ -67,11 +66,12 @@ PR remains unmerged.
   reported no Azure provider or resource changes.
 - **Scope:** No Azure credentials, state, resources, apply or destroy operation
   was used.
+- **Hosted CI:** [PR #2](https://github.com/vinaysaribala/poker-ai/pull/2) passed
+  both `Repository quality` and `Terraform static plan-only validation`.
 
 ## API-01 evidence
 
-- **Status:** In progress; local implementation and contract verification are complete,
-  with independent review and hosted CI evidence still pending.
+- **Status:** Complete. Local implementation, independent revalidation and hosted CI evidence passed.
 - **Artifacts:** `Poker.slnx`, the four modular-monomolith .NET projects under
   [src](../src), the integration tests under [tests](../tests), the live
   [OpenAPI snapshot](../contracts/openapi/poker-api-v1.json), the
@@ -95,6 +95,48 @@ PR remains unmerged.
 - **Scope:** No database schema, migrations, identity, authorization,
   financial calculations, realtime events, cloud resources or deployment were
   added.
+- **Hosted CI:** [PR #3](https://github.com/vinaysaribala/poker-ai/pull/3) merged.
+  `Repository quality` and `Terraform static plan-only validation` passed in
+  hosted GitHub Actions.
+- **Live smoke:** A final loopback host returned `Healthy` at `/health/live`,
+  `Poker.Api` 1.0.0 at `/api/v1/status`, and `/api/v1/status` plus
+  `/api/v1/echo` in the live OpenAPI document.
+
+## DB-01 evidence
+
+- **Status:** Complete. Local migration/constraint evidence and hosted CI evidence pass.
+- **Artifacts:** `PokerDbContext`, baseline entity/configuration classes under
+  [src/Poker.Infrastructure/Persistence](../src/Poker.Infrastructure/Persistence),
+  [initial EF migration](../src/Poker.Infrastructure/Persistence/Migrations),
+  [DB-01 learning notes](learning/DB-01-foundation-notes.md), and the
+  [database design](database-design.md).
+- **Migration:** EF Core 10.0.13 and Npgsql provider 10.0.0 generated the
+  `Db01InitialBaseline` migration and idempotent SQL script. Migration was applied
+  to and rolled back from disposable PostgreSQL databases.
+- **Tests:** 31 tests passed, including 8 API contract tests and 23 PostgreSQL
+  DB-01 tests. DB-01 coverage verifies from-empty migration/rollback,
+  active-owner constraints, cross-group and cross-game references, exact
+  currency/point precision, stale-version conflicts, unique membership/
+  participants, direct SQL precision rejection, USD/INR limits and exact
+  PostgreSQL 23505 idempotency conflicts. R07 coverage keeps both ownership
+  transactions open, establishes explicit Repeatable Read and Read Committed
+  snapshots, exercises move/unarchive in both commit orders and verifies the
+  final state with a fresh connection.
+- **OwnerVersion:** EF reloads tracked source/destination groups after membership
+  changes, consecutive owner moves refresh the shared version, and stale contexts
+  reject subsequent group writes through optimistic concurrency.
+- **Migration replay:** A disposable PostgreSQL 16 container applied the migration,
+  migrated to zero, re-applied, replayed the idempotent SQL twice and confirmed
+  one membership and one group owner trigger. The disposable container was removed.
+- **Line endings:** A narrowly scoped `.gitattributes` policy keeps generated
+  TypeScript and OpenAPI JSON LF in Git and the working tree.
+- **Host:** PostgreSQL 16 with a synthetic disposable database per test. No real
+  player, financial or identity data was used.
+- **Scope:** No identity provider, API use cases, game/ledger behavior, migration
+  deployment or cloud resource was added.
+- **Hosted CI:** [PR #4](https://github.com/vinaysaribala/poker-ai/pull/4) passed
+  both `Repository quality` and `Terraform static plan-only validation` checks.
+  The commit was `68dc43c10a92301cb04ddc3bbd3243850839c0eb`.
 
 ## AI-assisted workflow configuration
 

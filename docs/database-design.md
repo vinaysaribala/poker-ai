@@ -70,6 +70,46 @@ erDiagram
 - Seed only synthetic reference data; no real players or balances.
 - Backups and restore objectives are part of operations design, not a substitute for logical audit history.
 
+## DB-01 baseline
+
+The initial EF Core migration creates:
+
+- `user_accounts`, `poker_groups`, `profiles` and `memberships`;
+- `games`, `game_participants`, `financial_entries` and `audit_events`;
+- foreign keys, group ownership and unique participant/membership constraints;
+- exact numeric currency precision, positive game ratios and optimistic game versions;
+- idempotency and group/time indexes for baseline command and query isolation.
+- composite game/profile/participant foreign keys prevent cross-group and
+  cross-game references;
+- group ownership is derived exclusively from one `Membership.Role = Owner`
+  record per active group; the ownerless archive exception remains valid;
+- database owner consistency, USD/INR currency checks, even-point ratio limits,
+  two-decimal buy-in validation and explicit game row versions.
+- ownership changes advance both source/destination `OwnerVersion` values on
+  moves and one affected version for delete/insert/archive operations;
+  EF reloads affected group entities after membership writes.
+
+The migration is versioned with EF Core and has an idempotent SQL script at
+[Db01InitialBaseline.sql](../src/Poker.Infrastructure/Persistence/Migrations/Db01InitialBaseline.sql).
+Use the local tool manifest for migrations:
+
+```powershell
+dotnet tool run dotnet-ef migrations add <MigrationName> `
+  --project src/Poker.Infrastructure/Poker.Infrastructure.csproj `
+  --startup-project src/Poker.Api/Poker.Api.csproj `
+  --context PokerDbContext
+dotnet tool run dotnet-ef migrations script 0 Db01InitialBaseline `
+  --project src/Poker.Infrastructure/Poker.Infrastructure.csproj `
+  --startup-project src/Poker.Api/Poker.Api.csproj `
+  --context PokerDbContext `
+  --idempotent
+```
+
+Apply migrations only through EF migration commands or reviewed SQL. Do not
+manually edit deployed schema or seed real player data. Rollback to `0` is
+supported by the baseline migration in a disposable database only; production
+destructive rollback is a separately reviewed operation.
+
 ## Privacy and retention
 
 Keep contact fields optional until needed, scope them to authorized users, and avoid returning them in unrelated APIs. Store training media outside the relational database only after explicit consent. Link each retained image to a purpose, consent record, access policy, retention deadline, and deletion workflow. Default image processing is transient.

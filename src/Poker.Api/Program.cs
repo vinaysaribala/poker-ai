@@ -6,6 +6,8 @@ using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Mvc;
 using Poker.Application.Status;
 using Poker.Infrastructure.Status;
+using Microsoft.EntityFrameworkCore;
+using Poker.Infrastructure.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -36,6 +38,10 @@ builder.Services.AddRateLimiter(options =>
 });
 builder.Services.AddScoped<IStatusProvider, ServiceStatusProvider>();
 builder.Services.AddScoped<StatusQuery>();
+builder.Services.AddDbContext<PokerDbContext>(options =>
+{
+    options.UseNpgsql(builder.Configuration.GetConnectionString("PokerDatabase"));
+});
 
 var app = builder.Build();
 

@@ -108,3 +108,19 @@ The API integration tests use in-process ASP.NET Core hosting and synthetic data
 They do not require PostgreSQL or cloud services. The exported OpenAPI document
 and generated TypeScript contract are reviewed under API-01; generation is not
 authority over server validation or authorization.
+
+DB-01 also runs real PostgreSQL integration tests:
+
+```powershell
+docker compose --env-file .env.example up -d postgres
+dotnet test Poker.slnx --configuration Release --no-build
+dotnet tool run dotnet-ef migrations script 0 Db01InitialBaseline `
+  --project src/Poker.Infrastructure/Poker.Infrastructure.csproj `
+  --startup-project src/Poker.Api/Poker.Api.csproj `
+  --context PokerDbContext `
+  --idempotent
+```
+
+Set `POKER_TEST_DATABASE` to a synthetic disposable PostgreSQL database or use
+the local Compose credentials. Tests create and remove their own database names;
+they must not run against real player or production data.

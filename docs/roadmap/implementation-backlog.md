@@ -58,7 +58,7 @@ This backlog is a planning artifact, not authorization to start implementation. 
 - **DoD:** common DoD plus sample CI evidence.
 
 ### FND-04 — Prepare infrastructure-as-code and release guardrails
-- **Status:** In progress — local guardrail documentation and static plan-only fixture are being implemented; hosted workflow evidence remains separate.
+- **Status:** Complete — plan-only workflow, guardrail corrections and merged PR hosted CI evidence passed.
 - **Feature / requirements / decisions:** Foundation; NFR-06; D067–D068, D140–D142.
 - **Description / deliverables:** Define Terraform module/environment conventions, state security, approval gates, drift handling and destroy/cleanup procedure; do not apply or provision.
 - **Components:** infrastructure plan, environment separation, state and release runbook.
@@ -113,6 +113,7 @@ This backlog is a planning artifact, not authorization to start implementation. 
 ## Phase B — Data, API, identity and online core
 
 ### DB-01 — Create relational model and migration baseline
+- **Status:** Complete — EF Core/PostgreSQL baseline, migration, disposable database tests and hosted CI evidence passed.
 - **Feature / requirements / decisions:** Data; FR-01–FR-13, FR-19–FR-22, FR-25–FR-26; D001–D010, D042–D053, D065–D080, D081–D100, D126–D142.
 - **Description / deliverables:** Map approved entities, ownership, tenant/group boundaries, currencies, point precision, lifecycle, audit/versioning and retention to PostgreSQL/EF Core constraints and migrations.
 - **Components:** conceptual/logical schema, EF Core model, initial migrations, migration test plan.
@@ -126,7 +127,7 @@ This backlog is a planning artifact, not authorization to start implementation. 
 - **DoD:** common DoD plus ERD and migration review.
 
 ### API-01 — Establish .NET API, OpenAPI and generated client contract
-- **Status:** In progress — runnable API foundation, contract tests and generated TypeScript contract approach are being implemented.
+- **Status:** Complete — stable OpenAPI contract, typed client approach, consistent problems and hosted CI evidence passed.
 - **Feature / requirements / decisions:** API; FR-09, FR-12, NFR-01–02, NFR-08; D051, D142 TECH-01/05.
 - **Description / deliverables:** Establish ASP.NET Core modular monolith boundaries, REST conventions, validation/error format, OpenAPI generation/versioning and generated TypeScript client approach.
 - **Components:** API host, application/domain/infrastructure boundaries, OpenAPI pipeline, contract checks.

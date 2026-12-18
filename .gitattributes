@@ -1,0 +1,2 @@
+contracts/generated/*.ts text eol=lf
+contracts/openapi/*.json text eol=lf

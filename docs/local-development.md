@@ -1,8 +1,30 @@
 # Local development
 
 FND-02 establishes the local PostgreSQL dependency. API-01 establishes the initial
-ASP.NET Core service. Docker Compose also contains the API foundation; the web
-application remains absent until its approved implementation task creates it.
+ASP.NET Core service. The UX-02 web prototype runs locally with Vite.
+
+## Debug in VS Code
+
+Open the repository root. Start Docker Desktop, prepare `.env.local` as
+described below, install the VS Code C# extension and run `npm ci` in
+`web/` once. The launch profiles use .NET 10, Node.js and Microsoft Edge.
+
+Choose a profile in **Run and Debug** and press **F5**.
+
+| Profile | What starts |
+| --- | --- |
+| Full stack: API + UI + PostgreSQL | Both debug profiles together |
+| API: ASP.NET Core | PostgreSQL and a Debug build, then the API with a [health endpoint](http://127.0.0.1:5080/health/live) |
+| UI: Vite + Edge | Vite and an Edge debugger at [the web prototype](http://127.0.0.1:5173/) |
+
+The API uses port 5080 to leave 5173 free for Vite. The API profile reads
+`.env.local`. If you customize the Compose database settings, also set
+`ConnectionStrings__PokerDatabase` there to match the host connection.
+The prototype uses synthetic data. Starting the stack does not apply migrations.
+
+Use **Tasks: Run Task** in the Command Palette for **Database: Start PostgreSQL**
+or **Database: Stop PostgreSQL**. Stopping debugging leaves PostgreSQL running.
+The stop task preserves the database volume.
 
 ## Prerequisites
 

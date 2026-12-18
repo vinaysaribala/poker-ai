@@ -72,7 +72,7 @@ This backlog is a planning artifact, not authorization to start implementation. 
 - **DoD:** common DoD plus documented non-provisioning validation.
 
 ### UX-01 — Define accessible design tokens and component library
-- **Status:** In progress — local React/MUI evidence passes; hosted UX revision CI is pending.
+- **Status:** Complete — React/MUI tokens, accessible primitives, viewport/E2E and hosted PR evidence passed.
 - **Feature / requirements / decisions:** UI; FR-01–FR-13, NFR-03; D065–D066, D078.
 - **Description / deliverables:** Establish MUI theme, responsive breakpoints, semantic typography/color/spacing and reusable accessible component conventions.
 - **Components:** design tokens, MUI theme, buttons, fields, dialogs, tables and status components.

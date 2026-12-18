@@ -140,8 +140,8 @@ PR remains unmerged.
 
 ## UX-01 evidence
 
-- **Status:** In progress — local implementation, R01–R05 corrections and
-  viewport/accessibility smoke pass; hosted UX revision CI is pending.
+- **Status:** Complete — local implementation, R01–R07 corrections, viewport/
+  accessibility smoke and hosted PR CI passed.
 - **Artifacts:** [web](../web) React/TypeScript/Vite app, MUI theme and the
   AppShell, status alert and confirmation dialog primitives.
 - **Build:** `npm run typecheck`, `npm run lint`, `npm run test` and
@@ -151,6 +151,9 @@ PR remains unmerged.
 - **Findings:** UX01-R01 through R05 passed local retest. Focus contrast/ring,
   reduced motion, narrow/tablet/desktop viewport checks, dialog focus cycle/
   restoration and transient Playwright artifacts are covered.
+- **Hosted CI:** [PR #5](https://github.com/vinaysaribala/poker-ai/pull/5) passed
+  both `Repository quality` and `Terraform static plan-only validation`.
+  Commit `6a998b69518f2466a3889b53fe005b2777b1df12`.
 - **Scope:** Synthetic data only. No API, auth, financial authority,
   persistence or cloud resource was added.
 

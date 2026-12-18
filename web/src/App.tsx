@@ -4,6 +4,7 @@ import { AppShell } from './components/AppShell'
 import { GroupOverview } from './pages/GroupOverview'
 import { ImmediateGame } from './pages/ImmediateGame'
 import { PrototypeStates } from './pages/PrototypeStates'
+import { FinancialPatterns } from './pages/FinancialPatterns'
 
 export default function App() {
   const [groupName, setGroupName] = useState('Friday Night')
@@ -47,6 +48,19 @@ export default function App() {
             onGroupChange={setGroupName}
           >
             <PrototypeStates />
+          </AppShell>
+        }
+      />
+      <Route
+        path="/financial-patterns"
+        element={
+          <AppShell
+            title="Financial patterns"
+            groupName={groupName}
+            groups={groups}
+            onGroupChange={setGroupName}
+          >
+            <FinancialPatterns />
           </AppShell>
         }
       />

@@ -175,6 +175,39 @@ PR remains unmerged.
 - **Scope:** Synthetic data only. No API, auth, persistence, financial calculation,
   authorization or cloud resource was added.
 
+## UX-03 evidence
+
+- **Status:** Complete. Independent revalidation verified AC-UX-03, TC-UX-03
+  and fixes UX03-R01 through UX03-R09. Server-authoritative financial use cases
+  remain outside this task.
+- **Artifacts:** [web financial patterns](../web/src/pages/FinancialPatterns.tsx),
+  [precision utility](../web/src/utils/financialPrecision.ts),
+  [UX-03 E2E coverage](../web/e2e/ux-03.spec.ts), and
+  [UX-03 learning notes](learning/UX-03-financial-patterns-notes.md).
+- **Build:** `npm run typecheck`, `npm run lint`, `npm run test` and
+  `npm run build` pass locally.
+- **Completion recheck (2026-12-18):** From `web/`, `npm.cmd run lint`,
+  `npm.cmd run typecheck`, `npm.cmd run test` (24/24 across 3 files),
+  `npm.cmd run build` and `npm.cmd run test:e2e` (16/16) all passed.
+- **Precision:** `npm run test` passed 24 checks across 3 files; tests cover
+  half-buy-in steps, D085 inclusive limits, exact/approximate return conversions,
+  expense cents, adjustment discrepancy caps, invalid-draft retention, payer,
+  adjustment review and complete-zero settlement gating.
+- **Accessibility/E2E:** `npm run test:e2e` passed 16 Playwright checks across
+  desktop and phone projects. All five financial patterns were checked at 320,
+  768 and 1280 pixel widths; axe violations were zero.
+- **Build note:** Production build passed with a nonblocking bundle-size warning
+  above 500 kB. Hosted PR #8 passed `Repository quality`
+  ([run 50367130989](https://github.com/vinaysaribala/poker-ai/actions/runs/50367130989))
+  and `Terraform static plan-only validation`
+  ([run 50367131111](https://github.com/vinaysaribala/poker-ai/actions/runs/50367131111))
+  on implementation commit `1b57258`. The API currently exposes only health,
+  status and echo routes ([Program.cs](../backend/src/Poker.Api/Program.cs));
+  there is no financial endpoint against which to verify server-side financial
+  rejection.
+- **Scope:** Synthetic data only. No backend authority, persistence, payment
+  credentials or live financial mutation was added.
+
 ## AI-assisted workflow configuration
 
 Shared mentor-led implementation and independent review procedures are in

@@ -100,6 +100,7 @@ This backlog is a planning artifact, not authorization to start implementation. 
 - **DoD:** common DoD plus prototype walkthrough notes.
 
 ### UX-03 — Create validated financial entry patterns
+- **Status:** Complete locally — independent revalidation verified AC-UX-03 and TC-UX-03, including fixes UX03-R01 through UX03-R09; local acceptance checks pass.
 - **Feature / requirements / decisions:** UI; FR-05–FR-08, FR-19–FR-21; D003–D008, D018–D025, D029–D031, D081–D082, D085, D110.
 - **Description / deliverables:** Prototype typed amount/point fields, precision messaging, explicit confirmation dialogs and accessible error presentation; no financial authority in the client.
 - **Components:** buy-in, return, expense, adjustment and settlement form patterns with decimal/currency handling.

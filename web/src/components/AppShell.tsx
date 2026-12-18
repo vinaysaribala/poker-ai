@@ -40,6 +40,7 @@ export function AppShell({
   const navItems = [
     { label: 'Overview', to: '/' },
     { label: 'Current game', to: '/games/immediate' },
+    { label: 'Financial patterns', to: '/financial-patterns' },
     { label: 'UI states', to: '/states' },
   ]
 

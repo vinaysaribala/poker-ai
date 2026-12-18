@@ -1,0 +1,184 @@
+# AUTH-01 independent validation
+
+## 2026-12-18 · Codex
+
+### Scope
+
+Working tree against `2a2ca20`, including the untracked identity route,
+MSAL integration, configuration, tests and notes. API-01 is complete.
+The approved slice covers local email-code and Google redirect plumbing.
+The [full card](../roadmap/implementation-backlog.md#auth-01--validate-identity-provider-and-sign-in-options)
+also requires Microsoft compatibility and lifecycle evidence under Q10.
+Application authorization belongs to AUTH-02.
+
+### Findings
+
+**AUTH01-R01 · P2 · Open — A failed logout can leave stale status after navigation.**
+`web/src/auth/authClient.ts:54–64,69–90` caches a resolved session with a
+fixed signed-in flag for the lifetime of the page. At
+`web/src/pages/IdentitySpike.tsx:49–53` a logout rejection changes only
+component state. If logout clears local state before failing, navigating to
+Overview and back through the SPA reuses the old signed-in result without
+checking the cache. This is a UI status issue. No API access was observed.
+Keep redirect handling single-use, but invalidate or refresh the session
+snapshot after failed logout. Extend the mocked logout test to clear the
+account, reject logout, navigate away and return without a document reload.
+Found by code inspection, not reproduced with a live tenant.
+
+### Acceptance
+
+- **AC-AUTH-01 · Not verified.** D043 and D073 require email code, Google
+  and Microsoft. No live journeys or duplicate-account/linking proof were
+  available. Microsoft, linking, unlinking and recovery remain outside the
+  approved slice. Claims mapping, provider comparison, cost and rollback
+  evidence remain outstanding.
+- **TC-AUTH-01 · Not verified in full.** Local configuration, mocked SDK,
+  redaction, callback cleanup and accessibility checks passed. The browser
+  test at `web/e2e/auth-01.spec.ts:4–24` is gated by the origin check at
+  `web/src/auth/authConfig.ts:29`. It cannot demonstrate provider response
+  validation. Live issuer, audience, state, nonce, recovery, linking and
+  abuse-test evidence remains outstanding.
+
+### Validation
+
+From `web/`, `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd run test`
+(41/41 across six files), `npm.cmd run build` (nonblocking chunk warning
+above 500 kB) and `npm.cmd run test:e2e` (18/18 across the web suite) passed.
+An independent `node --input-type=module` Vite and Chromium check used
+synthetic identifiers on localhost port 5173 with external requests blocked.
+Sign-in, a bare callback and a synthetic denial all stayed signed out.
+The callback query was cleared. No external requests were attempted.
+`git diff --check` passed. Only the example environment file was present
+in web. No live credentials, external identity operations or hosted CI used.
+
+### Decision
+
+**Not ready for AUTH-01 completion.** Keep the task in progress. Resolve
+R01 and retest the local slice, then obtain the outstanding provider and
+lifecycle evidence under the applicable approvals. Review only. No fixes,
+scope expansion or task closure authorized.
+
+## 2026-12-18 - Approved AUTH01-R01 fix
+
+- **Approval:** The user explicitly approved fixing AUTH01-R01 with focused
+  regression tests and evidence updates. No other findings or provider work
+  were authorized.
+- **Outcome:** AUTH01-R01 fixed locally. A rejected logout now invalidates the
+  cached session snapshot until document reload. Returning through SPA
+  navigation shows the redacted setup error and reload action, not the stale
+  signed-in status. Redirect processing is not repeated.
+- **Regression:** The real wrapper with a mocked MSAL client clears its cached
+  accounts before rejecting logout, then the test navigates away and back.
+  The new test failed on the original code and passed after the fix.
+- **Validation:** From `web`, `npm.cmd run test -- src\auth\authClient.test.ts
+  src\pages\IdentitySpike.test.tsx` passed 15/15 tests. `npm.cmd run typecheck`
+  and `npm.cmd run lint` passed.
+- **Boundary:** Implementation evidence, not an independent re-review or live
+  provider result. AC-AUTH-01 and full TC-AUTH-01 remain unverified. AUTH-01
+  remains In progress; no commit, push or deployment.
+
+## 2026-12-18 · Codex independent revalidation
+
+### Scope and findings
+
+Working tree against `2a2ca20`, including untracked identity code and tests.
+API-01 is complete. The approved scope remains the local email-code and
+Google redirect prototype.
+
+**AUTH01-R01 · P2 · Verified fixed.** The wrapper invalidates the session
+after logout rejects and checks that flag before returning the shared
+startup result (`web/src/auth/authClient.ts:63–83`). The regression uses
+the real wrapper and a mocked MSAL client that clears its accounts before
+rejecting logout. Navigating away and back shows the reload action and
+does not restore signed-in status or process the redirect again.
+No new findings in the reviewed slice.
+
+### Validation
+
+From `web/`, `npm.cmd run test -- src/auth/authClient.test.ts src/pages/IdentitySpike.test.tsx`
+passed 15/15. `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd run test`
+(42/42) and `npm.cmd run build` passed with a nonblocking chunk warning
+above 500 kB. `git diff --check` passed.
+
+`npm.cmd run test:e2e` could not start the dev server due to a Vite lock.
+The reported server was unreachable on follow-up. No process was stopped
+or lock bypassed. With Vite preview serving the build at 127.0.0.1:4173,
+`node node_modules/@playwright/test/cli.js test` passed 18/18. That origin
+exercises configuration rejection. Separately, a Chromium check against
+Vite preview at localhost:5173 with external requests blocked showed
+“Not signed in” and the sign-in control on both the configured sign-in
+page and bare callback. No external requests were attempted.
+
+### Acceptance and decision
+
+**Ready for the local slice. Full AUTH-01 remains in progress.**
+The [progress record](../progress.md#auth-01-partial-evidence) includes
+user-reported live email OTP, Google and sign-out journeys. These were
+not independently repeated. **AC-AUTH-01 and TC-AUTH-01 remain partially
+verified.** Microsoft compatibility, safe linking and unlinking, duplicate
+prevention, recovery, live protocol and abuse tests, provider comparison,
+claims mapping, cost and rollback evidence remain outstanding under Q10.
+No implementation, task status or provider changes were authorized here.
+
+## 2026-12-18 · Codex follow-up on the Vite lock
+
+After the user stopped the existing instance, `npm.cmd run test:e2e` from
+`web/` started its own Vite development server and passed 18/18 in 20.8 s
+on the working tree against `2a2ca20`. Both desktop and phone AUTH-01
+origin-gate and callback tests passed. The startup blocker is resolved.
+AUTH01-R01 remains verified fixed. Live provider coverage is unchanged,
+so full AUTH-01 remains in progress.
+
+## 2026-12-18 - Completion assessment
+
+### Scope
+
+User requested completion of AUTH-01. Assessed the current working tree against
+`2a2ca20`, the backlog card, dependency register, testing roadmap, security
+design, Q10, progress and prior independent revalidation. API-01 is complete.
+No application code, provider configuration or task scope was changed.
+
+### Acceptance
+
+- **Prerequisite - Passed:** API-01 is recorded complete.
+- **AC-AUTH-01 - Partially verified, not met:** Email OTP and Google returning
+  a browser identity session, sign-out surviving reload, abandoned sign-in and
+  a bare callback have explicitly labeled user-reported evidence in the
+  [progress record](../progress.md#auth-01-partial-evidence), using Edge
+  159.0.4402.55 (64-bit). Microsoft personal and work/school compatibility,
+  duplicate-account prevention and safe linking remain unverified. The
+  successful email/Google journeys do not establish these missing conditions.
+- **TC-AUTH-01 - Partially verified, not met:** Local configuration, mocked
+  SDK orchestration, callback rejection/cleanup, failed-logout regression,
+  responsive layout and accessibility pass. Approved-tenant link/unlink/
+  recovery integration, live protocol rejection and abuse tests remain
+  outstanding. Browser Back tested abandonment, not a provider cancellation
+  response. The automated browser test rejects the origin before provider
+  processing, so it cannot prove issuer/audience/state/nonce validation.
+- **Deliverables/DoD - Outstanding:** Provider comparison and decision, claims
+  mapping, current cost/feature eligibility and processing-location evidence,
+  and complete recovery/migration/rollback evidence are not established.
+  Q10 provider compatibility and detailed recovery remain open.
+
+### Validation
+
+From `web`, reran:
+
+- `npm.cmd run test -- src\auth\authConfig.test.ts src\auth\authClient.test.ts src\pages\IdentitySpike.test.tsx`
+  - 18/18 tests across three files passed.
+- `npm.cmd run typecheck` - passed.
+- `npm.cmd run lint` - passed.
+- `npm.cmd run test:e2e -- auth-01.spec.ts` - 2/2 desktop/phone tests passed.
+
+These are focused revalidation results, not a new full-suite/build run or
+live-provider execution. AUTH01-R01 remains independently verified fixed by the
+prior entry and its focused regression still passes. No new hosted AUTH-01 CI
+result is claimed for the uncommitted working tree.
+
+### Decision
+
+**Not ready for full AUTH-01 completion.** Retain In progress in backlog and
+progress; the local email/Google slice is ready, not the whole task. Completion
+requires the outstanding acceptance and provider/lifecycle evidence above.
+Do not silently remove Microsoft, linking or recovery from the approved card.
+No implementation, commit, push, deployment or next task was started.

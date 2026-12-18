@@ -208,6 +208,55 @@ PR remains unmerged.
 - **Scope:** Synthetic data only. No backend authority, persistence, payment
   credentials or live financial mutation was added.
 
+## AUTH-01 partial evidence
+
+- **Status:** In progress. Only the local email-OTP and Google callback slice
+  was approved and implemented. AC-AUTH-01 and the full TC-AUTH-01 are not met.
+  API-01 is complete; no AUTH-02 authorization work was started.
+- **Artifacts:** [local spike setup and manual checklist](../web/README.md#auth-01-local-identity-spike-partial),
+  [identity page](../web/src/pages/IdentitySpike.tsx),
+  [MSAL integration](../web/src/auth/authClient.ts) and
+  [learning notes](learning/AUTH-01-identity-spike-notes.md).
+- **User-reported setup:** Isolated customer tenant and SPA registration with
+  localhost callback; email OTP and Google associated with the flow. Google
+  credentials were entered by the user directly into Entra, not the repository.
+  These reports are configuration evidence only, not a live sign-in result.
+- **User-reported manual checks (2026-12-18):** Microsoft Edge
+  159.0.4402.55 (Official build, 64-bit), using the local spike. Email OTP and
+  Google each returned "Browser identity session available". The user reported
+  signing out after each method and confirmed "Not signed in" after reloading
+  and opening `/sign-in`. Abandoning sign-in with browser Back and refreshing
+  did not create a session; no hosted Cancel action was available, so this is
+  not provider-cancellation-response evidence. Opening `/auth/callback`
+  directly while signed out showed "Not signed in" and "No completed sign-in
+  response is available". The user also confirmed the exact localhost SPA
+  redirect and both implicit-grant checkboxes unchecked. These are user-observed
+  outcomes, not agent-observed tests, protocol validation or account-linking proof.
+  See the [manual evidence detail](learning/AUTH-01-identity-spike-notes.md#user-reported-manual-checks-2026-12-18).
+- **Local checks (2026-12-18):** From `web`, `npm.cmd run lint`,
+  `npm.cmd run typecheck`, `npm.cmd run test` (41/41 across 6 files),
+  `npm.cmd run build` and `npm.cmd run test:e2e` (18/18) passed. Existing
+  financial regressions still pass. The production bundle warning remains.
+- **Approved AUTH01-R01 fix (2026-12-18):** Failed logout now invalidates the
+  cached identity snapshot across SPA navigation and requires a full reload;
+  redirect handling is still single-use. The regression failed before the fix
+  and passed afterward. From `web`, `npm.cmd run test --
+  src\auth\authClient.test.ts src\pages\IdentitySpike.test.tsx` passed 15/15,
+  followed by `npm.cmd run typecheck` and `npm.cmd run lint`. No new full-suite
+  or live-provider run is claimed.
+- **Test boundary:** SDK mocks verify application orchestration and rejection
+  handling, not cryptographic/provider behavior. Browser tests verify the
+  fail-closed configuration/origin gate, synthetic callback cleanup, narrow
+  layout and axe without provider requests.
+- **Outstanding:** Independent confirmation of the user-reported live
+  email/Google journeys, personal and work/school Microsoft compatibility, safe linking/
+  unlinking and recovery, abuse tests against an approved tenant, costs and
+  identity processing locations, migration policy and independent review.
+  No hosted AUTH-01 CI evidence exists.
+- **Scope:** No backend token validation, account/profile persistence, roles,
+  group access, cloud provisioning, commit, push or deployment was performed
+  by this implementation.
+
 ## AI-assisted workflow configuration
 
 Shared mentor-led implementation and independent review procedures are in

@@ -144,6 +144,7 @@ This backlog is a planning artifact, not authorization to start implementation. 
 - **DoD:** common DoD plus architecture and contract examples.
 
 ### AUTH-01 — Validate identity provider and sign-in options
+- **Status:** In progress — approved local email-OTP/Google MSAL slice passes local checks; email/Google journeys and sign-out have user-reported evidence, not independent validation. Microsoft compatibility, linking/unlinking and recovery remain unverified.
 - **Feature / requirements / decisions:** Identity; FR-02–FR-03, FR-22; D043, D073, D126–D129, D140; gate Q10.
 - **Description / deliverables:** Prove approved email-code, Google and Microsoft sign-in/linking flows with Entra External ID; document limitations, costs, recovery and migration/rollback.
 - **Components:** provider spike, callback flow, identity claims map, provider comparison.

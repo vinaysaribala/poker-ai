@@ -62,10 +62,11 @@ export default function IdentitySpike() {
       </StatusAlert>
       <Paper sx={{ p: { xs: 2, md: 3 } }}>
         <Stack spacing={2}>
-          <Typography component="h2" variant="h2">Email-code and Google sign-in</Typography>
+          <Typography component="h2" variant="h2">Test identity sign-in</Typography>
           <Typography>
-            Continue to the Entra-hosted page to choose email one-time passcode or Google.
-            Microsoft federation, account linking and recovery are not implemented here.
+            Depending on the customer tenant configuration, the Entra-hosted page may offer
+            email one-time passcode, Google or personal Microsoft accounts.
+            Account linking and recovery are not implemented here.
           </Typography>
           {state.status === 'loading' && (
             <StatusAlert tone="info" title="Checking identity session">

@@ -83,13 +83,16 @@ describe('MSAL identity session', () => {
     })
   })
 
-  it('does not turn a rejected state/nonce response into a cached-account success', async () => {
-    client.getAllAccounts.mockReturnValue([account])
-    client.handleRedirectPromise.mockRejectedValue(new AuthError('state_mismatch', 'Synthetic rejection'))
-    const { getAuthSession } = await import('./authClient')
-    await expect(getAuthSession(config)).rejects.toMatchObject({ errorCode: 'state_mismatch' })
-    expect(client.setActiveAccount).not.toHaveBeenCalled()
-  })
+  it.each(['state_mismatch', 'nonce_mismatch', 'invalid_grant', 'access_denied'])(
+    'does not turn a rejected %s response into a cached-account success',
+    async (errorCode) => {
+      client.getAllAccounts.mockReturnValue([account])
+      client.handleRedirectPromise.mockRejectedValue(new AuthError(errorCode, 'Synthetic rejection'))
+      const { getAuthSession } = await import('./authClient')
+      await expect(getAuthSession(config)).rejects.toMatchObject({ errorCode })
+      expect(client.setActiveAccount).not.toHaveBeenCalled()
+    },
+  )
 
   it('rejects a response from another tenant', async () => {
     client.handleRedirectPromise.mockResolvedValue({

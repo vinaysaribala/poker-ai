@@ -61,6 +61,16 @@ Each backlog card identifies its acceptance ID (AC-*) and task-level test ID (TC
 | TC-MSG-01 / TC-FUT-01 | Deferred provider and scope gates | No feature implementation before Q15/Q18 approval; provider lifecycle/cost and threat boundary reviewed. |
 | TC-PROD-01–03 | Security/privacy, performance/recovery and release readiness | NFR target evidence, operational runbook, complete in-scope trace coverage and explicit release approval. |
 
+D147 requires AUTH-01/03/04 tests for independent proof on linking, rejection
+of collisions and replay/concurrent attempts, no email-only merge, and refusal
+to unlink the last verified usable method. Exercise recovery through an existing
+or restored method, denial of a manual override, revocation of app sessions and
+pending requests, safe notifications and fresh sign-in after verified recovery
+or compromise. Using controlled time, test link/unlink denial just before the
+24-hour boundary and allow otherwise eligible operations at the boundary.
+Provider support and
+these tests remain unverified; upstream session revocation is not assumed.
+
 ## Non-functional validation
 
 Use the approved NFR-04/06 workload: 10 concurrent games × 30 players. Record actual test environment and P50/P95/P99, error rate and cost for:

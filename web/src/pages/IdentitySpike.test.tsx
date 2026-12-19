@@ -66,6 +66,16 @@ function renderSpike(path = '/sign-in') {
 }
 
 describe('identity spike routes', () => {
+  it('describes tenant-dependent sign-in options and the remaining limitations', async () => {
+    renderSpike()
+    expect(await screen.findByRole('heading', { name: 'Test identity sign-in' })).toBeVisible()
+    expect(screen.getByText(/depending on the customer tenant configuration/i)).toHaveTextContent(
+      'email one-time passcode, Google or personal Microsoft accounts',
+    )
+    expect(screen.getByText(/account linking and recovery are not implemented/i)).toBeVisible()
+    expect(screen.getByText(/grants no group membership/)).toBeVisible()
+  })
+
   it('blocks sign-in with actionable setup feedback when configuration is absent', async () => {
     vi.mocked(readAuthConfig).mockReturnValue({ valid: false, message: 'Configure local tenant details.' })
     renderSpike()
@@ -156,8 +166,10 @@ describe('identity spike routes', () => {
 
   it('surfaces callback rejection without displaying raw provider data', async () => {
     vi.mocked(getAuthSession).mockRejectedValue(new Error('synthetic-private-token'))
+    window.history.replaceState(null, '', '/auth/callback?code=synthetic-code#state=synthetic-state')
     renderSpike('/auth/callback')
     expect(await screen.findByText('Identity setup or callback failed')).toBeVisible()
+    await waitFor(() => expect(window.location.search + window.location.hash).toBe(''))
     expect(screen.queryByText(/synthetic-private-token/)).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Sign out of Entra' })).not.toBeInTheDocument()
   })

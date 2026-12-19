@@ -48,16 +48,19 @@ typography, spacing, radius, breakpoints and focused-state overrides.
 
 The `/sign-in` and `/auth/callback` routes use `@azure/msal-browser` with
 authorization code + PKCE and an Entra External ID customer tenant. Select email
-one-time passcode or Google on the Entra-hosted page; the SPA does not collect
-passwords, verification codes or Google credentials. Microsoft federation,
-linking/unlinking, recovery and backend token validation are not implemented.
+one-time passcode, Google or personal Microsoft on a suitably configured
+Entra-hosted page; the SPA does not collect passwords, verification codes or
+provider credentials. Personal Microsoft federation has user-reported test
+evidence; work/school federation is deferred under D146. Linking/unlinking,
+recovery and backend token validation are not implemented.
 The prototype routes remain synthetic and are intentionally not protected by
 this spike.
 
 ### Local configuration
 
 1. Use the isolated customer-tenant SPA registration, not the QuickStart app.
-   Associate it with the user flow configured for email OTP and Google.
+   Associate it with the user flow configured for email OTP, Google and
+   personal Microsoft sign-in.
 2. Register exactly `http://localhost:5173/auth/callback` under the SPA platform.
    Keep implicit access-token and ID-token grants disabled. Do not create a
    client secret for the SPA.
@@ -98,6 +101,7 @@ Record only method, sanitized outcome, browser/version and date.
   app returns to the localhost callback with a browser-session status.
 - Sign out, then repeat with the permitted Google test user. Leave the Google
   OAuth app in Testing; no public publication is required for this spike.
+- Sign out, then repeat with a dedicated personal Microsoft test account.
 - Exercise cancellation, expired/reused code and a fresh unauthenticated
   callback. Invalid responses must not create a session. A bare callback after
   sign-out reports no completed response; it does not trigger login.
@@ -127,11 +131,14 @@ and do not prove cryptographic state/nonce/token validation.
 `npm.cmd run test:e2e` covers the fail-closed unconfigured/wrong-origin path,
 synthetic forged callback, responsive UI and axe, without contacting providers.
 
-AUTH-01 remains In progress until the approved Microsoft audiences, all live
+AUTH-01 remains In progress until the approved personal Microsoft audience, all live
 provider journeys, linking/unlinking, recovery, duplicate-account protections,
 cost/processing-location evidence and independent review are verified.
 Published free allowances do not authorize spending; premium add-ons, paid
 resources and production deployment remain unapproved.
+The [provider validation record](../docs/learning/AUTH-01-provider-validation.md)
+separates confirmed evidence from proposed tests, security decisions and the
+unexercised migration/rollback plan.
 
 ### Rollback
 
@@ -141,8 +148,9 @@ if needed. This spike writes no application account, group or financial data,
 so no database rollback is needed. Provider sessions can outlive browser-cache
 cleanup. Remove only the spike registration's flow association or revoke Google
 test credentials through a separately approved tenant cleanup; do not delete the
-tenant or QuickStart resources as an implicit rollback. Migration and recovery
-policy remain Q10 gates, not an email-matching shortcut.
+tenant or QuickStart resources as an implicit rollback. Migration and provider
+compatibility remain gates; D147 approves recovery policy, not an
+email-matching shortcut or an implemented control.
 
 Provider references:
 [Entra React SPA tutorial](https://learn.microsoft.com/en-us/entra/identity-platform/tutorial-single-page-app-react-prepare-app),

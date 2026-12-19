@@ -7,7 +7,7 @@ Potential data includes account identifiers, player names and contact details, g
 ## Identity and authorization
 
 - Evaluate Microsoft Entra External ID for customer-facing identity; identity was selected for evaluation, not yet approved as the final provider.
-- Enforce separate poker groups, configurable roles and own-only player access by default. Apply D126–D129. Detailed verification and recovery procedures remain open.
+- Enforce separate poker groups, configurable roles and own-only player access by default. Apply D126–D129 and the approved linking/recovery policy in D147. Provider capabilities and operational enforcement remain unverified.
 - Enforce resource-level authorization in the API and realtime layer. Clients and model-generated arguments are untrusted.
 - Use least-privilege managed identities between Azure services; separate deployer, runtime, and human operator roles.
 - Apply MFA/conditional access for privileged operations as appropriate to the selected identity plan.
@@ -15,6 +15,7 @@ Potential data includes account identifiers, player names and contact details, g
 ## Access and privacy controls
 
 - **Membership (D126–D129, D142).** Apply the [default matrix](decision-register.md#d126--default-group-permissions-q10-a). Organizers manage game entries through finalization and sharing by default. Reserve reopening, archival, restoration, deletion, membership, permissions, settings and ownership for owners by default. Check delegated rights on each action. Require verified account access for recovery and ownership actions. Inactivity grants no succession rights.
+- **Sign-in methods (D147).** Require recent account authentication and independent control of the new method for linking; never merge on email. Reject identity collisions, concurrent attempts and replay. Permit unlinking only with another verified usable method. Recovery uses an existing method or restored upstream access, with no manual override. After verified compromise or recovery, revoke application sessions and pending link/recovery requests, notify safe previously verified channels, audit, rate-limit and require fresh sign-in; block link/unlink for 24 hours after recovery. Provider-session revocation is not promised. These are requirements, not implemented controls.
 - Invitations expire after seven days and pending membership requests after 14 days. By default verified addressed email grants membership on acceptance. Links and QR require authorized approval. Membership grants no claim to history. For disputes notify the owner, verify identity, require explicit owner approval with reason, revoke the previous link, audit and notify affected accounts.
 - **Disclosure (D116, D123–D125).** Enable individual instructions by default. Group viewing and sharing are independently governed from activity and statistics and disabled by default. Require owner enablement, recipient authorization and consent from everyone affected for full summaries. Omit contacts. With missing consent allow at most a permitted generic announcement and secure link without names, amounts or transfers. Authenticate and authorize link access. Offer private manual follow-up for accountless players. Warn on unreachable players without blocking finalization. Record generation or copy only as observed.
 - **Leaving (D133).** Deactivate membership, revoke reads and subscriptions immediately, stop notifications and remove future selection. Retain shared history and other memberships. Reentry requires an authorized invitation.
@@ -83,7 +84,7 @@ Controls: tool allowlists; typed schemas; server-derived user identity; per-reso
 
 ## Enforcement by release
 
-MVP sign-in methods are passwordless email codes, Google and Microsoft (D073). Verify issuer, audience and stable subject. Proposed controls include short-lived, rate-limited codes, single-use claim tokens, revocable invitations and audited account recovery. A group link or QR code grants no automatic claim over an existing profile.
+MVP sign-in methods are passwordless email codes, Google and personal Microsoft accounts (D073, D146); work/school federation is deferred. Verify issuer, audience and stable subject. Proposed controls include short-lived, rate-limited codes, single-use claim tokens, revocable invitations and audited account recovery. A group link or QR code grants no automatic claim over an existing profile.
 
 Scope every action to effective membership, role, game, profile and entry mode. Test own-only defaults across API, charts, exports, sharing and live sessions. Remove revoked subscriptions promptly. Recheck approval authority before committing a player request. Require registered recipient acceptance and preserve exactly one owner during transfer.
 

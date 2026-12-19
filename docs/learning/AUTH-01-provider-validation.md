@@ -1,0 +1,232 @@
+# AUTH-01 provider validation and outstanding gates
+
+**Status:** Evaluation in progress; not a provider decision or completed security
+assessment. Scope is email one-time passcode (OTP), Google and personal Microsoft
+accounts under D043, D073 and D146. Work/school federation is deferred. API-01
+is complete; AUTH-02 authorization, AUTH-03 profile/invitation linking and
+AUTH-04 ownership controls are not implemented by this task.
+
+## Evidence and boundaries
+
+- **User reported:** On 2026-12-18, the three permitted sign-in methods
+  returned a browser identity session, personal Microsoft sign-out survived a
+  refresh, and Google and OTP were retested. Abandonment using browser Back and
+  a bare callback did not produce a session. See the [learning notes](AUTH-01-identity-spike-notes.md#user-reported-manual-checks-2026-12-18)
+  and [progress](../progress.md#auth-01-partial-evidence).
+- **Locally verified:** The prior independent [review](../reviews/AUTH-01-review.md)
+  verified AUTH01-R01 fixed. Unit tests use a mocked MSAL client; the browser
+  test uses a rejected origin and does not reach the provider. They cannot
+  prove provider claims, signatures, state/nonce checks or linking.
+  The latest local run passed 46/46 unit and 18/18 browser checks, typecheck,
+  lint and build; the build retains its existing chunk-size warning.
+- **Not yet verified:** Independent live journeys, actual provider identity
+  linkage, duplicate prevention, unlinking, recovery, account-takeover
+  resistance, real protocol rejection, subscription-specific cost and end-to-end
+  data locations. No application account persistence, linking or recovery
+  implementation is present in the spike.
+
+## Identity and protocol responsibilities
+
+The browser is a public client. The configured customer-tenant authority,
+client ID and localhost redirect constrain this spike, but browser data and
+claims are not an authorization boundary. The SPA requests `openid profile`;
+it renders no identity claims or tokens and grants no group access.
+
+- **State and nonce:** MSAL creates and handles the authorization transaction.
+  Inspection of the installed `@azure/msal-browser` 5.32.0 and
+  `@azure/msal-common` 16.18.1 source shows authorization-response state is
+  compared against request state, and the redirect code path supplies the
+  request nonce for comparison with the ID token. This is version-specific
+  source inspection, not proof of a live provider response. The application
+  fails closed when MSAL rejects; its mocked tests do not test MSAL itself.
+- **PKCE and code:** MSAL handles the browser flow; Entra issues and redeems
+  authorization codes. The app must not accept a code merely because a
+  callback URL contains one. Expired and replayed code rejection still requires
+  approved provider integration evidence.
+- **Issuer, audience, signature and lifetime:** For an API access token, the
+  **resource API** validates trusted metadata/keys, signature, issuer, intended
+  audience and validity period, followed by tenant, subject, actor and
+  authorization checks. An ID token is not an API access token. This spike
+  does not implement these API checks; adding them is not authorized by
+  AUTH-01. Microsoft documents that the client treats access tokens as opaque:
+  [access tokens](https://learn.microsoft.com/en-us/entra/identity-platform/access-tokens)
+  and [claims validation](https://learn.microsoft.com/en-us/entra/identity-platform/claims-validation).
+- **Mapping to establish, not yet observed live:** `iss` identifies the Entra
+  issuer; `aud` identifies the intended relying client or API, depending on
+  token type; `sub` is a stable pairwise subject per app; `tid` and `oid`,
+  where applicable and validated, identify tenant and directory object. `exp`
+  and `nbf` constrain lifetime. `nonce` binds an ID token to its request.
+  `email`, `name` and `preferred_username` are optional/mutable display or
+  contact information, never proof that two identities belong to one person.
+  `idp` may describe upstream identity, but is not a substitute for verified
+  linkage. Exact external-tenant claim availability and the durable application
+  identity key remain unverified and require design approval. See
+  [Microsoft's ID-token claims](https://learn.microsoft.com/en-us/entra/identity-platform/id-token-claims-reference).
+- **Federation:** Entra verifies its configured upstream provider interaction;
+  Poker AI receives an Entra session, not a Google or Microsoft provider
+  account link. Matching emails do not demonstrate a shared account.
+
+## Duplicate, linking and recovery decision gates
+
+Microsoft Graph's [objectIdentity documentation](https://learn.microsoft.com/en-us/graph/api/resources/objectidentity?view=graph-rest-1.0)
+describes multiple identities on a user and requires an `issuer` plus
+`issuerAssignedId` combination to be unique within the organization. This
+does **not** establish that the current customer flow safely links, unlinks,
+merges or prevents duplicate people across all three providers. Microsoft
+also notes that [account reconciliation may require application logic](https://learn.microsoft.com/en-us/entra/external-id/customers/how-to-migrate-users).
+The supported operation, permissions, race behavior, audit and recovery
+semantics for this specific tenant remain unverified.
+
+**Approved policy, not implemented:** [D147](../decision-register.md#d147--sign-in-linking-and-account-recovery-q10)
+requires recent authentication and independent proof for linking; rejects
+collisions, concurrent attempts and replay; forbids email-only merges; and
+requires another verified usable method before unlinking. Recovery uses an
+existing method or restored mailbox/upstream account, with no manual platform
+override. Verified recovery or compromise triggers application-session and
+pending-request revocation, safe notification, audit, rate limiting and fresh
+sign-in. Linking and unlinking are blocked for 24 hours after recovery.
+
+Access may be permanently lost if no method can be recovered. An upstream
+provider controls Google/Microsoft recovery, and the ability to detect such
+recovery and enforce D147 is not established. D127 does not permit ownership
+transfer from inactivity. No emergency succession is promised.
+
+## Proposed verification matrix
+
+These are **not executed results**. All provider-mutating or account-creating
+steps require separate approval, isolated test accounts, a cost check and a
+safe cleanup plan. Use no real player or financial data. Record only date,
+environment, revision, scenario, sanitized outcome and reviewer; never store
+tokens, callback URLs, credentials or identity values.
+
+1. **Three methods:** With previously provisioned dedicated test accounts,
+   separately sign in and out using OTP, Google and personal Microsoft. Confirm
+   the callback and fresh-tab behavior without inferring the identity of
+   another provider. Repeat independently when authorized.
+2. **Response failures:** In an isolated test harness or approved tenant,
+   reject missing/altered/replayed state, missing/altered nonce, expired and
+   reused authorization codes, denied/cancelled requests, and wrong tenant.
+   Record whether each test reached MSAL/provider validation. Expected: no new
+   session or protected access and no raw response in UI/logs. Do not weaken
+   real provider validation or paste real callback data into a harness.
+3. **Claims:** Using an approved local-only inspection procedure, verify
+   issuer, audience, tenant and subject for each method and the API's future
+   validation requirements without recording tokens or identifiers. A tenant
+   match alone does not validate issuer, audience or signature.
+4. **Duplicate/link:** With separately approved dedicated accounts, test the
+   same contact address across providers, identities already linked elsewhere,
+   link with and without proof of both identities, simultaneous attempts and
+   replay. Verify exact directory/account outcomes without exposing identifiers.
+   Fail closed on unsafe merge, accidental cross-account access or ambiguity.
+   Apply D147; provider capability and implementation still require proof.
+5. **Unlink/recovery:** Test removal of one of multiple verified methods,
+   attempted removal of the last method, revoked upstream access, lost mailbox,
+   compromised method and unauthorized recovery attempts against the approved
+   policy. Confirm no unintended takeover, no manual override, revocation of
+   application sessions and pending requests, safe notifications, and the
+   24-hour link/unlink hold after recovery. Also test the expected permanent
+   lockout when no method can be restored. These tests are blocked until an
+   authorized implementation and suitable provider capability exist.
+6. **Session/logout:** Confirm local state after sign-out and reload separately
+   from Entra session, upstream provider session and future API session.
+   Each layer requires its own observed evidence.
+
+The local automated origin-gate test cannot establish items 2-5. A synthetic
+protocol harness must exercise the actual applicable SDK path and block external
+requests; mocks of MSAL exceptions establish only application error handling.
+Do not install dependencies or alter tenant configuration to create such a
+harness without the required separate approval.
+
+## Provider comparison and cost/location evidence
+
+Research checked 2026-12-18. This is a feasibility comparison, not approval
+to use an alternative or claim that all requirements are met.
+
+- **Entra External ID:** Microsoft documents hosted OTP and federated providers
+  in its [external-tenant capabilities](https://learn.microsoft.com/en-us/entra/external-id/customers/concept-supported-features-customers)
+  and [personal Microsoft federation](https://learn.microsoft.com/en-us/entra/external-id/customers/how-to-microsoft-accounts-federation-customers).
+  Local journeys are user-reported; safe linking/recovery remains a gate.
+  [Pricing](https://azure.microsoft.com/en-us/pricing/details/microsoft-entra-external-id/)
+  lists the first 50,000 Basic monthly active users free and $0.03 per MAU
+  above that allowance, while premium add-ons are separately billed. This is
+  the published USD rate, not a subscription-specific quote; confirm the
+  current region, agreement, SKU and actual linked usage before estimating.
+  [Billing](https://learn.microsoft.com/en-us/entra/external-id/external-identities-pricing)
+  combines eligible MAUs across linked tenants and explains add-on charges.
+  Free allowance is not a spending cap or authorization to provision resources.
+- **Firebase Authentication:** Google documents
+  [account linking](https://firebase.google.com/docs/auth/web/account-linking),
+  including a stated SDK issue affecting `linkWithCredentials()` in some
+  projects. Its [Microsoft provider](https://firebase.google.com/docs/auth/web/microsoft-oauth)
+  supports personal and workforce accounts, so enforcing D146's audience
+  needs separate proof. Its documented
+  [passwordless email](https://firebase.google.com/docs/auth/web/email-link-auth)
+  uses a link; that alone does not demonstrate the required email OTP.
+  [Firebase pricing](https://firebase.google.com/pricing) distinguishes plan
+  and OIDC/SAML quotas. With Identity Platform, Google's
+  [USD pricing](https://cloud.google.com/identity-platform/pricing) lists
+  50,000 free email/social MAUs per account, then $0.0055 per MAU up to
+  100,000, with lower later tiers; OIDC/SAML has 50 free per project, then
+  $0.015 per MAU. SMS, quotas, plan eligibility and other services can add
+  costs. The actual provider classification, selected plan and account
+  eligibility are unverified. Google's
+  [privacy information](https://firebase.google.com/support/privacy)
+  describes authentication data and international transfers, but does not
+  establish this project's processing regions. No migration is proposed.
+- **Amazon Cognito:** AWS documents
+  [administrative federated linking](https://docs.aws.amazon.com/cognito/latest/developerguide/cognito-user-pools-identity-federation-consolidate-users.html)
+  and cautions that linked identity attributes must be trusted. Its
+  [pricing](https://aws.amazon.com/cognito/pricing/) describes passwordless
+  email in Essentials, an indefinite 10,000 direct/social MAU free tier for
+  Lite/Essentials per account or organization (not GovCloud), and 50
+  SAML/OIDC MAUs free per account or organization. Above that, the listed
+  SAML/OIDC price is $0.015 per MAU; AWS's Essentials example uses $0.015
+  per direct/social MAU above the free tier. Plus has no direct/social free
+  tier; email and other services can cost extra. Actual rate, provider
+  classification and eligibility must be confirmed. AWS states user profiles
+  are stored in the user pool's selected region, while
+  [optional features can route data elsewhere](https://docs.aws.amazon.com/cognito/latest/developerguide/security-cognito-regional-data-considerations.html).
+  Full D146 compatibility, recovery and processing are unverified. The
+  documented privileged link operation alone is not safe-link proof.
+
+Microsoft's [data residency documentation](https://learn.microsoft.com/en-us/entra/fundamentals/data-residency)
+describes external-tenant storage geography and component-specific exceptions;
+tenant location selection is not proof of US-only processing. Google and
+Microsoft upstream federation, email delivery, logs, support and backup
+locations must be assessed separately with applicable agreements. The reported
+US customer-tenant selection alone is not a complete residency assessment.
+
+## Migration and rollback
+
+The MVP is fresh-start; migration here means a future identity-provider change,
+not importing the legacy poker application. The local spike can be disabled by
+stopping its owned server and removing only the three local configuration
+settings, with appropriate local session cleanup as described in the
+[web guide](../../web/README.md#rollback). This has not been exercised as a
+provider or production rollback and does not revoke upstream sessions.
+
+**Proposed future runbook, not executed or authorized:**
+
+1. Obtain product/security approval for destination provider, verified identity
+   mapping, recovery policy, retention, cost and a rollback window. Inventory
+   supported methods and user-consented data; never infer links from email.
+2. In an isolated approved environment, prove migration with synthetic accounts,
+   preserve a secure mapping and audit, test collisions and recovery, and
+   separately verify provider/session revocation and the post-cutover path.
+3. Take approved, restorable configuration/data backups; define cutover
+   criteria, stop conditions, account communication and a designated owner.
+   Verify that reverse mapping and old-provider access are actually possible.
+4. Exercise a staged cutover and rollback in the isolated environment. Reconcile
+   identities and any changes made during cutover; abort rather than overwrite
+   newer activity or silently merge accounts. Record only sanitized evidence.
+5. Production change, tenant deletion, secret rotation and cleanup require
+   separate authorization. Until rollback is rehearsed, it is a proposal, not
+   an operational guarantee. See Microsoft's
+   [user migration guidance](https://learn.microsoft.com/en-us/entra/external-id/customers/how-to-migrate-users).
+
+## Acceptance status
+
+AC-AUTH-01 and TC-AUTH-01 remain **not verified**. No change to this document,
+successful local mock test or historical user report alone authorizes marking
+AUTH-01 complete. Independent review can assess the evidence and gaps, but
+full revalidation requires the missing provider, policy and security evidence.

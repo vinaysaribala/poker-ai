@@ -10,7 +10,7 @@ test('local identity gate is accessible and a forged callback grants no session'
   })
   await page.setViewportSize({ width: 320, height: 720 })
   await page.goto('/sign-in')
-  await expect(page.getByRole('heading', { name: 'Email-code and Google sign-in' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Test identity sign-in' })).toBeVisible()
   await expect(page.getByText('Identity setup or callback failed')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Continue to Entra sign-in' })).toHaveCount(0)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)

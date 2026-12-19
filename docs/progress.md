@@ -210,13 +210,16 @@ PR remains unmerged.
 
 ## AUTH-01 partial evidence
 
-- **Status:** In progress. Only the local email-OTP and Google callback slice
-  was approved and implemented. AC-AUTH-01 and the full TC-AUTH-01 are not met.
+- **Status:** In progress. The local email-OTP and Google callback slice was
+  implemented; personal Microsoft federation was configured by the user for
+  testing. AC-AUTH-01 and the full TC-AUTH-01 are not met.
   API-01 is complete; no AUTH-02 authorization work was started.
 - **Artifacts:** [local spike setup and manual checklist](../web/README.md#auth-01-local-identity-spike-partial),
   [identity page](../web/src/pages/IdentitySpike.tsx),
   [MSAL integration](../web/src/auth/authClient.ts) and
   [learning notes](learning/AUTH-01-identity-spike-notes.md).
+  [Provider validation](learning/AUTH-01-provider-validation.md) documents the
+  remaining decisions, proposed tests, public cost sources and rollback limits.
 - **User-reported setup:** Isolated customer tenant and SPA registration with
   localhost callback; email OTP and Google associated with the flow. Google
   credentials were entered by the user directly into Entra, not the repository.
@@ -233,6 +236,23 @@ PR remains unmerged.
   redirect and both implicit-grant checkboxes unchecked. These are user-observed
   outcomes, not agent-observed tests, protocol validation or account-linking proof.
   See the [manual evidence detail](learning/AUTH-01-identity-spike-notes.md#user-reported-manual-checks-2026-12-18).
+- **User-reported personal Microsoft checks (2026-12-18):** After correcting a
+  federation client ID mismatch, the user reported a personal Microsoft login
+  returned "Browser identity session available", and sign-out persisted after
+  refresh. Google and email OTP also worked on subsequent user tests. These are
+  user-observed outcomes, not independent or protocol-validation evidence.
+- **MVP scope clarification:** [D146](decision-register.md#d146--personal-microsoft-accounts-for-mvp-sign-in)
+  retains personal Microsoft sign-in and defers work/school federation. The
+  workforce test did not reach sign-in; its provider option was not visible.
+  The user reported deselecting it from the user flow and successfully retesting
+  personal Microsoft sign-in. The experimental provider, app and secret remain;
+  no resource cleanup is claimed.
+- **Identity wording fix (2026-12-18):** The page now describes personal
+  Microsoft alongside email OTP and Google as tenant-dependent options, while
+  retaining the no-authorization and no-linking/recovery warnings. From `web`,
+  `npm.cmd run test -- src\pages\IdentitySpike.test.tsx` passed 9/9 and
+  `npm.cmd run test:e2e -- auth-01.spec.ts` passed 2/2; typecheck and lint
+  passed. The browser checks use the gated test origin, not live providers.
 - **Local checks (2026-12-18):** From `web`, `npm.cmd run lint`,
   `npm.cmd run typecheck`, `npm.cmd run test` (41/41 across 6 files),
   `npm.cmd run build` and `npm.cmd run test:e2e` (18/18) passed. Existing
@@ -248,10 +268,20 @@ PR remains unmerged.
   handling, not cryptographic/provider behavior. Browser tests verify the
   fail-closed configuration/origin gate, synthetic callback cleanup, narrow
   layout and axe without provider requests.
+- **Local evidence update (2026-12-18):** Mocked state, nonce, invalid-grant
+  and denial failures do not promote a cached account; callback rejection
+  clears synthetic response data. From `web`, the focused tests passed 19/19,
+  the full unit suite passed 46/46, and `npm.cmd run test:e2e -- --workers=2`
+  passed 18/18. Typecheck, lint and build passed; the existing build chunk-size
+  warning remains. No real protocol or provider integration test is implied.
+- **Q10 policy (2026-12-18):** [D147](decision-register.md#d147--sign-in-linking-and-account-recovery-q10)
+  approves sign-in linking safeguards, recovery without manual override and a
+  24-hour post-recovery link/unlink hold. Provider compatibility and enforcement
+  remain unverified; this decision does not implement identity controls.
 - **Outstanding:** Independent confirmation of the user-reported live
-  email/Google journeys, personal and work/school Microsoft compatibility, safe linking/
-  unlinking and recovery, abuse tests against an approved tenant, costs and
-  identity processing locations, migration policy and independent review.
+  email/Google/personal Microsoft journeys, safe linking/unlinking and
+  recovery, real protocol/abuse tests, actual subscription eligibility and
+  end-to-end processing locations, migration policy and independent review.
   No hosted AUTH-01 CI evidence exists.
 - **Scope:** No backend token validation, account/profile persistence, roles,
   group access, cloud provisioning, commit, push or deployment was performed
@@ -269,7 +299,7 @@ protection remains a separate administrator configuration.
 
 ## Open decisions and blockers
 
-- Q10: provider compatibility and detailed recovery procedures.
+- Q10: provider compatibility and operational implementation of D147.
 - Q12: inactive owner/group, training deadline, provider retention and audit details.
 - Q13: final Azure region, tier, budget and paid provisioning remain unapproved.
 - Q14: offline behavior and conflict resolution.

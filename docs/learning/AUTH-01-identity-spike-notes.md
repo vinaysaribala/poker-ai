@@ -6,8 +6,10 @@ This is the explicitly approved local email-OTP and Google slice of AUTH-01,
 not the completed provider evaluation. Tenant configuration alone is not
 successful sign-in evidence; later user-reported journeys are recorded below
 separately from automated checks. The existing API-01 foundation is complete.
-Microsoft federation, linking/unlinking, recovery and live provider abuse tests
-remain outstanding under Q10.
+Personal Microsoft federation has user-reported test evidence below.
+Linking/unlinking, recovery and live provider abuse tests remain outstanding
+under Q10. Their policy is approved in D147; implementation and provider
+compatibility are unverified. Work/school federation is deferred under D146.
 
 ## Concepts and trade-offs
 
@@ -46,6 +48,19 @@ without its required message; the test was corrected.
 
 ## Evidence and limits
 
+The [provider validation and outstanding gates](AUTH-01-provider-validation.md)
+separates local mocked rejection tests, user reports, proposed provider tests,
+identity mapping, recovery decisions, published pricing and rollback planning.
+No provider link, unlink, recovery or production migration is implemented.
+
+On 2026-12-18, the wrapper's mocked state, nonce, invalid-grant and denial
+rejections all preserved fail-closed behavior; the callback component also
+cleared synthetic response data after rejection. From `web`, the focused test
+command passed 19/19, `npm.cmd run test` passed 46/46 across 6 files, and
+`npm.cmd run test:e2e -- --workers=2` passed 18/18. Typecheck, lint and build
+passed; the build retained the existing chunk-size warning. These tests do not
+perform real provider protocol validation.
+
 From `web`, `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd run test`
 (41/41 across 6 files), `npm.cmd run build` and `npm.cmd run test:e2e`
 (18/18 desktop/phone checks) passed. The existing bundle-size warning remains;
@@ -62,6 +77,31 @@ For the approved AUTH01-R01 fix, `npm.cmd run test -- src\auth\authClient.test.t
 src\pages\IdentitySpike.test.tsx` passed 15/15 tests, followed by
 `npm.cmd run typecheck` and `npm.cmd run lint`. This focused check is not a new
 full-suite or live-provider validation.
+
+## User-reported Microsoft test and scope clarification (2026-12-18)
+
+The user configured personal Microsoft federation in the test customer tenant.
+An initial sign-in returned `unauthorized_client`; after the user corrected a
+client ID mismatch, the user reported "Browser identity session available".
+The user confirmed sign-out remained effective after refresh and reported
+Google and email OTP still worked. These are user-observed results, not
+independently observed protocol validation or account-linking proof.
+
+The user approved [D146](../decision-register.md#d146--personal-microsoft-accounts-for-mvp-sign-in):
+personal Microsoft accounts remain in MVP and work/school federation is
+deferred. An experimental workforce provider was configured, but its option
+was not visible on the hosted page; no workforce sign-in result was obtained.
+The user later reported deselecting the workforce provider from the user flow
+and successfully retesting personal Microsoft sign-in. The provider, app and
+secret were not removed. Credential rotation and tenant cleanup require
+separate approval.
+
+The identity page now describes personal Microsoft as a tenant-dependent
+option rather than claiming federation is unimplemented. This is a wording
+change only: provider availability comes from Entra, not the SPA, and a
+browser identity session is not application authorization. The focused
+identity page suite passed 9/9 and its browser suite passed 2/2; typecheck and
+lint also passed.
 
 ## User-reported manual checks (2026-12-18)
 

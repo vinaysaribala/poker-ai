@@ -182,3 +182,108 @@ progress; the local email/Google slice is ready, not the whole task. Completion
 requires the outstanding acceptance and provider/lifecycle evidence above.
 Do not silently remove Microsoft, linking or recovery from the approved card.
 No implementation, commit, push, deployment or next task was started.
+
+## 2026-12-18 - Codex revalidation after D146
+
+**Scope.** Reviewed the AUTH-01 working tree against `07391b2`, including
+FR-03, D146, security guidance, traceability, user evidence, page wording
+and tests. API-01 passed per the backlog. D146 defers work/school federation.
+
+**Findings.** No new findings. AUTH01-R01 (P2) remains verified fixed.
+The failed-logout regression passed and the page still distinguishes a
+browser session from group access.
+
+**Validation.** From `web`, `npm.cmd run test` passed 43/43 across six files.
+`npm.cmd run lint`, `npm.cmd run typecheck` and `npm.cmd run build` passed
+with the existing build chunk-size warning. The initial `npm.cmd run test:e2e`
+stalled without a summary and was interrupted after successful reruns.
+`npm.cmd run test:e2e -- auth-01.spec.ts --output=test-results/auth-recheck`
+passed 2/2 and `npm.cmd run test:e2e -- --workers=2 --output=test-results/regression-recheck`
+passed 18/18. Root `git diff --check` passed.
+
+**AC-AUTH-01 - Not verified.** Email OTP, Google and personal Microsoft
+sign-in have user-reported evidence. Independent live confirmation,
+duplicate prevention and safe linking remain outstanding.
+
+**TC-AUTH-01 - Not verified.** Local origin rejection, callback cleanup,
+accessibility and mocked session handling passed. No live issuer, audience,
+nonce, state, link/unlink, recovery or abuse tests ran. No hosted CI verified.
+
+**Not ready.** Q10 remains open. Provider comparison, claims mapping,
+cost and processing locations, migration and rollback evidence also remain
+outstanding. Approval covered revalidation only. No implementation, tenant
+or task status changes were made.
+
+## 2026-12-18 - Codex revalidation of provider evidence
+
+**Scope.** AUTH-01 working tree against `07391b2`, including the untracked
+[provider evaluation](../learning/AUTH-01-provider-validation.md), D146,
+FR-03, Q10, traceability, callback handling and expanded rejection tests.
+API-01 passed per the backlog. Work/school federation is deferred.
+
+**Findings.** No new actionable defects. AUTH01-R01 (P2) remains verified
+fixed. Mocked state, nonce, invalid grant and denial errors fail closed
+despite a cached account. The page test verifies callback URL cleanup.
+
+**Validation.** From `web`, `npm.cmd run test` passed 46/46 in six files.
+`npm.cmd run lint`, `npm.cmd run typecheck` and `npm.cmd run build` passed
+with the existing build chunk-size warning. `npm.cmd run test:e2e -- --workers=2`
+stalled before a summary and was interrupted. The rerun with
+`npm.cmd run test:e2e -- --workers=1 --output=test-results/auth01-serial`
+passed 18/18. Root `git diff --check` passed. From web,
+`npm.cmd ls @azure/msal-common @azure/msal-browser` confirmed common
+16.18.1 and browser 5.32.0. Source inspection confirmed state and nonce
+comparison paths. No live provider or hosted CI run.
+
+**AC-AUTH-01 - Not verified.** All three sign-ins remain user-reported.
+Cross-provider duplicate prevention and safe linking lack live evidence.
+Provider comparisons, proposed claim mapping and rollback steps are now
+documented. The [Azure pricing page](https://azure.microsoft.com/en-us/pricing/details/microsoft-entra-external-id/)
+confirmed the free allowance but did not display the paid rate in this
+review. Actual eligibility, processing locations and rollback remain unverified.
+
+**TC-AUTH-01 - Not verified.** Local tests cover wrapper behavior and
+origin rejection. Live protocol checks, link/unlink, recovery and abuse
+scenarios remain unexecuted. Q10 recovery and provider decisions remain open.
+
+**Not ready.** Approval covered revalidation only. No changes to
+implementation, tenant configuration or task status.
+
+## 2026-12-18 - Codex revalidation after D147
+
+**Scope.** AUTH-01 working tree against `07391b2`, including the untracked
+provider evaluation, FR-03, Q10, D146–D147, test plan and web changes.
+API-01 is complete. D147 resolves linking and recovery policy, including
+the 24-hour hold. Provider compatibility and enforcement remain open.
+
+**AUTH01-R02 · P2 · Open — Unlink tests omit recent authentication.**
+`docs/decision-register.md:718–719` requires recent authentication and
+another verified usable method. `docs/security-design.md:18` and
+`docs/learning/AUTH-01-provider-validation.md:81–83` mention recency only
+for linking. The scenarios at `docs/roadmap/testing-roadmap.md:64–70`
+and `docs/learning/AUTH-01-provider-validation.md:122–129` could pass even
+if an old session could remove a method. State both conditions and test
+that, outside any hold with two usable methods, stale authentication denies
+unlinking without changing either method. Repeat after fresh authentication
+and verify otherwise eligible removal succeeds.
+
+**AUTH01-R01 · P2 · Verified fixed.** Failed logout regression still passes.
+
+**Validation.** From web, `npm.cmd run test` passed 46/46 across six files.
+`npm.cmd run lint`, `npm.cmd run typecheck` and `npm.cmd run build` passed
+with the existing chunk-size warning. `npm.cmd run test:e2e -- --workers=1`
+stalled before a summary and was interrupted after the successful rerun.
+`npm.cmd run test:e2e -- --workers=2 --output=test-results/d147-recheck --global-timeout=90000`
+passed 18/18. Root `git diff --check` passed.
+
+**AC-AUTH-01 - Not verified.** All three journeys remain user-reported.
+Duplicate prevention and safe cross-provider linking lack live evidence.
+
+**TC-AUTH-01 - Not verified.** Mocks and origin rejection passed. Live
+protocol and abuse checks, link/unlink, recovery detection, revocation,
+notifications and the 24-hour boundary remain unverified. No hosted CI
+or tenant tests ran. Cost eligibility, processing locations and rollback
+remain unverified.
+
+**Not ready.** Revalidation only. No approval to fix R02, change tenant
+settings or close AUTH-01.

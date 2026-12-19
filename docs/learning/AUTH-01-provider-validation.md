@@ -13,13 +13,49 @@ AUTH-04 ownership controls are not implemented by this task.
   refresh, and Google and OTP were retested. Abandonment using browser Back and
   a bare callback did not produce a session. See the [learning notes](AUTH-01-identity-spike-notes.md#user-reported-manual-checks-2026-12-18)
   and [progress](../progress.md#auth-01-partial-evidence).
+- **User-reported independent review:** On 2026-12-19, an independent reviewer
+  reported that email OTP and Google each returned a browser identity session
+  in Edge 159.0.4402.72. After each sign-out and reload, the app showed
+  "Not signed in". The user also reported the same outcome for personal
+  Microsoft with an independent reviewer and browser version 159.0.4402.72
+  on the same date. After email OTP and Google sign-ins, a fresh tab in the same
+  browser profile showed a browser identity session for each. After personal
+  Microsoft sign-in, the original tab showed a browser identity session but a
+  new tab in the same Edge profile and normal browsing window showed "Not signed
+  in". Controlled repeats using Edge's New tab button showed "Not signed in"
+  for both Google and personal Microsoft, but a browser identity session for
+  email OTP; the original tabs' status after those repeats was not reported.
+  The user reports a signed-out local baseline before each repeat. When an
+  additional blank tab was opened before an OTP sign-in and navigated to the
+  app afterward, it showed "Not signed in" while the original tab showed a
+  browser identity session. The difference needs investigation and is not by
+  itself a provider failure or proof of the identity behind a session. These
+  reports were not observed directly and do not verify provider protocol
+  validation, linking or server authorization.
+- **User clarification (2026-12-19):** The independent reviewer's conclusion
+  supersedes the earlier fresh-tab observations above: sign-in works, but the
+  app session does not automatically carry to a new tab. A new sign-in accepts
+  the same or a different account. Sign-out presents an account selector; after
+  selecting the account and reloading, the app showed "Not signed in". These
+  observations do not establish account linking or sign-out in other tabs.
+- **User-reported cross-tab retest (2026-12-19):** After the shared-cache
+  change, an independent reviewer separately tested email OTP, Google and
+  personal Microsoft using browser version 159.0.4402.72. For each method,
+  three tabs showed a browser identity session after sign-in; sign-out in one
+  tab left all three signed out, including after reload. These are reported
+  outcomes, not directly observed tests or evidence of provider-side logout,
+  API authorization, account linking or protocol validation.
+- **User-reported cancellation check:** On 2026-12-19, an independent reviewer
+  reported that no provider Cancel option was offered in browser version
+  159.0.4402.72. No provider-cancellation response was exercised.
 - **Locally verified:** The prior independent [review](../reviews/AUTH-01-review.md)
   verified AUTH01-R01 fixed. Unit tests use a mocked MSAL client; the browser
   test uses a rejected origin and does not reach the provider. They cannot
   prove provider claims, signatures, state/nonce checks or linking.
   The latest local run passed 46/46 unit and 18/18 browser checks, typecheck,
   lint and build; the build retains its existing chunk-size warning.
-- **Not yet verified:** Independent live journeys, actual provider identity
+- **Not yet verified:** Directly observed independent live journeys for all
+  three methods, actual provider identity
   linkage, duplicate prevention, unlinking, recovery, account-takeover
   resistance, real protocol rejection, subscription-specific cost and end-to-end
   data locations. No application account persistence, linking or recovery
@@ -80,11 +116,13 @@ semantics for this specific tenant remain unverified.
 **Approved policy, not implemented:** [D147](../decision-register.md#d147--sign-in-linking-and-account-recovery-q10)
 requires recent authentication and independent proof for linking; rejects
 collisions, concurrent attempts and replay; forbids email-only merges; and
-requires another verified usable method before unlinking. Recovery uses an
-existing method or restored mailbox/upstream account, with no manual platform
-override. Verified recovery or compromise triggers application-session and
-pending-request revocation, safe notification, audit, rate limiting and fresh
-sign-in. Linking and unlinking are blocked for 24 hours after recovery.
+requires fresh account authentication and another verified usable method before
+unlinking. Stale authentication is insufficient to remove any method; it denies
+unlinking and leaves both methods unchanged. Recovery uses an existing method
+or restored mailbox/upstream account, with no manual platform override.
+Verified recovery or compromise triggers application-session and pending-request
+revocation, safe notification, audit, rate limiting and fresh sign-in. Linking
+and unlinking are blocked for 24 hours after recovery.
 
 Access may be permanently lost if no method can be recovered. An upstream
 provider controls Google/Microsoft recovery, and the ability to detect such
@@ -124,9 +162,13 @@ tokens, callback URLs, credentials or identity values.
    compromised method and unauthorized recovery attempts against the approved
    policy. Confirm no unintended takeover, no manual override, revocation of
    application sessions and pending requests, safe notifications, and the
-   24-hour link/unlink hold after recovery. Also test the expected permanent
-   lockout when no method can be restored. These tests are blocked until an
-   authorized implementation and suitable provider capability exist.
+   24-hour link/unlink hold after recovery. For unlinking outside any recovery
+   hold, start with two verified usable methods and stale authentication:
+   deny removal and verify neither method changes. Repeat with fresh
+   authentication and verify that the otherwise eligible removal succeeds.
+   Also test the expected permanent lockout when no method can be restored.
+   These tests are blocked until an authorized implementation and suitable
+   provider capability exist.
 6. **Session/logout:** Confirm local state after sign-out and reload separately
    from Entra session, upstream provider session and future API session.
    Each layer requires its own observed evidence.

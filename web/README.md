@@ -56,6 +56,13 @@ recovery and backend token validation are not implemented.
 The prototype routes remain synthetic and are intentionally not protected by
 this spike.
 
+The local spike uses MSAL's shared browser cache and synchronizes one account
+across tabs in the same browser profile and origin. Sign out before switching
+accounts. Shared browser storage can retain identity data beyond a tab's
+lifetime and is accessible to same-origin JavaScript; this is not a production
+session design. Local sign-out updates other app tabs but does not guarantee
+upstream provider logout or revoke an API session.
+
 ### Local configuration
 
 1. Use the isolated customer-tenant SPA registration, not the QuickStart app.
@@ -108,6 +115,10 @@ Record only method, sanitized outcome, browser/version and date.
 - Sign out, return to `/sign-in` and confirm no local session remains. Entra
   sign-out is not a guarantee of upstream Google logout or API-session
   revocation. Test those separately before claiming end-to-end logout.
+- With a dedicated test account, keep two app tabs open in the same browser
+  profile. Confirm sign-in is reflected in both and in a new tab; sign out in
+  one tab and confirm the others show signed-out status without reloading.
+  Repeat after reload. Different profiles and private windows are separate.
   If logout fails, the cached status is invalidated across SPA navigation.
   Use **Reload identity setup** to recheck MSAL state before another attempt.
 - Repeat each method in a fresh browser session. Do not infer cross-provider
@@ -129,7 +140,8 @@ rejected redirects, tenant mismatch, ambiguous accounts, redacted errors,
 callback cleanup and sign-out failure. SDK mocks are not a live OIDC provider
 and do not prove cryptographic state/nonce/token validation.
 `npm.cmd run test:e2e` covers the fail-closed unconfigured/wrong-origin path,
-synthetic forged callback, responsive UI and axe, without contacting providers.
+synthetic forged callback, cross-tab behavior with a mocked SDK, responsive UI
+and axe, without contacting providers.
 
 AUTH-01 remains In progress until the approved personal Microsoft audience, all live
 provider journeys, linking/unlinking, recovery, duplicate-account protections,
@@ -143,10 +155,11 @@ unexercised migration/rollback plan.
 ### Rollback
 
 Stop the local server and remove the three local `VITE_ENTRA_` settings to
-disable sign-in. Close the dedicated test tab and clear its localhost site data
-if needed. This spike writes no application account, group or financial data,
-so no database rollback is needed. Provider sessions can outlive browser-cache
-cleanup. Remove only the spike registration's flow association or revoke Google
+disable sign-in. Close all dedicated test tabs. Clearing localhost site data
+requires explicit approval and can affect other local applications. This spike
+writes no application account, group or financial data, so no database rollback
+is needed. Provider sessions can outlive browser-cache cleanup. Remove only the
+spike registration's flow association or revoke Google
 test credentials through a separately approved tenant cleanup; do not delete the
 tenant or QuickStart resources as an implicit rollback. Migration and provider
 compatibility remain gates; D147 approves recovery policy, not an

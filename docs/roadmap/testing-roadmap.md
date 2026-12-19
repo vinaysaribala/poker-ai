@@ -63,13 +63,16 @@ Each backlog card identifies its acceptance ID (AC-*) and task-level test ID (TC
 
 D147 requires AUTH-01/03/04 tests for independent proof on linking, rejection
 of collisions and replay/concurrent attempts, no email-only merge, and refusal
-to unlink the last verified usable method. Exercise recovery through an existing
-or restored method, denial of a manual override, revocation of app sessions and
-pending requests, safe notifications and fresh sign-in after verified recovery
-or compromise. Using controlled time, test link/unlink denial just before the
-24-hour boundary and allow otherwise eligible operations at the boundary.
-Provider support and
-these tests remain unverified; upstream session revocation is not assumed.
+to unlink the last verified usable method. For unlinking with two verified
+usable methods outside any recovery hold, stale authentication must deny
+removal and leave both methods unchanged; repeat after fresh authentication
+and verify the otherwise eligible removal succeeds. Exercise recovery through
+an existing or restored method, denial of a manual override, revocation of app
+sessions and pending requests, safe notifications and fresh sign-in after
+verified recovery or compromise. Using controlled time, test link/unlink
+denial just before the 24-hour boundary and allow otherwise eligible operations
+at the boundary. Provider support and these tests remain unverified; upstream
+session revocation is not assumed.
 
 ## Non-functional validation
 

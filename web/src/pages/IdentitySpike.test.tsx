@@ -17,6 +17,7 @@ const msalClient = vi.hoisted(() => ({
   setActiveAccount: vi.fn(),
   loginRedirect: vi.fn(),
   logoutRedirect: vi.fn(),
+  addEventCallback: vi.fn(),
 }))
 
 vi.mock('@azure/msal-browser', async (importOriginal) => ({
@@ -33,14 +34,17 @@ vi.mock('../auth/authClient', async (importOriginal) => ({
 const session = {
   signedIn: false,
   receivedRedirect: false,
+  syncing: false,
   signIn: vi.fn(),
   signOut: vi.fn(),
+  subscribe: vi.fn(() => () => {}),
 }
 
 beforeEach(() => {
   vi.clearAllMocks()
   session.signIn.mockResolvedValue(undefined)
   session.signOut.mockResolvedValue(undefined)
+  msalClient.addEventCallback.mockReturnValue('callback')
   vi.mocked(readAuthConfig).mockReturnValue({
     valid: true,
     config: {
@@ -128,6 +132,25 @@ describe('identity spike routes', () => {
     expect(screen.queryByText('Browser identity session available')).not.toBeInTheDocument()
     expect(screen.queryByText(/synthetic-private-logout-response/)).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Reload identity setup' })).toHaveAttribute('href', '/sign-in')
+  })
+
+  it('updates the visible session when another tab signs out', async () => {
+    let update: (() => void) | undefined
+    const shared = {
+      ...session,
+      signedIn: true,
+      subscribe: (listener: () => void) => {
+        update = listener
+        return () => { update = undefined }
+      },
+    }
+    vi.mocked(getAuthSession).mockResolvedValue(shared)
+    renderSpike()
+    expect(await screen.findByText('Browser identity session available')).toBeVisible()
+    shared.signedIn = false
+    act(() => update?.())
+    expect(screen.getByText('Not signed in')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Continue to Entra sign-in' })).toBeVisible()
   })
 
   it('invalidates a failed logout across SPA navigation without processing the redirect again', async () => {

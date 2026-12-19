@@ -22,9 +22,10 @@ compatibility are unverified. Work/school federation is deferred under D146.
   Web OAuth client federates into Entra and keeps its secret outside the SPA.
 - Keep identity keys tied to validated issuer/subject, not email equivalence.
   This slice creates no application accounts or profile links.
-- Redirect flow avoids popup dependency and uses session storage to retain the
-  SDK transaction. This is less persistent than local storage but not protected
-  from same-origin JavaScript. Production session architecture is not selected.
+- Redirect flow avoids popup dependency. The approved cross-tab slice changes
+  the MSAL cache from session storage to shared browser local storage. This can
+  retain identity data beyond one tab and is accessible to same-origin
+  JavaScript; production session architecture is not selected.
 - The isolated lazy-loaded route preserves synthetic prototype behavior. Only
   the registered localhost origin can start the provider flow.
 
@@ -39,6 +40,13 @@ module-cached session. Failed logout now invalidates that snapshot until a full
 reload, including after navigating away and back. Redirect processing remains
 single-use. The regression uses the real wrapper with a mocked SDK that clears
 its accounts before rejecting logout; it failed before the fix and passed after.
+
+Cross-tab updates must wait for MSAL's shared cache to converge rather than
+trusting another tab's status alone. The local spike rejects conflicting
+accounts and propagates logout failure; neither mechanism is server-side
+authorization or upstream session revocation. A user-reported live retest of
+all three sign-in methods and three-tab sign-out is recorded in the
+[provider validation](AUTH-01-provider-validation.md#evidence-and-boundaries).
 
 The installed MSAL declarations put `navigateToLoginRequestUrl` on
 `handleRedirectPromise` options. Checking the actual version's declarations,

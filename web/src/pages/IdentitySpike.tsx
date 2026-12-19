@@ -16,6 +16,7 @@ export default function IdentitySpike() {
   const [state, setState] = useState<State>({ status: 'loading' })
   const [operation, setOperation] = useState<'sign-in' | 'sign-out' | null>(null)
   const [operationError, setOperationError] = useState('')
+  const readySession = state.status === 'ready' ? state.session : null
 
   useEffect(() => {
     let active = true
@@ -38,6 +39,14 @@ export default function IdentitySpike() {
     void initialize()
     return () => { active = false }
   }, [configuration, pathname])
+
+  useEffect(() => {
+    if (!readySession) return
+    return readySession.subscribe((error) => {
+      if (error) setState({ status: 'error', message: authFailureMessage(error) })
+      else setState({ status: 'ready', session: readySession })
+    })
+  }, [readySession])
 
   async function interact(action: 'sign-in' | 'sign-out') {
     if (state.status !== 'ready' || operation) return
@@ -84,10 +93,14 @@ export default function IdentitySpike() {
           {state.status === 'ready' && (
             <>
               <StatusAlert
-                tone={state.session.signedIn ? 'success' : 'info'}
-                title={state.session.signedIn ? 'Browser identity session available' : 'Not signed in'}
+                tone={state.session.syncing ? 'info' : state.session.signedIn ? 'success' : 'info'}
+                title={state.session.syncing
+                  ? 'Updating identity session'
+                  : state.session.signedIn ? 'Browser identity session available' : 'Not signed in'}
               >
-                {state.session.signedIn
+                {state.session.syncing
+                  ? 'Waiting for an identity operation in another tab to finish.'
+                  : state.session.signedIn
                   ? 'MSAL has a browser identity session. No identity details or tokens are displayed; this is not server authorization.'
                   : pathname === '/auth/callback' && !state.session.receivedRedirect
                     ? 'No completed sign-in response is available. If you just signed out, the local session is now cleared. Otherwise, start sign-in below.'
@@ -95,7 +108,7 @@ export default function IdentitySpike() {
               </StatusAlert>
               <Button
                 variant="contained"
-                disabled={operation !== null}
+                disabled={operation !== null || state.session.syncing}
                 onClick={() => void interact(state.session.signedIn ? 'sign-out' : 'sign-in')}
               >
                 {operation ? 'Redirecting…' : state.session.signedIn ? 'Sign out of Entra' : 'Continue to Entra sign-in'}

@@ -264,6 +264,16 @@ PR remains unmerged.
   src\auth\authClient.test.ts src\pages\IdentitySpike.test.tsx` passed 15/15,
   followed by `npm.cmd run typecheck` and `npm.cmd run lint`. No new full-suite
   or live-provider run is claimed.
+- **Cross-tab session slice (2026-12-19):** The approved local spike now uses
+  a shared browser cache for one account and synchronizes sign-in and sign-out
+  across same-origin tabs. From `web`, `npm.cmd run test` passed 56/56;
+  `npm.cmd run test:e2e -- --workers=2 --global-timeout=90000` passed 20/20;
+  lint, typecheck and build passed with the existing chunk-size warning.
+  Browser tests use a synthetic SDK client, not live provider sessions.
+  The user reports that an independent reviewer then verified three-tab sign-in
+  and sign-out separately for all three approved methods; these outcomes were
+  not observed directly. Independent code review remains outstanding. This does
+  not implement application authorization or upstream revocation.
 - **Test boundary:** SDK mocks verify application orchestration and rejection
   handling, not cryptographic/provider behavior. Browser tests verify the
   fail-closed configuration/origin gate, synthetic callback cleanup, narrow

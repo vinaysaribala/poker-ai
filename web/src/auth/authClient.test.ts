@@ -10,6 +10,7 @@ const client = vi.hoisted(() => ({
   setActiveAccount: vi.fn(),
   loginRedirect: vi.fn(),
   logoutRedirect: vi.fn(),
+  addEventCallback: vi.fn(),
 }))
 
 vi.mock('@azure/msal-browser', async (importOriginal) => ({
@@ -31,9 +32,41 @@ const account: AccountInfo = {
   localAccountId: 'synthetic-local',
 }
 
+let channels: TestChannel[] = []
+let callbacks: Array<(event: { eventType: string; correlationId: string }) => void> = []
+
+class TestChannel extends EventTarget {
+  readonly name: string
+
+  constructor(name: string) {
+    super()
+    this.name = name
+    channels.push(this)
+  }
+
+  postMessage(data: unknown) {
+    for (const channel of channels) {
+      if (channel !== this && channel.name === this.name) {
+        channel.dispatchEvent(new MessageEvent('message', { data }))
+      }
+    }
+  }
+
+  close() {
+    channels = channels.filter((channel) => channel !== this)
+  }
+}
+
 beforeEach(() => {
   vi.resetModules()
   vi.clearAllMocks()
+  channels = []
+  callbacks = []
+  vi.stubGlobal('BroadcastChannel', TestChannel)
+  client.addEventCallback.mockImplementation((callback: (event: { eventType: string; correlationId: string }) => void) => {
+    callbacks.push(callback)
+    return 'callback'
+  })
   client.initialize.mockResolvedValue(undefined)
   client.handleRedirectPromise.mockResolvedValue(null)
   client.getAllAccounts.mockReturnValue([])
@@ -59,28 +92,38 @@ describe('MSAL identity session', () => {
         knownAuthorities: ['exampletest.ciamlogin.com'],
         redirectUri: config.redirectUri,
       }),
-      cache: { cacheLocation: 'sessionStorage' },
+      cache: { cacheLocation: 'localStorage' },
       system: expect.objectContaining({ allowPlatformBroker: false }),
     }))
   })
 
   it('uses the SDK response for sign-in and the same account for sign-out', async () => {
     client.handleRedirectPromise.mockResolvedValue({ account })
+    client.getAllAccounts.mockReturnValue([account])
     const { getAuthSession } = await import('./authClient')
     const session = await getAuthSession(config)
     expect(session).toMatchObject({ signedIn: true, receivedRedirect: true })
     expect(client.setActiveAccount).toHaveBeenCalledWith(account)
+    await session.signOut()
+    expect(client.logoutRedirect).toHaveBeenCalledWith({
+      account,
+      correlationId: expect.any(String),
+      postLogoutRedirectUri: config.redirectUri,
+    })
+  })
+
+  it('starts sign-in only when there is no shared account', async () => {
+    const { getAuthSession } = await import('./authClient')
+    const session = await getAuthSession(config)
     await session.signIn()
     expect(client.loginRedirect).toHaveBeenCalledWith({
       scopes: ['openid', 'profile'],
       prompt: 'select_account',
       redirectUri: config.redirectUri,
     })
-    await session.signOut()
-    expect(client.logoutRedirect).toHaveBeenCalledWith({
-      account,
-      postLogoutRedirectUri: config.redirectUri,
-    })
+    client.getAllAccounts.mockReturnValue([account])
+    await expect(session.signIn()).rejects.toThrow('Sign out before switching accounts.')
+    expect(client.loginRedirect).toHaveBeenCalledTimes(1)
   })
 
   it.each(['state_mismatch', 'nonce_mismatch', 'invalid_grant', 'access_denied'])(
@@ -95,9 +138,9 @@ describe('MSAL identity session', () => {
   )
 
   it('rejects a response from another tenant', async () => {
-    client.handleRedirectPromise.mockResolvedValue({
-      account: { ...account, tenantId: '00000000-0000-0000-0000-000000000000' },
-    })
+    const otherTenant = { ...account, tenantId: '00000000-0000-0000-0000-000000000000' }
+    client.handleRedirectPromise.mockResolvedValue({ account: otherTenant })
+    client.getAllAccounts.mockReturnValue([otherTenant])
     const { getAuthSession } = await import('./authClient')
     await expect(getAuthSession(config)).rejects.toThrow('Unexpected identity tenant.')
   })
@@ -113,7 +156,172 @@ describe('MSAL identity session', () => {
   it('does not silently choose between multiple cached accounts', async () => {
     client.getAllAccounts.mockReturnValue([account, { ...account, homeAccountId: 'other' }])
     const { getAuthSession } = await import('./authClient')
-    await expect(getAuthSession(config)).rejects.toThrow('Ambiguous cached identity.')
+    client.getActiveAccount.mockReturnValue(account)
+    await expect(getAuthSession(config)).rejects.toThrow('Multiple local test accounts')
+  })
+
+  it('updates another tab on sign-in and sign-out without repeating its redirect', async () => {
+    const first = await import('./authClient')
+    const firstSession = await first.getAuthSession(config)
+    const changed = vi.fn()
+    firstSession.subscribe(changed)
+
+    client.getAllAccounts.mockReturnValue([account])
+    client.handleRedirectPromise.mockResolvedValue({ account })
+    vi.resetModules()
+    const second = await import('./authClient')
+    const secondSession = await second.getAuthSession(config)
+    expect(firstSession.signedIn).toBe(true)
+    expect(secondSession.signedIn).toBe(true)
+    expect(changed).toHaveBeenCalled()
+
+    client.logoutRedirect.mockImplementation(async (request: { correlationId: string }) => {
+      expect(firstSession.syncing).toBe(true)
+      expect(firstSession.signedIn).toBe(false)
+      client.getAllAccounts.mockReturnValue([])
+      for (const callback of callbacks) {
+        callback({ eventType: 'msal:logoutSuccess', correlationId: request.correlationId })
+      }
+    })
+    await secondSession.signOut()
+    expect(firstSession.syncing).toBe(false)
+    expect(firstSession.signedIn).toBe(false)
+    expect(secondSession.signedIn).toBe(false)
+    expect(client.handleRedirectPromise).toHaveBeenCalledTimes(2)
+    expect(await first.getAuthSession(config)).toBe(firstSession)
+  })
+
+  it('invalidates other tabs when sign-out fails', async () => {
+    client.getAllAccounts.mockReturnValue([account])
+    const first = await import('./authClient')
+    const firstSession = await first.getAuthSession(config)
+    const changed = vi.fn()
+    firstSession.subscribe(changed)
+    vi.resetModules()
+    const second = await import('./authClient')
+    const secondSession = await second.getAuthSession(config)
+    client.logoutRedirect.mockRejectedValue(new Error('synthetic logout failure'))
+
+    await expect(secondSession.signOut()).rejects.toThrow('synthetic logout failure')
+    expect(changed).toHaveBeenLastCalledWith(expect.objectContaining({
+      message: 'Sign-out failed in another tab. Reload identity setup.',
+    }))
+    await expect(first.getAuthSession(config)).rejects.toThrow('Identity session invalidated')
+  })
+
+  it('waits for the matching account to reach the other tab cache', async () => {
+    vi.useFakeTimers()
+    try {
+      const { getAuthSession } = await import('./authClient')
+      const session = await getAuthSession(config)
+      const sender = new TestChannel(`poker-ai.auth.${config.clientId}`)
+      sender.postMessage({
+        type: 'sign-in',
+        homeAccountId: account.homeAccountId,
+        localAccountId: account.localAccountId,
+      })
+      expect(session.syncing).toBe(true)
+      expect(session.signedIn).toBe(false)
+      client.getAllAccounts.mockReturnValue([account])
+      await vi.advanceTimersByTimeAsync(50)
+      expect(session.syncing).toBe(false)
+      expect(session.signedIn).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('does not mistake a different cached account for the incoming session', async () => {
+    vi.useFakeTimers()
+    try {
+      const { getAuthSession } = await import('./authClient')
+      const session = await getAuthSession(config)
+      client.getAllAccounts.mockReturnValue([{ ...account, homeAccountId: 'other' }])
+      const sender = new TestChannel(`poker-ai.auth.${config.clientId}`)
+      sender.postMessage({
+        type: 'sign-in',
+        homeAccountId: account.homeAccountId,
+        localAccountId: account.localAccountId,
+      })
+      expect(session.signedIn).toBe(false)
+      expect(session.syncing).toBe(true)
+      client.getAllAccounts.mockReturnValue([account])
+      await vi.advanceTimersByTimeAsync(50)
+      expect(session.signedIn).toBe(true)
+      expect(session.syncing).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('fails closed when the matching account never reaches the cache', async () => {
+    vi.useFakeTimers()
+    try {
+      const { getAuthSession } = await import('./authClient')
+      const session = await getAuthSession(config)
+      const changed = vi.fn()
+      session.subscribe(changed)
+      const sender = new TestChannel(`poker-ai.auth.${config.clientId}`)
+      sender.postMessage({
+        type: 'sign-in',
+        homeAccountId: account.homeAccountId,
+        localAccountId: account.localAccountId,
+      })
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(session.signedIn).toBe(false)
+      expect(changed).toHaveBeenLastCalledWith(expect.objectContaining({
+        message: 'Identity cache did not synchronize. Reload identity setup.',
+      }))
+      await expect(getAuthSession(config)).rejects.toThrow('Identity session invalidated')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('handles a sign-out that starts while another tab initializes', async () => {
+    let finishInitialization: (() => void) | undefined
+    client.initialize.mockImplementationOnce(() => new Promise<void>((resolve) => {
+      finishInitialization = resolve
+    }))
+    client.getAllAccounts.mockReturnValue([account])
+    const { getAuthSession } = await import('./authClient')
+    const pending = getAuthSession(config)
+    const sender = new TestChannel(`poker-ai.auth.${config.clientId}`)
+    sender.postMessage('sign-out-start')
+    finishInitialization?.()
+    const session = await pending
+    expect(session.syncing).toBe(true)
+    expect(session.signedIn).toBe(false)
+    client.getAllAccounts.mockReturnValue([])
+    sender.postMessage('sign-out')
+    expect(session.syncing).toBe(false)
+    expect(session.signedIn).toBe(false)
+  })
+
+  it('invalidates an existing tab if another detects multiple cached accounts', async () => {
+    client.getAllAccounts.mockReturnValue([account])
+    const first = await import('./authClient')
+    const firstSession = await first.getAuthSession(config)
+    const changed = vi.fn()
+    firstSession.subscribe(changed)
+    client.getAllAccounts.mockReturnValue([account, { ...account, homeAccountId: 'other' }])
+    vi.resetModules()
+    const second = await import('./authClient')
+    await expect(second.getAuthSession(config)).rejects.toThrow('Multiple local test accounts')
+    expect(firstSession.signedIn).toBe(false)
+    expect(changed).toHaveBeenLastCalledWith(expect.objectContaining({
+      message: expect.stringContaining('Conflicting identity operations'),
+    }))
+  })
+
+  it('refuses sign-out when the shared account changed unexpectedly', async () => {
+    client.getAllAccounts.mockReturnValue([account])
+    const { getAuthSession } = await import('./authClient')
+    const session = await getAuthSession(config)
+    client.getAllAccounts.mockReturnValue([{ ...account, homeAccountId: 'other' }])
+    await expect(session.signOut()).rejects.toThrow('Conflicting identity operations')
+    expect(client.logoutRedirect).not.toHaveBeenCalled()
+    expect(session.signedIn).toBe(false)
   })
 
   it('provides actionable errors without echoing provider messages or tokens', async () => {

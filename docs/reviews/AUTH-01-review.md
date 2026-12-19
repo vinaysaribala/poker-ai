@@ -287,3 +287,60 @@ remain unverified.
 
 **Not ready.** Revalidation only. No approval to fix R02, change tenant
 settings or close AUTH-01.
+
+## 2026-12-19 - Approved AUTH01-R02 fix
+
+**Scope.** Aligned the AUTH-01 security design, provider validation matrix and
+testing roadmap with D147. The correction explicitly requires fresh account
+authentication and another verified usable sign-in method for unlinking.
+Outside any recovery hold, stale authentication must deny unlinking without
+changing either method; the same scenario with fresh authentication must allow
+the otherwise eligible removal. No implementation, provider configuration,
+tenant change or AUTH-01 status change was made.
+
+**Finding.**
+
+- **AUTH01-R02 · P2 · Fixed — Unlink documentation adds recent authentication
+  and stale/fresh scenarios.** The security design now states both unlink
+  gates. The provider validation matrix now requires stale authentication to
+  deny unlinking and preserve both methods, then requires fresh authentication
+  to allow the eligible removal. The testing roadmap now gives the matching
+  controlled-time regression scenario. R01 remains verified fixed.
+
+**Validation.** Documentation-only diff; no live provider or tenant evidence
+was added. `git diff --check` passed. The three D147 documents were searched
+for consistent stale/fresh unlink and usable-method wording. From `web`,
+`npm.cmd run test` passed 46/46, `npm.cmd run lint` passed, and
+`npm.cmd run typecheck` passed. AUTH-01 remains in progress.
+
+## 2026-12-19 - Codex independent revalidation of AUTH01-R02
+
+**Scope.** Reviewed the documentation diff against `2100456` and reran local
+web regressions. API-01 is complete. No tenant changes or hosted CI runs.
+
+**AUTH01-R02 (P2) verified fixed.** D147 (decision register lines 718-719)
+matches the security design line 18, provider validation lines 83-85 and
+129-132, and testing roadmap lines 64-70. Outside the recovery hold with
+two usable verified methods, stale authentication must preserve both methods.
+Fresh authentication permits otherwise eligible removal. This verifies the
+test specification only. **AUTH01-R01 (P2) remains verified fixed** by the
+failed logout navigation regression. No new findings.
+
+**Validation.** Root `git diff --check` passed. From `web`, `npm.cmd test`
+passed 46/46. `npm.cmd run lint`, `npm.cmd run typecheck` and
+`npm.cmd run build` passed with the existing build chunk-size warning.
+`npm.cmd run test:e2e -- --workers=2 --global-timeout=90000` passed all
+18 cases but timed out in teardown. The rerun
+`npm.cmd run test:e2e -- --workers=2 --output=test-results/r02-recheck --global-timeout=90000`
+passed 18/18 and exited successfully.
+
+**AC-AUTH-01 — Not verified.** Email OTP, Google and personal Microsoft
+remain user-reported. Duplicate prevention and safe linking lack live proof.
+
+**TC-AUTH-01 — Not verified.** Local mocks and browser checks do not prove
+provider protocol and abuse handling, link/unlink, recovery detection,
+revocation, notifications or enforcement of the 24-hour hold.
+
+**Not ready.** Q10 provider compatibility, cost eligibility, processing
+locations and migration/rollback remain open. Revalidation only. No approval
+for further fixes, tenant changes or task closure.

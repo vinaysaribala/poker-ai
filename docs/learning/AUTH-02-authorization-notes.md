@@ -44,13 +44,15 @@ PostgreSQL and in-process API tests use synthetic accounts and a test signing
 key. They exercise real bearer-token signature, issuer, audience and lifetime
 validation through the API, plus route-to-database authorization and revocation.
 They do not prove external provider metadata/JWKS retrieval or hosted token
-issuance. Hosted CI and production-provider validation are not claimed.
+issuance. Production-provider validation is not claimed.
 
 ## Completion record
 
 AC-AUTH-02 and TC-AUTH-02 passed local checks and the latest
 [independent revalidation](../reviews/AUTH-02-review.md) is Ready with caveats.
-The task is complete for the verified local scope; hosted CI, live provider
+The task is complete for the verified local scope, and hosted checks passed on
+merged [PR #10](https://github.com/vinaysaribala/poker-ai/pull/10); repository
+quality passed on rerun after an initial unrelated web-test failure. Live provider
 metadata/JWKS retrieval and production identity behavior remain unverified.
-The solution-wide formatter still reports CRLF findings in 12 untouched files;
-changed AUTH-02 C# files pass targeted formatting checks.
+The solution-wide formatter reported CRLF findings in 12 untouched files;
+changed AUTH-02 C# files passed targeted formatting checks.

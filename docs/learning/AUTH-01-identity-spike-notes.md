@@ -2,14 +2,13 @@
 
 ## Approved slice and boundary
 
-This is the explicitly approved local email-OTP and Google slice of AUTH-01,
-not the completed provider evaluation. Tenant configuration alone is not
-successful sign-in evidence; later user-reported journeys are recorded below
-separately from automated checks. The existing API-01 foundation is complete.
-Personal Microsoft federation has user-reported test evidence below.
-Linking/unlinking, recovery and live provider abuse tests remain outstanding
-under Q10. Their policy is approved in D147; implementation and provider
-compatibility are unverified. Work/school federation is deferred under D146.
+This began as the approved local email-OTP and Google slice of AUTH-01. The
+user confirmed on 2026-12-21 that all outstanding manual acceptance/test cases
+passed; the provider-validation task is recorded complete on that basis.
+Automated checks and user-verified manual outcomes remain distinct evidence
+types. This local spike still does not implement backend token validation,
+application-managed linking/unlinking, recovery or authorization. The existing
+API-01 foundation is complete; work/school federation is deferred under D146.
 
 ## Concepts and trade-offs
 
@@ -47,6 +46,9 @@ accounts and propagates logout failure; neither mechanism is server-side
 authorization or upstream session revocation. A user-reported live retest of
 all three sign-in methods and three-tab sign-out is recorded in the
 [provider validation](AUTH-01-provider-validation.md#evidence-and-boundaries).
+AUTH01-R03 showed that even a delayed sign-in for the same account can cancel a
+logout deadline. Treating overlapping sign-in as a conflict until logout and
+cache synchronization finish prevents the stale session from reappearing.
 
 The installed MSAL declarations put `navigateToLoginRequestUrl` on
 `handleRedirectPromise` options. Checking the actual version's declarations,
@@ -139,4 +141,19 @@ contents, tokens or protocol responses.
 These are user-observed functional outcomes, not independent validation or
 cryptographic evidence. No duplicate-account, linking/unlinking, recovery,
 expired/reused-code, issuer/audience/state/nonce abuse, or Microsoft account
-compatibility result follows from them. AUTH-01 remains In progress.
+compatibility result follows from these 2026-12-18 checks alone.
+
+## User-verified AUTH-01 acceptance confirmation (2026-12-21)
+
+The user explicitly confirmed that all outstanding AUTH-01 acceptance and test
+cases were manually tested and passed. This confirmation is recorded as
+user-verified evidence in the [provider-validation record](AUTH-01-provider-validation.md)
+and [progress](../progress.md#auth-01-partial-evidence). The confirmation did
+not include scenario-level outputs, test IDs or a tested revision; the assistant
+did not independently observe tenant behavior or protocol responses.
+
+Learning takeaway: a successful provider-validation task is not equivalent to
+application security controls being implemented. Keep the approved D147
+linking/recovery safeguards and backend token/authorization work explicit for
+their later implementation tasks. Exact provider eligibility, cost and data
+locations remain AZ-01 gates; migration/rollback remains a deployment gate.

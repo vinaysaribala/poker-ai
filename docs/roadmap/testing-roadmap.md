@@ -71,8 +71,11 @@ an existing or restored method, denial of a manual override, revocation of app
 sessions and pending requests, safe notifications and fresh sign-in after
 verified recovery or compromise. Using controlled time, test link/unlink
 denial just before the 24-hour boundary and allow otherwise eligible operations
-at the boundary. Provider support and these tests remain unverified; upstream
-session revocation is not assumed.
+at the boundary. On 2026-12-21, the user confirmed all outstanding AUTH-01
+acceptance/test cases were manually tested and passed. This is recorded as
+user-verified evidence, not an independently observed protocol run; upstream
+session revocation is not assumed. Project-specific subscription eligibility,
+processing locations and migration/rollback remain separate operational gates.
 
 ## Non-functional validation
 

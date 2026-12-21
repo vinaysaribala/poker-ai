@@ -18,15 +18,17 @@ This is the traceability baseline for [approved requirements](../requirements.md
 - **AC-FND-01 / TC-FND-01.** The [independent walkthrough](../progress.md#fnd-01-evidence) verified the contributor path in a clean checkout of `88def29`. The corrected working tree distinguishes planned projects from existing files and passes documentation and configuration checks. The boundary diagram preserves server authority under D142.
 - **Limit.** Runtime NFRs require implementation and test evidence in later tasks. FND-01 has no runnable application components.
 
-### AUTH-01 — Identity provider validation (in progress)
+### AUTH-01 — Identity provider validation (complete)
 
 - **Trace:** FR-03, D043, D073, D127 and D146–D147; Q10 provider compatibility remains open.
 - **Evidence:** [Provider validation and gates](../learning/AUTH-01-provider-validation.md)
-  distinguishes user-reported sign-in from local mocked negative checks, published
-  cost/location information and proposed provider tests.
-- **AC-AUTH-01 / TC-AUTH-01:** Not verified. Cross-provider duplicate prevention,
-  safe link/unlink, recovery and live protocol/abuse evidence remain outstanding;
-  documentation of a proposal is not evidence that a control exists.
+  records the user's confirmation that all manual acceptance/test cases passed,
+  separately from automated local checks and operational provider/deployment gates.
+- **AC-AUTH-01 / TC-AUTH-01:** User-verified on 2026-12-21 by explicit
+  confirmation that all outstanding manual cases passed. Scenario-level artifacts
+  were not provided and no independent live-provider execution is claimed.
+  Project-specific eligibility, processing-location and migration/rollback gates
+  remain assigned to AZ-01 and later deployment work.
 
 ### FND-02 — Reproducible local development
 

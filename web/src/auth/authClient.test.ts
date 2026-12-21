@@ -209,6 +209,121 @@ describe('MSAL identity session', () => {
     await expect(first.getAuthSession(config)).rejects.toThrow('Identity session invalidated')
   })
 
+  it('does not restore a session when a delayed sign-in overlaps an unfinished logout', async () => {
+    vi.useFakeTimers()
+    try {
+      client.getAllAccounts.mockReturnValue([account])
+      const { getAuthSession } = await import('./authClient')
+      const session = await getAuthSession(config)
+      const changed = vi.fn()
+      session.subscribe(changed)
+      const sender = new TestChannel(`poker-ai.auth.${config.clientId}`)
+      const peerMessage = vi.fn()
+      sender.addEventListener('message', peerMessage)
+
+      sender.postMessage('sign-out-start')
+      expect(session.signedIn).toBe(false)
+      expect(session.syncing).toBe(true)
+      sender.postMessage({
+        type: 'sign-in',
+        homeAccountId: account.homeAccountId,
+        localAccountId: account.localAccountId,
+      })
+      client.getAllAccounts.mockReturnValue([])
+      await vi.advanceTimersByTimeAsync(16000)
+
+      expect(session.signedIn).toBe(false)
+      expect(peerMessage).toHaveBeenCalledWith(expect.objectContaining({ data: 'conflict' }))
+      expect(changed).toHaveBeenLastCalledWith(expect.objectContaining({
+        message: expect.stringContaining('Conflicting identity operations'),
+      }))
+      await expect(session.signIn()).rejects.toThrow('Identity synchronization is incomplete')
+      await expect(getAuthSession(config)).rejects.toThrow('Identity session invalidated')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('rejects sign-in while the completed logout is still clearing the cache', async () => {
+    vi.useFakeTimers()
+    try {
+      client.getAllAccounts.mockReturnValue([account])
+      const { getAuthSession } = await import('./authClient')
+      const session = await getAuthSession(config)
+      const sender = new TestChannel(`poker-ai.auth.${config.clientId}`)
+      sender.postMessage('sign-out-start')
+      sender.postMessage('sign-out')
+      expect(session.syncing).toBe(true)
+      sender.postMessage({
+        type: 'sign-in',
+        homeAccountId: account.homeAccountId,
+        localAccountId: account.localAccountId,
+      })
+      client.getAllAccounts.mockReturnValue([])
+      await vi.advanceTimersByTimeAsync(50)
+
+      expect(session.signedIn).toBe(false)
+      await expect(getAuthSession(config)).rejects.toThrow('Identity session invalidated')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('allows a new sign-in after the other tab completes logout', async () => {
+    client.getAllAccounts.mockReturnValue([account])
+    const { getAuthSession } = await import('./authClient')
+    const session = await getAuthSession(config)
+    const sender = new TestChannel(`poker-ai.auth.${config.clientId}`)
+    sender.postMessage('sign-out-start')
+    client.getAllAccounts.mockReturnValue([])
+    sender.postMessage('sign-out')
+    expect(session.signedIn).toBe(false)
+    expect(session.syncing).toBe(false)
+
+    client.getAllAccounts.mockReturnValue([account])
+    sender.postMessage({
+      type: 'sign-in',
+      homeAccountId: account.homeAccountId,
+      localAccountId: account.localAccountId,
+    })
+    expect(session.signedIn).toBe(true)
+    expect(session.syncing).toBe(false)
+  })
+
+  it('does not clear a conflict if sign-in overlaps this tab’s logout', async () => {
+    client.getAllAccounts.mockReturnValue([account])
+    const { getAuthSession } = await import('./authClient')
+    const session = await getAuthSession(config)
+    const changed = vi.fn()
+    session.subscribe(changed)
+    let finishLogout: (() => void) | undefined
+    let correlationId = ''
+    client.logoutRedirect.mockImplementation((request: { correlationId: string }) => {
+      correlationId = request.correlationId
+      return new Promise<void>((resolve) => { finishLogout = resolve })
+    })
+
+    const logout = session.signOut()
+    const sender = new TestChannel(`poker-ai.auth.${config.clientId}`)
+    sender.postMessage({
+      type: 'sign-in',
+      homeAccountId: account.homeAccountId,
+      localAccountId: account.localAccountId,
+    })
+    client.getAllAccounts.mockReturnValue([])
+    for (const callback of callbacks) {
+      callback({ eventType: 'msal:logoutSuccess', correlationId })
+    }
+    finishLogout?.()
+
+    await expect(logout).rejects.toThrow('Conflicting identity operations')
+    expect(session.signedIn).toBe(false)
+    expect(changed).toHaveBeenLastCalledWith(expect.objectContaining({
+      message: expect.stringContaining('Conflicting identity operations'),
+    }))
+    await expect(getAuthSession(config)).rejects.toThrow('Identity session invalidated')
+  })
+
   it('waits for the matching account to reach the other tab cache', async () => {
     vi.useFakeTimers()
     try {

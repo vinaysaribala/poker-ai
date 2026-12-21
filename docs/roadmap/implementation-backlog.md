@@ -144,10 +144,10 @@ This backlog is a planning artifact, not authorization to start implementation. 
 - **DoD:** common DoD plus architecture and contract examples.
 
 ### AUTH-01 — Validate identity provider and sign-in options
-- **Status:** In progress — email OTP, Google and personal Microsoft sign-in have user-reported evidence, not independent validation. Linking/unlinking, recovery and provider validation remain unverified; work/school federation is deferred.
+- **Status:** Complete — on 2026-12-21, the user confirmed manually testing and successfully verifying all outstanding AUTH-01 acceptance and test cases. The confirmation is recorded as user-verified evidence, not agent-observed provider output. Work/school federation is deferred.
 - **Feature / requirements / decisions:** Identity; FR-02–FR-03, FR-22; D043, D073, D126–D129, D140, D146–D147; gate Q10.
 - **Description / deliverables:** Prove approved email-code, Google and personal Microsoft sign-in/linking flows with Entra External ID; document limitations, costs, recovery and migration/rollback. Work/school federation is outside MVP.
-- **Evidence / gates:** [Provider validation](../learning/AUTH-01-provider-validation.md) records public-source comparisons and proposed tests; live linking, recovery, abuse validation, actual costs and processing locations remain unverified.
+- **Evidence / gates:** [Provider validation](../learning/AUTH-01-provider-validation.md) records the user's confirmation of all manual acceptance/test cases, automated local checks, public-source findings and limitations. Actual subscription eligibility, end-to-end processing locations and migration/rollback rehearsal remain operational gates for [AZ-01](#az-01--finalize-azure-region-provider-cost-and-budget-gates) and later deployment work; they are not production approvals. No hosted CI result is claimed.
 - **Components:** provider spike, callback flow, identity claims map, provider comparison.
 - **Dependencies:** API-01.
 - **Acceptance / tests:** AC-AUTH-01: all approved sign-in methods are demonstrated without duplicate-account or unsafe-link behavior; unresolved provider gaps are escalated before implementation. TC-AUTH-01: sign-in/link/unlink/recovery integration and abuse tests.

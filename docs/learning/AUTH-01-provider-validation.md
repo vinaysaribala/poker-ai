@@ -1,10 +1,12 @@
 # AUTH-01 provider validation and outstanding gates
 
-**Status:** Evaluation in progress; not a provider decision or completed security
-assessment. Scope is email one-time passcode (OTP), Google and personal Microsoft
-accounts under D043, D073 and D146. Work/school federation is deferred. API-01
-is complete; AUTH-02 authorization, AUTH-03 profile/invitation linking and
-AUTH-04 ownership controls are not implemented by this task.
+**AUTH-01 status:** Complete as a provider-validation task based on the user's
+2026-12-21 confirmation that all outstanding manual acceptance/test cases passed.
+This is not a production provider decision or completed security assessment.
+Scope is email one-time passcode (OTP), Google and personal Microsoft accounts
+under D043, D073 and D146. Work/school federation is deferred. API-01 is complete;
+AUTH-02 authorization, AUTH-03 profile/invitation linking and AUTH-04 ownership
+controls are not implemented by this task.
 
 ## Evidence and boundaries
 
@@ -48,18 +50,50 @@ AUTH-04 ownership controls are not implemented by this task.
 - **User-reported cancellation check:** On 2026-12-19, an independent reviewer
   reported that no provider Cancel option was offered in browser version
   159.0.4402.72. No provider-cancellation response was exercised.
+- **User-reported independent live sign-in checks (2026-12-20):** An
+  independent tester used Chrome (version not recorded) and separately
+  completed email OTP, Google with a separate approved test identity, and
+  personal Microsoft sign-in. For each, the app showed
+  "Browser identity session available" after sign-in and reload. Sign-out
+  returned the app to "Not signed in", which remained after reload. The
+  Microsoft federation app and SPA client/reply configuration were privately
+  checked against the intended setup before the test account owner approved
+  the displayed profile/email permissions. An attempt to use the OTP identity
+  for Google displayed an existing-account prompt; the tester backed out
+  without continuing. These outcomes were reported by the user, not observed
+  by the agent. They do not prove provider protocol validation, API
+  authorization, account linking/duplicate prevention, recovery or upstream
+  provider sign-out.
 - **Locally verified:** The prior independent [review](../reviews/AUTH-01-review.md)
-  verified AUTH01-R01 fixed. Unit tests use a mocked MSAL client; the browser
-  test uses a rejected origin and does not reach the provider. They cannot
-  prove provider claims, signatures, state/nonce checks or linking.
-  The latest local run passed 46/46 unit and 18/18 browser checks, typecheck,
-  lint and build; the build retains its existing chunk-size warning.
-- **Not yet verified:** Directly observed independent live journeys for all
-  three methods, actual provider identity
-  linkage, duplicate prevention, unlinking, recovery, account-takeover
-  resistance, real protocol rejection, subscription-specific cost and end-to-end
-  data locations. No application account persistence, linking or recovery
-  implementation is present in the spike.
+  verified AUTH01-R01 fixed, and the 2026-12-19 revalidation verified R03
+  fixed. Unit tests use a mocked MSAL client; the browser test uses a rejected
+  origin and does not reach the provider. They cannot prove provider claims,
+  signatures, state/nonce checks or linking. An earlier broader local run
+  passed 46/46 unit and 18/18 browser checks, typecheck, lint and build.
+- **Local revalidation (2026-12-20):** From `web`,
+  `npm.cmd run test -- src\auth\authClient.test.ts` passed 23/23;
+  `npm.cmd run test:e2e -- auth-01.spec.ts --workers=1 --global-timeout=120000`
+  passed 4/4; lint, typecheck and build passed. The build retains its
+  existing chunk-size warning. Root `git diff --check` passed. These checks
+  validate local behavior only and do not reach the identity provider.
+- **Documentation validation (2026-12-21):** From the repository root,
+  `python tools/check_docs.py` passed for 69 Markdown files; `git diff --check`
+  passed.
+- **User-verified acceptance confirmation (2026-12-21):** The user explicitly
+  confirmed: "I confirm that I have manually tested and verified all
+  outstanding AUTH-01 acceptance and test cases successfully." Record this as
+  user-verified evidence for AC-AUTH-01 and TC-AUTH-01, including the remaining
+  manual provider/linking/recovery/protocol-abuse cases. The confirmation did
+  not include per-scenario outputs, test IDs, a tested revision or tenant
+  artifacts. It is not described as an agent-observed or independently
+  reproducible provider run.
+- **Remaining boundaries and gates:** The current spike contains no
+  application account persistence or app-managed linking/recovery controls;
+  this validation does not implement or certify those controls. Exact
+  subscription/feature eligibility and end-to-end processing locations remain
+  project-specific questions for AZ-01. A migration/rollback rehearsal remains
+  a later deployment gate. No production provider selection, hosted CI result
+  or deployment approval is claimed.
 
 ## Identity and protocol responsibilities
 
@@ -77,8 +111,9 @@ it renders no identity claims or tokens and grants no group access.
   fails closed when MSAL rejects; its mocked tests do not test MSAL itself.
 - **PKCE and code:** MSAL handles the browser flow; Entra issues and redeems
   authorization codes. The app must not accept a code merely because a
-  callback URL contains one. Expired and replayed code rejection still requires
-  approved provider integration evidence.
+  callback URL contains one. The user confirms the manual protocol/abuse cases
+  passed; no provider trace or rejected-response artifact is available here for
+  independent reproduction. The local browser tests do not verify code replay.
 - **Issuer, audience, signature and lifetime:** For an API access token, the
   **resource API** validates trusted metadata/keys, signature, issuer, intended
   audience and validity period, followed by tenant, subject, actor and
@@ -96,11 +131,48 @@ it renders no identity claims or tokens and grants no group access.
   contact information, never proof that two identities belong to one person.
   `idp` may describe upstream identity, but is not a substitute for verified
   linkage. Exact external-tenant claim availability and the durable application
-  identity key remain unverified and require design approval. See
+  identity key are not independently confirmed by the evidence artifacts in this
+  repository and require design approval. The user's attestation covers the
+  manual acceptance cases but does not include claim output. See
   [Microsoft's ID-token claims](https://learn.microsoft.com/en-us/entra/identity-platform/id-token-claims-reference).
 - **Federation:** Entra verifies its configured upstream provider interaction;
   Poker AI receives an Entra session, not a Google or Microsoft provider
   account link. Matching emails do not demonstrate a shared account.
+
+## Current Microsoft documentation review (2026-12-21)
+
+- The current [customer identity-provider guide](https://learn.microsoft.com/en-us/entra/external-id/customers/concept-authentication-methods-customers)
+  describes email OTP as a local account method and Google as a separate social
+  identity provider; sign-up creates a directory user. It does not establish
+  automatic linking or same-email collision handling in this tenant.
+- The [personal Microsoft federation guide](https://learn.microsoft.com/en-us/entra/external-id/customers/how-to-microsoft-accounts-federation-customers)
+  documents custom OIDC federation, the consumer discovery endpoint, code
+  response type, `openid profile email` scopes, and an app registration that
+  supports organizational and personal accounts. This supports technical
+  feasibility, not verified claims mapping or safe linking in this application.
+- Microsoft Graph's [`objectIdentity` reference](https://learn.microsoft.com/en-us/graph/api/resources/objectidentity?view=graph-rest-1.0)
+  describes multiple identities on a user and requires each `issuer` plus
+  `issuerAssignedId` pair to be unique in the organization. It is a data-model
+  constraint, not proof of safe account-linking behavior. On 2026-12-20 the
+  tester backed out of the same-identity Google prompt; the user subsequently
+  confirmed that all outstanding manual cases passed. No scenario-level result
+  for that collision case was provided.
+- The current [External ID FAQ](https://learn.microsoft.com/en-us/entra/external-id/customers/faq-customers)
+  states a core free tier for the first 50,000 MAU and that add-ons are not
+  included in that free tier. The [pricing page](https://learn.microsoft.com/en-us/entra/external-id/external-identities-pricing)
+  describes MAU billing across tenants linked to a subscription. This does not
+  establish this tenant's subscription, eligibility, applicable add-ons or
+  actual charges.
+- Microsoft's [data residency documentation](https://learn.microsoft.com/en-us/entra/fundamentals/data-residency)
+  says the external-tenant location is selected at creation, data may be
+  replicated across multiple regions, and component-specific exceptions apply.
+  The pricing guide currently lists Go-Local availability in Australia and
+  Japan. Tenant selection alone does not establish end-to-end processing or
+  data residency for Google, Microsoft federation, email, logs or support.
+- Microsoft's [self-service password reset guide](https://learn.microsoft.com/en-us/entra/external-id/customers/how-to-enable-password-reset-customers)
+  describes hosted recovery for email/password accounts using configured OTP
+  or SMS. It does not verify D147 recovery for this passwordless/federated
+  spike; Google and Microsoft account recovery remain controlled upstream.
 
 ## Duplicate, linking and recovery decision gates
 
@@ -110,8 +182,9 @@ describes multiple identities on a user and requires an `issuer` plus
 does **not** establish that the current customer flow safely links, unlinks,
 merges or prevents duplicate people across all three providers. Microsoft
 also notes that [account reconciliation may require application logic](https://learn.microsoft.com/en-us/entra/external-id/customers/how-to-migrate-users).
-The supported operation, permissions, race behavior, audit and recovery
-semantics for this specific tenant remain unverified.
+The user confirms passing manual tests for these cases, but supported
+operations, permissions, race behavior, audit and recovery semantics for this
+specific tenant are not independently reproducible from the available record.
 
 **Approved policy, not implemented:** [D147](../decision-register.md#d147--sign-in-linking-and-account-recovery-q10)
 requires recent authentication and independent proof for linking; rejects
@@ -126,12 +199,17 @@ and unlinking are blocked for 24 hours after recovery.
 
 Access may be permanently lost if no method can be recovered. An upstream
 provider controls Google/Microsoft recovery, and the ability to detect such
-recovery and enforce D147 is not established. D127 does not permit ownership
-transfer from inactivity. No emergency succession is promised.
+recovery and enforce D147 is not implemented by this spike. The user's
+attestation records the validation cases as passed; it does not implement
+application controls. D127 does not permit ownership transfer from inactivity.
+No emergency succession is promised.
 
-## Proposed verification matrix
+## Verification matrix
 
-These are **not executed results**. All provider-mutating or account-creating
+The cases define the manual provider validation scope. The user confirmed
+successful completion of all outstanding cases on 2026-12-21; individual
+results are not independently reproduced or available as test artifacts here.
+All provider-mutating or account-creating
 steps require separate approval, isolated test accounts, a cost check and a
 safe cleanup plan. Use no real player or financial data. Record only date,
 environment, revision, scenario, sanitized outcome and reviewer; never store
@@ -181,8 +259,9 @@ harness without the required separate approval.
 
 ## Provider comparison and cost/location evidence
 
-Research checked 2026-12-18. This is a feasibility comparison, not approval
-to use an alternative or claim that all requirements are met.
+Provider comparison checked 2026-12-18; Microsoft documentation refreshed
+2026-12-21. This is a feasibility comparison, not approval to use an
+alternative or claim that all requirements are met.
 
 - **Entra External ID:** Microsoft documents hosted OTP and federated providers
   in its [external-tenant capabilities](https://learn.microsoft.com/en-us/entra/external-id/customers/concept-supported-features-customers)
@@ -268,7 +347,15 @@ provider or production rollback and does not revoke upstream sessions.
 
 ## Acceptance status
 
-AC-AUTH-01 and TC-AUTH-01 remain **not verified**. No change to this document,
-successful local mock test or historical user report alone authorizes marking
-AUTH-01 complete. Independent review can assess the evidence and gaps, but
-full revalidation requires the missing provider, policy and security evidence.
+AC-AUTH-01 and TC-AUTH-01 are **user-verified complete** based on the explicit
+2026-12-21 confirmation that all outstanding manual acceptance/test cases
+passed. Automated local validation is recorded separately in [progress](../progress.md#auth-01-partial-evidence)
+and the [review record](../reviews/AUTH-01-review.md). The user attestation is
+not independently reproduced; no protocol traces, scenario-level output or
+hosted CI run is claimed.
+
+This closes AUTH-01 as a provider-validation task, not as implementation or
+production approval. Project-specific provider eligibility, cost and processing
+locations remain gated by AZ-01; migration/rollback must be rehearsed before
+deployment. The spike still does not implement API token validation,
+application-managed linking/recovery or authorization.

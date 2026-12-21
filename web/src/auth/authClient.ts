@@ -107,6 +107,7 @@ async function initializeSession(
   let syncing = false
   let syncError: Error | undefined
   let updateVersion = 0
+  let remoteLogoutPending = false
   let logoutCorrelationId: string | undefined
   let pendingTimeout: ReturnType<typeof setTimeout> | undefined
 
@@ -119,6 +120,7 @@ async function initializeSession(
     syncError = error
     updateVersion += 1
     clearTimeout(pendingTimeout)
+    remoteLogoutPending = false
     account = null
     syncing = false
     notify(error)
@@ -134,6 +136,7 @@ async function initializeSession(
         throw new AuthSessionError(multipleAccountsMessage)
       }
       if (expected === 'signed-out' && cached.length === 0) {
+        remoteLogoutPending = false
         account = null
         syncing = false
         notify()
@@ -158,6 +161,12 @@ async function initializeSession(
     if (!isSignInMessage(message) && message !== 'sign-out-start' &&
         message !== 'sign-out' && message !== 'sign-out-failed' && message !== 'conflict') return
 
+    if (isSignInMessage(message) && (remoteLogoutPending || logoutCorrelationId)) {
+      channel.postMessage('conflict')
+      failSync(new AuthSessionError(conflictMessage))
+      return
+    }
+
     updateVersion += 1
     const version = updateVersion
     clearTimeout(pendingTimeout)
@@ -177,6 +186,7 @@ async function initializeSession(
     }
     syncing = true
     if (message === 'sign-out-start') {
+      remoteLogoutPending = true
       account = null
       notify()
       pendingTimeout = setTimeout(() => {
@@ -186,6 +196,7 @@ async function initializeSession(
       }, 15000)
       return
     }
+    if (message === 'sign-out') remoteLogoutPending = true
     notify()
     void synchronize(isSignInMessage(message) ? message : 'signed-out', version)
       .catch((error: unknown) => {
@@ -196,7 +207,7 @@ async function initializeSession(
   }
 
   const callbackId = client.addEventCallback((event) => {
-    if (event.eventType === EventType.LOGOUT_SUCCESS &&
+    if (!sessionInvalidated && event.eventType === EventType.LOGOUT_SUCCESS &&
         logoutCorrelationId && event.correlationId === logoutCorrelationId) {
       account = null
       syncing = false
@@ -258,6 +269,7 @@ async function initializeSession(
           correlationId: logoutCorrelationId,
           postLogoutRedirectUri: config.redirectUri,
         })
+        if (sessionInvalidated) throw syncError ?? new Error('Identity synchronization failed.')
       } catch (error) {
         failSync(error instanceof Error ? error : new Error('Identity sign-out failed.'))
         channel.postMessage('sign-out-failed')

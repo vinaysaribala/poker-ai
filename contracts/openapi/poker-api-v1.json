@@ -6,7 +6,7 @@
   },
   "servers": [
     {
-      "url": "http://127.0.0.1:8080/"
+      "url": "http://127.0.0.1:5055/"
     }
   ],
   "paths": {
@@ -81,6 +81,204 @@
           }
         }
       }
+    },
+    "/api/v1/groups/{groupId}/access": {
+      "get": {
+        "tags": [
+          "Group authorization"
+        ],
+        "summary": "Get the authenticated member's group access",
+        "operationId": "GetGroupAccess",
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupAccessView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Bearer": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/groups/{groupId}/members/{memberAccountId}": {
+      "put": {
+        "tags": [
+          "Group authorization"
+        ],
+        "summary": "Update an existing member's role and organizer permissions",
+        "operationId": "UpdateGroupMember",
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "memberAccountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateGroupMemberRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          }
+        },
+        "security": [
+          {
+            "Bearer": [ ]
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Group authorization"
+        ],
+        "summary": "Revoke an existing member's access to the group",
+        "operationId": "RevokeGroupMember",
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "memberAccountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          }
+        },
+        "security": [
+          {
+            "Bearer": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/groups/{groupId}/membership": {
+      "delete": {
+        "tags": [
+          "Group authorization"
+        ],
+        "summary": "Revoke the authenticated member's access to the group",
+        "operationId": "LeaveGroup",
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          }
+        },
+        "security": [
+          {
+            "Bearer": [ ]
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -125,6 +323,91 @@
             "type": "string"
           }
         }
+      },
+      "GroupAccessView": {
+        "required": [
+          "groupId",
+          "role",
+          "isArchived",
+          "playerEntryMode",
+          "effectiveOrganizerPermissions",
+          "allowedOperations",
+          "operationsRequiringApproval",
+          "ownerVersion"
+        ],
+        "type": "object",
+        "properties": {
+          "groupId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "role": {
+            "$ref": "#/components/schemas/GroupRole"
+          },
+          "isArchived": {
+            "type": "boolean"
+          },
+          "playerEntryMode": {
+            "$ref": "#/components/schemas/PlayerEntryMode"
+          },
+          "effectiveOrganizerPermissions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrganizerPermission"
+            }
+          },
+          "allowedOperations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GroupOperation"
+            }
+          },
+          "operationsRequiringApproval": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GroupOperation"
+            }
+          },
+          "ownerVersion": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          }
+        }
+      },
+      "GroupOperation": {
+        "enum": [
+          "ReadAccess",
+          "ReadOwnData",
+          "ReadGroupData",
+          "CreateGames",
+          "AddPlayersToGames",
+          "RecordBuyInsAndReturns",
+          "RequestBuyInOrReturn",
+          "ManageExpenses",
+          "MakeFinancialAdjustments",
+          "ReverseTransactions",
+          "GenerateSettlements",
+          "FinalizeSettlements",
+          "ShareSettlementInstructions",
+          "ReopenSettledGames",
+          "ArchiveOrDeleteEligibleGames",
+          "ManageMembers",
+          "ManageOrganizerPermissions",
+          "ChangeGroupSettings",
+          "TransferOwnership",
+          "LeaveGroup"
+        ]
+      },
+      "GroupRole": {
+        "enum": [
+          "Player",
+          "Organizer",
+          "Owner"
+        ]
       },
       "HttpValidationProblemDetails": {
         "type": "object",
@@ -172,12 +455,54 @@
             }
           }
         }
+      },
+      "OrganizerPermission": {
+        "type": "string"
+      },
+      "PlayerEntryMode": {
+        "enum": [
+          "OrganizerOnly",
+          "ApprovalRequired",
+          "Direct"
+        ]
+      },
+      "UpdateGroupMemberRequest": {
+        "required": [
+          "role",
+          "organizerPermissions"
+        ],
+        "type": "object",
+        "properties": {
+          "role": {
+            "$ref": "#/components/schemas/GroupRole"
+          },
+          "organizerPermissions": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/OrganizerPermission"
+            }
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "Bearer": {
+        "type": "http",
+        "description": "Validated bearer token using the configured issuer and audience.",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
       }
     }
   },
   "tags": [
     {
       "name": "Status"
+    },
+    {
+      "name": "Group authorization"
     }
   ]
 }

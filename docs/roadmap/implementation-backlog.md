@@ -159,11 +159,12 @@ This backlog is a planning artifact, not authorization to start implementation. 
 - **DoD:** common DoD plus provider decision record based on evidence, not assumed behavior.
 
 ### AUTH-02 — Implement group membership and authorization
+- **Status:** Complete — AC-AUTH-02 and TC-AUTH-02 passed locally and the latest [independent revalidation](../reviews/AUTH-02-review.md) is Ready with caveats. Hosted CI and live provider metadata/JWKS remain unverified; solution-wide formatting still reports CRLF findings in 12 untouched files.
 - **Feature / requirements / decisions:** Identity; FR-03, FR-22, FR-25; D042, D046–D051, D073–D076, D126–D129, D133–D141.
 - **Description / deliverables:** Implement membership, D126 roles, self-entry modes and group-scoped authorization. AUTH-04 owns recovery and accepted ownership transfer.
 - **Components:** authorization policies, membership service, group-scoped repositories, access audit events.
 - **Dependencies:** DB-01, API-01, AUTH-01.
-- **Acceptance / tests:** AC-AUTH-02: every operation enforces role, membership and lifecycle. Preserve authorized ownerless reads and deny frozen writes. TC-AUTH-02: cross-group IDOR matrix, role matrix, concurrent revocation and E2E.
+- **Acceptance / tests:** AC-AUTH-02: every operation enforces role, membership and lifecycle. Preserve authorized ownerless reads and deny frozen group-data writes; non-owner self-leave revokes only that member under D133. TC-AUTH-02: cross-group IDOR matrix, role matrix, concurrent revocation and E2E.
 - **Effort / complexity:** 10–16 h / L.
 - **Security:** deny by default, object-level authorization, no client-only role checks, audit privileged changes.
 - **Learning:** authorization policy design, claims, tenant isolation, OWASP API risks.

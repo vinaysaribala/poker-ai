@@ -2,13 +2,13 @@
 
 ## Current status
 
-**Stage:** M0 exit evidence remains. FND-01–04, API-01, DB-01, UX-01–03 and AUTH-01 task evidence is recorded complete. Backend token validation, account/profile persistence, roles and group authorization are not implemented.
+**Stage:** M0 exit evidence remains. FND-01–04, API-01, DB-01, UX-01–03, AUTH-01 and AUTH-02 task evidence is recorded complete. AUTH-02 passed local acceptance and independent revalidation with caveats; hosted CI and live provider metadata/JWKS remain unverified. Account/profile linking and later product operations remain unimplemented.
 
 - Approved decisions: D001–D147.
 - Business simulations: financial, expense distribution, rejoining/reversals, statistical reporting and payment optimization have been approved; outstanding simulation discrepancies: **0**.
 - Roadmap revised under the approved review package. CR-01–03, HR-01–08, MR-01–07 and LR-01–03 are addressed in planning. Implementation evidence is outstanding.
 - Existing application: remains read-only; no legacy application files changed.
-- New repository: no application code, dependencies or migrations added. FND-01 added repository documentation and `.editorconfig`; FND-02 added PostgreSQL Compose configuration, local-only environment guidance and setup documentation.
+- The new repository contains the approved API, web foundation, PostgreSQL persistence and current AUTH-02 local implementation. FND-01 added repository documentation and `.editorconfig`; FND-02 added PostgreSQL Compose configuration, local-only environment guidance and setup documentation.
 - FND-01 was committed locally as `88def29`. The independent review and corrections created no commit, push, GitHub issue or Azure resource.
 
 ## Milestone status
@@ -17,7 +17,7 @@
 |---|---|---|
 | M0 Local development foundation | In progress — FND-01–04, API-01 and DB-01 task evidence complete | M0 exit evidence and remaining [M0 checks](roadmap/milestones.md) are pending. |
 | M1 Responsive React UI prototype | Planned | Synthetic walkthrough at responsive breakpoints with accessibility checks. |
-| M2 Functional online core | Planned | Identity proof, role/cross-group matrix, group/game flow and realtime resync. |
+| M2 Functional online core | In progress | Identity proof, role/cross-group matrix, group/game flow and realtime resync. |
 | M3 Financial and settlement validation | Planned | Both statistical bases, local recovery, security, sharing, financial fixtures and optimizer oracle pass. |
 | M4 First Azure deployment | Gated | AZ-01 region/provider/tier/budget approval, explicit provisioning authorization, isolated deployment and rollback evidence. |
 | M9 Production-ready release | Required after M4 before real use | Hosted T18, PRV-05, AZ-03, security/privacy, availability/performance/recovery and signed release gates. |
@@ -340,6 +340,55 @@ PR remains unmerged.
 - **Scope:** No backend token validation, account/profile persistence, roles,
   group access, cloud provisioning, commit, push or deployment was performed
   by this implementation.
+
+## AUTH-02 completion evidence
+
+- **Status:** Complete. AC-AUTH-02 and TC-AUTH-02 passed local validation, and the
+  latest [independent revalidation](reviews/AUTH-02-review.md) is Ready with
+  caveats. Hosted CI and external-provider metadata/JWKS validation remain
+  unverified; this task completion does not assert production identity readiness.
+- **Artifacts:** Provider-neutral JWT bearer validation and issuer/subject actor
+  resolution in [Program.cs](../backend/src/Poker.Api/Program.cs) and
+  [ActorIdentityResolver.cs](../backend/src/Poker.Application/Authorization/ActorIdentityResolver.cs);
+  D126 policy in [GroupAuthorizationPolicy.cs](../backend/src/Poker.Domain/Authorization/GroupAuthorizationPolicy.cs);
+  membership service/store and persistence constraints in
+  [GroupMembershipStore.cs](../backend/src/Poker.Infrastructure/Persistence/GroupMembershipStore.cs)
+  and the AUTH-02 migration; protected API routes and OpenAPI/TypeScript contracts;
+  [learning notes](learning/AUTH-02-authorization-notes.md).
+- **AC-AUTH-02:** Group access is derived from the validated issuer/subject and
+  an active membership in that exact group. Role and lifecycle checks are
+  server-side. Ownerless archived groups retain member-authorized reads while
+  group-data writes are frozen. An active non-owner may still leave, which
+  revokes only their membership/access and does not alter group records.
+  Membership leave/revocation is transactional, serialized against concurrent
+  changes and audited. Ownership transfer, invitations, group settings, game
+  data and realtime enforcement remain in their separately assigned tasks.
+- **TC-AUTH-02:** Tests cover every policy operation across default roles,
+  each organizer permission mapping, all player entry modes, revoked/invalid
+  membership, archived read/write boundaries and archived self-leave,
+  group-scoped cross-group update/revoke/leave denials including different
+  roles for one account across groups, authorized revocation with immediate
+  access loss, delegated single/combined permission grants, role-only and
+  permission-only commands, permission removal/demotion, wrong JWT
+  issuer/audience, expiry/signature validation, concurrent leave/revocation,
+  audit persistence and an upgrade from DB-01 preserving legacy role values.
+- **Build/tests (2026-12-21):** From the repository root,
+  `dotnet build .\backend\Poker.slnx --configuration Release --no-restore`
+  passed with 0 warnings and 0 errors; then
+  `dotnet test .\backend\Poker.slnx --configuration Release --no-build`
+  passed 45/45. The focused
+  `dotnet test .\backend\tests\Poker.Api.IntegrationTests\Poker.Api.IntegrationTests.csproj --configuration Release --filter "FullyQualifiedName~GroupAuthorization"`
+  passed 9/9. Tests use synthetic data and disposable PostgreSQL databases.
+- **Migration check:** `dotnet tool run dotnet-ef migrations has-pending-model-changes --project .\backend\src\Poker.Infrastructure\Poker.Infrastructure.csproj --startup-project .\backend\src\Poker.Api\Poker.Api.csproj --configuration Release --no-build` reported no model changes.
+- **Contract/security checks:** `npm.cmd run check` in
+  `contracts\typescript` and `python tools/check_docs.py` passed. The API
+  dependency audit reported no vulnerable packages after pinning the patched
+  `Microsoft.Bcl.Cryptography` dependency. The complete solution formatter
+  still reports CRLF findings in untouched backend files; changed AUTH-02 C#
+  files pass the targeted formatter check. `git diff --check` passed.
+- **Remaining evidence:** Hosted CI, real provider metadata/JWKS retrieval,
+  deployment configuration and production identity behavior are unverified.
+  No cloud resource or deployment was made.
 
 ## AI-assisted workflow configuration
 

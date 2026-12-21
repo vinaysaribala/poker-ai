@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Net.Http.Headers;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 
@@ -74,6 +75,22 @@ public sealed class ApiContractTests : IClassFixture<WebApplicationFactory<Progr
         var body = await response.Content.ReadAsStringAsync();
         Assert.DoesNotContain("Exception", body, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("stack trace", body, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task GroupAccessRejectsUnvalidatedBearerToken()
+    {
+        using var client = _factory.CreateClient();
+        using var request = new HttpRequestMessage(
+            HttpMethod.Get,
+            $"/api/v1/groups/{Guid.NewGuid()}/access");
+        request.Headers.Authorization = new AuthenticationHeaderValue(
+            "Bearer",
+            "synthetic.invalid.token");
+
+        var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
     [Fact]
@@ -167,6 +184,22 @@ public sealed class ApiContractTests : IClassFixture<WebApplicationFactory<Progr
         Assert.NotNull(responses);
         Assert.Contains("200", responses);
         Assert.NotNull(responses["200"]?["content"]?["application/json"]);
+    }
+
+    [Fact]
+    public async Task OpenApiMarksOnlyGroupRoutesAsBearerProtected()
+    {
+        using var client = _factory.CreateClient();
+        var document = await client.GetStringAsync("/openapi/v1.json");
+        var root = JsonNode.Parse(document)?.AsObject();
+        var scheme = root?["components"]?["securitySchemes"]?["Bearer"];
+        var groupAccess = root?["paths"]?["/api/v1/groups/{groupId}/access"]?["get"];
+        var publicStatus = root?["paths"]?["/api/v1/status"]?["get"];
+
+        Assert.Equal("http", scheme?["type"]?.GetValue<string>());
+        Assert.Equal("bearer", scheme?["scheme"]?.GetValue<string>());
+        Assert.NotNull(groupAccess?["security"]);
+        Assert.Null(publicStatus?["security"]);
     }
 
     private sealed record StatusResponse(

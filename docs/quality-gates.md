@@ -1,9 +1,9 @@
 # Repository quality gates
 
-FND-03 establishes checks for the current documentation-only repository and local
-Compose configuration. There are no API or web projects to lint, type-check, build
-or test yet. Their owning tasks must add local commands and corresponding CI steps
-when those projects exist.
+FND-03 established checks for repository documentation and local Compose
+configuration. The repository now also contains the .NET API, React web
+foundation and PostgreSQL persistence; each owning task records its focused
+local checks below.
 
 ## Run locally
 
@@ -89,7 +89,7 @@ link, passing check and resulting merge eligibility. Do not merge a broken chang
 
 ## Future project checks
 
-API-01 and web implementation tasks must introduce their actual formatter, lint,
+New application projects and features must introduce their actual formatter, lint,
 type/build and unit-test commands as applicable. Run those same commands locally
 and in CI, keeping failures visible. Integration, accessibility and security tests
 belong to the tasks and milestone gates that implement those capabilities.
@@ -114,7 +114,7 @@ covers desktop and phone viewport smoke plus axe accessibility violations.
 These commands prove the design-system foundation only; they do not prove a
 live API or the later UX-02 prototype.
 
-API-01 currently adds these mirrored local/CI commands:
+The .NET API currently uses these local/CI commands:
 
 ```powershell
 dotnet restore backend/Poker.slnx
@@ -124,10 +124,15 @@ dotnet test backend/Poker.slnx --configuration Release --no-build
 docker compose --env-file .env.example config --quiet
 ```
 
-The API integration tests use in-process ASP.NET Core hosting and synthetic data.
-They do not require PostgreSQL or cloud services. The exported OpenAPI document
-and generated TypeScript contract are reviewed under API-01; generation is not
-authority over server validation or authorization.
+API contract tests use in-process ASP.NET Core hosting. AUTH-02 also adds
+PostgreSQL-backed group authorization tests using disposable databases and
+synthetic identities; provide a local PostgreSQL connection through
+`POKER_TEST_DATABASE` or the local Compose service. Its API end-to-end test uses
+a synthetic JWT signing key to verify token signature, issuer, audience and
+lifetime checks through the real bearer middleware. It does not prove external
+provider metadata/JWKS retrieval, token issuance or hosted identity behavior.
+The exported OpenAPI document and generated TypeScript contract are transport
+contracts only, not authority over server validation or authorization.
 
 DB-01 also runs real PostgreSQL integration tests:
 

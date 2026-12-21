@@ -2,7 +2,7 @@
 
 ## Status and conventions
 
-The legacy app has no HTTP API contract. The following is a proposed versioned contract, not an implemented endpoint list. TECH-05 selects REST and OpenAPI with generated TypeScript contracts. Route names and wire representations remain proposals.
+The legacy app has no HTTP API contract. This document describes the proposed versioned product API, with the currently implemented subset listed below. TECH-05 selects REST and OpenAPI with generated TypeScript contracts. Unimplemented route names and wire representations remain proposals.
 
 - Base path proposal: `/api/v1`.
 - JSON over HTTPS; stable error shape using RFC 9457-style problem details.
@@ -25,6 +25,25 @@ The legacy app has no HTTP API contract. The following is a proposed versioned c
 | Vision (later) | Submit authorized image for transient recognition; receive candidate chip counts/confidence |
 
 Prefer explicit commands for state transitions, such as confirming a settlement, rather than overloading generic `PATCH` with hidden financial effects.
+
+## Implemented AUTH-02 routes
+
+- `GET /api/v1/groups/{groupId}/access` returns the authenticated member's current
+  role, effective organizer permissions, entry mode and allowed operations.
+- `PUT /api/v1/groups/{groupId}/members/{memberAccountId}` replaces an existing
+  non-owner member's role and organizer permissions. Both fields are required;
+  `organizerPermissions: null` selects the D126 default for an organizer.
+- `DELETE /api/v1/groups/{groupId}/members/{memberAccountId}` revokes a member.
+- `DELETE /api/v1/groups/{groupId}/membership` lets the authenticated member leave.
+
+These group routes require a validated bearer token and an active group membership.
+JWT validation reads `Authentication:Authority`, `Authentication:Issuer` and
+`Authentication:Audience`; stable identity is the validated issuer/subject pair,
+never email. Membership changes are transactional and audited. See the checked
+[OpenAPI contract](../contracts/openapi/poker-api-v1.json); later product resources
+remain proposed. In an ownerless archived group, members retain authorized reads
+but cannot change group data. An active non-owner may still leave; this revokes
+only that member's access and does not alter group records.
 
 ## Settlement confirmation pattern
 

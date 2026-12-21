@@ -1,6 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using System.Data;
+using MembershipRole = Poker.Domain.Authorization.GroupRole;
+using Poker.Application.Authorization;
+using Poker.Domain.Authorization;
 using Poker.Infrastructure.Persistence;
 using Poker.Infrastructure.Persistence.Entities;
 
@@ -71,6 +74,210 @@ public sealed class Db01MigrationTests : IAsyncLifetime
 
         await db.Database.MigrateAsync("0");
         Assert.Empty(await AppliedTableNamesAsync(db));
+    }
+
+    [Fact]
+    public async Task Auth02MigrationPreservesLegacyRoleValuesAndRejectsInvalidPermissionBits()
+    {
+        await using var db = CreateContext();
+        await db.Database.MigrateAsync("20261217224408_Db01InitialBaseline");
+
+        var ownerId = Guid.NewGuid();
+        var groupId = Guid.NewGuid();
+        await using (var connection = new NpgsqlConnection(_testConnectionString))
+        {
+            await connection.OpenAsync();
+            await using var transaction = await connection.BeginTransactionAsync();
+            await using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText =
+                "INSERT INTO \"user_accounts\" (\"Id\", \"Issuer\", \"Subject\", \"DeletedAt\") "
+                + "VALUES (@ownerId, 'synthetic', 'auth02-legacy-owner', NULL)";
+            command.Parameters.AddWithValue("ownerId", ownerId);
+            await command.ExecuteNonQueryAsync();
+            command.Parameters.Clear();
+
+            command.CommandText =
+                "INSERT INTO \"poker_groups\" "
+                + "(\"Id\", \"Name\", \"CurrencyCode\", \"TimeZoneId\", \"IsArchived\", "
+                + "\"OwnerVersion\", \"CreatedAt\") "
+                + "VALUES (@groupId, 'Legacy synthetic group', 'USD', 'UTC', FALSE, 1, @createdAt)";
+            command.Parameters.AddWithValue("groupId", groupId);
+            command.Parameters.AddWithValue("createdAt", DateTimeOffset.UtcNow);
+            await command.ExecuteNonQueryAsync();
+            command.Parameters.Clear();
+
+            command.CommandText =
+                "INSERT INTO \"memberships\" (\"Id\", \"GroupId\", \"AccountId\", \"Role\") "
+                + "VALUES (@membershipId, @groupId, @ownerId, 2)";
+            command.Parameters.AddWithValue("membershipId", Guid.NewGuid());
+            command.Parameters.AddWithValue("groupId", groupId);
+            command.Parameters.AddWithValue("ownerId", ownerId);
+            await command.ExecuteNonQueryAsync();
+            await transaction.CommitAsync();
+        }
+
+        await db.Database.MigrateAsync();
+        db.ChangeTracker.Clear();
+
+        var migratedGroup = await db.Groups.SingleAsync(item => item.Id == groupId);
+        var migratedOwner = await db.Memberships.SingleAsync(
+            item => item.GroupId == groupId && item.AccountId == ownerId);
+        Assert.Equal(PlayerEntryMode.OrganizerOnly, migratedGroup.PlayerEntryMode);
+        Assert.Equal(GroupRole.Owner, migratedOwner.Role);
+        Assert.Null(migratedOwner.OrganizerPermissions);
+        Assert.Null(migratedOwner.RevokedAt);
+
+        var organizer = await SeedAccountAsync(db);
+        db.Memberships.Add(new MembershipEntity
+        {
+            Id = Guid.NewGuid(),
+            GroupId = groupId,
+            AccountId = organizer.Id,
+            Role = GroupRole.Organizer,
+            OrganizerPermissions = 1L << 30,
+        });
+        var failure = await Assert.ThrowsAsync<DbUpdateException>(
+            () => db.SaveChangesAsync());
+        var postgres = Assert.IsType<PostgresException>(failure.InnerException);
+        Assert.Equal(PostgresErrorCodes.CheckViolation, postgres.SqlState);
+        Assert.Equal("CK_memberships_organizer_permissions", postgres.ConstraintName);
+    }
+
+    [Fact]
+    public async Task GroupAccessIsScopedAndArchivedGroupsRemainReadOnly()
+    {
+        await using var db = CreateContext();
+        await db.Database.MigrateAsync();
+
+        var owner = await SeedAccountAsync(db);
+        var player = await SeedAccountAsync(db);
+        var archivedOrganizer = await SeedAccountAsync(db);
+        var group = await SeedGroupAsync(db, owner);
+        db.Memberships.Add(new MembershipEntity
+        {
+            Id = Guid.NewGuid(),
+            GroupId = group.Id,
+            AccountId = player.Id,
+            Role = GroupRole.Player,
+        });
+
+        var archivedGroup = new PokerGroupEntity
+        {
+            Id = Guid.NewGuid(),
+            Name = "Archived synthetic group",
+            CurrencyCode = "USD",
+            TimeZoneId = "UTC",
+            IsArchived = true,
+            CreatedAt = DateTimeOffset.UtcNow,
+        };
+        db.Groups.Add(archivedGroup);
+        db.Memberships.Add(new MembershipEntity
+        {
+            Id = Guid.NewGuid(),
+            GroupId = archivedGroup.Id,
+            AccountId = player.Id,
+            Role = GroupRole.Player,
+        });
+        db.Memberships.Add(new MembershipEntity
+        {
+            Id = Guid.NewGuid(),
+            GroupId = archivedGroup.Id,
+            AccountId = archivedOrganizer.Id,
+            Role = GroupRole.Organizer,
+            OrganizerPermissions = (long)OrganizerPermission.ManageMembers,
+        });
+        await db.SaveChangesAsync();
+
+        var store = new GroupMembershipStore(db);
+        var service = new GroupMembershipService(store);
+        var activeAccess = await service.GetAccessAsync(
+            new ActorIdentity(player.Issuer, player.Subject),
+            group.Id,
+            CancellationToken.None);
+        var archivedAccess = await service.GetAccessAsync(
+            new ActorIdentity(player.Issuer, player.Subject),
+            archivedGroup.Id,
+            CancellationToken.None);
+        var crossGroupAccess = await service.GetAccessAsync(
+            new ActorIdentity(Guid.NewGuid().ToString("N"), "unknown"),
+            group.Id,
+            CancellationToken.None);
+
+        Assert.NotNull(activeAccess);
+        Assert.Contains(GroupOperation.ReadOwnData, activeAccess.AllowedOperations);
+        Assert.DoesNotContain(GroupOperation.CreateGames, activeAccess.AllowedOperations);
+        Assert.Null(crossGroupAccess);
+        Assert.NotNull(archivedAccess);
+        Assert.True(archivedAccess.IsArchived);
+        Assert.Contains(GroupOperation.ReadOwnData, archivedAccess.AllowedOperations);
+        Assert.DoesNotContain(GroupOperation.CreateGames, archivedAccess.AllowedOperations);
+        Assert.Equal(
+            MembershipCommandStatus.Forbidden,
+            await store.RevokeMemberAsync(
+                new ActorIdentity(archivedOrganizer.Issuer, archivedOrganizer.Subject),
+                archivedGroup.Id,
+                player.Id,
+                "auth02-archived-write",
+                CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task ConcurrentMemberLeaveAndOwnerRevocationPreserveImmediateRevocationAndAudit()
+    {
+        await using var setup = CreateContext();
+        await setup.Database.MigrateAsync();
+
+        var owner = await SeedAccountAsync(setup);
+        var player = await SeedAccountAsync(setup);
+        var group = await SeedGroupAsync(setup, owner);
+        setup.Memberships.Add(new MembershipEntity
+        {
+            Id = Guid.NewGuid(),
+            GroupId = group.Id,
+            AccountId = player.Id,
+            Role = GroupRole.Player,
+        });
+        await setup.SaveChangesAsync();
+        setup.ChangeTracker.Clear();
+
+        await using var ownerContext = CreateContext();
+        await using var playerContext = CreateContext();
+        var ownerStore = new GroupMembershipStore(ownerContext);
+        var playerStore = new GroupMembershipStore(playerContext);
+        var ownerActor = new ActorIdentity(owner.Issuer, owner.Subject);
+        var playerActor = new ActorIdentity(player.Issuer, player.Subject);
+
+        var results = await Task.WhenAll(
+            ownerStore.RevokeMemberAsync(
+                ownerActor,
+                group.Id,
+                player.Id,
+                "auth02-owner-revoke",
+                CancellationToken.None),
+            playerStore.LeaveGroupAsync(
+                playerActor,
+                group.Id,
+                "auth02-player-leave",
+                CancellationToken.None));
+
+        Assert.Equal(MembershipCommandStatus.Succeeded, results[0]);
+        Assert.True(
+            results[1] is MembershipCommandStatus.Succeeded
+                or MembershipCommandStatus.NotFound);
+
+        await using var verify = CreateContext();
+        Assert.Null(await new GroupMembershipStore(verify).GetAccessStateAsync(
+            playerActor,
+            group.Id,
+            CancellationToken.None));
+        Assert.Equal(
+            1,
+            await verify.AuditEvents.CountAsync(item =>
+                item.TargetGroupId == group.Id
+                && item.Target == player.Id.ToString("N")
+                && (item.Operation == "membership.left"
+                    || item.Operation == "membership.revoked")));
     }
 
     [Fact]

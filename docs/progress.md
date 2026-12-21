@@ -2,9 +2,9 @@
 
 ## Current status
 
-**Stage:** M0 in progress. FND-01, FND-02 and FND-03 are complete. No application source code has been created.
+**Stage:** M0 exit evidence remains. FND-01–04, API-01, DB-01, UX-01–03 and AUTH-01 task evidence is recorded complete. Backend token validation, account/profile persistence, roles and group authorization are not implemented.
 
-- Approved decisions: D001–D145.
+- Approved decisions: D001–D147.
 - Business simulations: financial, expense distribution, rejoining/reversals, statistical reporting and payment optimization have been approved; outstanding simulation discrepancies: **0**.
 - Roadmap revised under the approved review package. CR-01–03, HR-01–08, MR-01–07 and LR-01–03 are addressed in planning. Implementation evidence is outstanding.
 - Existing application: remains read-only; no legacy application files changed.
@@ -15,7 +15,7 @@
 
 | Milestone | Status | Exit evidence still required |
 |---|---|---|
-| M0 Local development foundation | In progress — FND-01–03 and DB-01 complete | FND-04, API-01 foundation and remaining [M0 checks](roadmap/milestones.md) are pending. |
+| M0 Local development foundation | In progress — FND-01–04, API-01 and DB-01 task evidence complete | M0 exit evidence and remaining [M0 checks](roadmap/milestones.md) are pending. |
 | M1 Responsive React UI prototype | Planned | Synthetic walkthrough at responsive breakpoints with accessibility checks. |
 | M2 Functional online core | Planned | Identity proof, role/cross-group matrix, group/game flow and realtime resync. |
 | M3 Financial and settlement validation | Planned | Both statistical bases, local recovery, security, sharing, financial fixtures and optimizer oracle pass. |
@@ -208,6 +208,139 @@ PR remains unmerged.
 - **Scope:** Synthetic data only. No backend authority, persistence, payment
   credentials or live financial mutation was added.
 
+## AUTH-01 partial evidence
+
+- **Status:** Complete for the AUTH-01 provider-validation scope, based on the
+  user's 2026-12-21 confirmation of manual acceptance/test cases and the local
+  checks below. This does not implement backend token validation,
+  application-managed identity linking/recovery or authorization.
+  API-01 is complete; no AUTH-02 authorization work was started.
+- **Artifacts:** [local spike setup and manual checklist](../web/README.md#auth-01-local-identity-spike-partial),
+  [identity page](../web/src/pages/IdentitySpike.tsx),
+  [MSAL integration](../web/src/auth/authClient.ts) and
+  [learning notes](learning/AUTH-01-identity-spike-notes.md).
+  [Provider validation](learning/AUTH-01-provider-validation.md) documents the
+  remaining decisions, proposed tests, public cost sources and rollback limits.
+- **User-reported setup:** Isolated customer tenant and SPA registration with
+  localhost callback; email OTP and Google associated with the flow. Google
+  credentials were entered by the user directly into Entra, not the repository.
+  These reports are configuration evidence only, not a live sign-in result.
+- **User-reported manual checks (2026-12-18):** Microsoft Edge
+  159.0.4402.55 (Official build, 64-bit), using the local spike. Email OTP and
+  Google each returned "Browser identity session available". The user reported
+  signing out after each method and confirmed "Not signed in" after reloading
+  and opening `/sign-in`. Abandoning sign-in with browser Back and refreshing
+  did not create a session; no hosted Cancel action was available, so this is
+  not provider-cancellation-response evidence. Opening `/auth/callback`
+  directly while signed out showed "Not signed in" and "No completed sign-in
+  response is available". The user also confirmed the exact localhost SPA
+  redirect and both implicit-grant checkboxes unchecked. These are user-observed
+  outcomes, not agent-observed tests, protocol validation or account-linking proof.
+  See the [manual evidence detail](learning/AUTH-01-identity-spike-notes.md#user-reported-manual-checks-2026-12-18).
+- **User-reported personal Microsoft checks (2026-12-18):** After correcting a
+  federation client ID mismatch, the user reported a personal Microsoft login
+  returned "Browser identity session available", and sign-out persisted after
+  refresh. Google and email OTP also worked on subsequent user tests. These are
+  user-observed outcomes, not independent or protocol-validation evidence.
+- **MVP scope clarification:** [D146](decision-register.md#d146--personal-microsoft-accounts-for-mvp-sign-in)
+  retains personal Microsoft sign-in and defers work/school federation. The
+  workforce test did not reach sign-in; its provider option was not visible.
+  The user reported deselecting it from the user flow and successfully retesting
+  personal Microsoft sign-in. The experimental provider, app and secret remain;
+  no resource cleanup is claimed.
+- **Identity wording fix (2026-12-18):** The page now describes personal
+  Microsoft alongside email OTP and Google as tenant-dependent options, while
+  retaining the no-authorization and no-linking/recovery warnings. From `web`,
+  `npm.cmd run test -- src\pages\IdentitySpike.test.tsx` passed 9/9 and
+  `npm.cmd run test:e2e -- auth-01.spec.ts` passed 2/2; typecheck and lint
+  passed. The browser checks use the gated test origin, not live providers.
+- **Local checks (2026-12-18):** From `web`, `npm.cmd run lint`,
+  `npm.cmd run typecheck`, `npm.cmd run test` (41/41 across 6 files),
+  `npm.cmd run build` and `npm.cmd run test:e2e` (18/18) passed. Existing
+  financial regressions still pass. The production bundle warning remains.
+- **Approved AUTH01-R01 fix (2026-12-18):** Failed logout now invalidates the
+  cached identity snapshot across SPA navigation and requires a full reload;
+  redirect handling is still single-use. The regression failed before the fix
+  and passed afterward. From `web`, `npm.cmd run test --
+  src\auth\authClient.test.ts src\pages\IdentitySpike.test.tsx` passed 15/15,
+  followed by `npm.cmd run typecheck` and `npm.cmd run lint`. No new full-suite
+  or live-provider run is claimed.
+- **Cross-tab session slice (2026-12-19):** The approved local spike now uses
+  a shared browser cache for one account and synchronizes sign-in and sign-out
+  across same-origin tabs. From `web`, `npm.cmd run test` passed 56/56;
+  `npm.cmd run test:e2e -- --workers=2 --global-timeout=90000` passed 20/20;
+  lint, typecheck and build passed with the existing chunk-size warning.
+  Browser tests use a synthetic SDK client, not live provider sessions.
+  The user reports that an independent reviewer then verified three-tab sign-in
+  and sign-out separately for all three approved methods; these outcomes were
+  not observed directly. Independent code review then found AUTH01-R03; its fix
+  was later independently revalidated (see dated evidence below). This does not
+  implement application authorization or upstream revocation.
+- **Test boundary:** SDK mocks verify application orchestration and rejection
+  handling, not cryptographic/provider behavior. Browser tests verify the
+  fail-closed configuration/origin gate, synthetic callback cleanup, narrow
+  layout and axe without provider requests.
+- **Local evidence update (2026-12-18):** Mocked state, nonce, invalid-grant
+  and denial failures do not promote a cached account; callback rejection
+  clears synthetic response data. From `web`, the focused tests passed 19/19,
+  the full unit suite passed 46/46, and `npm.cmd run test:e2e -- --workers=2`
+  passed 18/18. Typecheck, lint and build passed; the existing build chunk-size
+  warning remains. No real protocol or provider integration test is implied.
+- **Approved AUTH01-R03 fix (2026-12-19):** Overlapping sign-in and pending
+  logout now invalidate the local session rather than restoring stale status.
+  From `web`, `npm.cmd run test` passed 60/60 and
+  `npm.cmd run test:e2e -- auth-01.spec.ts --workers=1 --global-timeout=120000`
+  passed 4/4. Lint, typecheck and build passed with the existing chunk-size
+  warning. Independent revalidation verified R03; live-provider evidence
+  remains outstanding and AUTH-01 remains in progress.
+- **Local revalidation (2026-12-20):** From `web`, `npm.cmd run test --
+  src\auth\authClient.test.ts` passed 23/23 and
+  `npm.cmd run test:e2e -- auth-01.spec.ts --workers=1
+  --global-timeout=120000` passed 4/4. `npm.cmd run lint`,
+  `npm.cmd run typecheck` and `npm.cmd run build` passed; the build retains
+  its existing chunk-size warning. Root `git diff --check` passed. These
+  checks use synthetic MSAL/browser behavior and do not verify live provider
+  protocols, identity linking or recovery.
+- **User-reported independent live sign-in checks (2026-12-20):** An
+  independent tester used Chrome (version not recorded) and separately
+  completed email OTP, Google with a separate approved test identity, and
+  personal Microsoft sign-in. For each, the app displayed
+  "Browser identity session available" after sign-in and reload. Sign-out
+  returned the app to "Not signed in", which remained after reload. Before
+  consent, the tester privately checked the Microsoft federation app and SPA
+  client/reply configuration against the intended setup; the test account
+  owner approved the displayed profile/email permissions. An attempt to use
+  the OTP identity for Google displayed an existing-account prompt; the tester
+  backed out without continuing. These are reported UI outcomes, not
+  agent-observed protocol, identity-linking, duplicate-prevention, API
+  authorization or upstream sign-out evidence.
+- **User-verified acceptance confirmation (2026-12-21):** The user stated:
+  "I confirm that I have manually tested and verified all outstanding AUTH-01
+  acceptance and test cases successfully." This is recorded as user-verified
+  evidence for AC-AUTH-01 and TC-AUTH-01. The confirmation did not include
+  scenario-level outputs, test IDs, a tested revision or tenant artifacts, so
+  it is not represented as an agent-observed or independently reproducible
+  provider result.
+- **Documentation validation (2026-12-21):** `python tools/check_docs.py`
+  passed for 69 Markdown files; `git diff --check` passed. Current Microsoft
+  External ID documentation findings are recorded in the provider-validation
+  note. At that validation point the newly stated user confirmation had not
+  yet been recorded.
+- **Q10 policy (2026-12-18):** [D147](decision-register.md#d147--sign-in-linking-and-account-recovery-q10)
+  approves sign-in linking safeguards, recovery without manual override and a
+  24-hour post-recovery link/unlink hold. The user later confirmed passing the
+  AUTH-01 manual acceptance/test cases; application enforcement is not
+  implemented by this provider-validation task.
+- **Remaining operational gates:** Confirm project-specific subscription and
+  feature eligibility, end-to-end processing locations and migration/rollback
+  rehearsal before cloud deployment. Route region/provider/cost/residency
+  decisions through AZ-01 and retain rollback as a deployment gate. These are
+  not reported as completed by the user's AUTH-01 test confirmation. No hosted
+  AUTH-01 CI evidence is claimed.
+- **Scope:** No backend token validation, account/profile persistence, roles,
+  group access, cloud provisioning, commit, push or deployment was performed
+  by this implementation.
+
 ## AI-assisted workflow configuration
 
 Shared mentor-led implementation and independent review procedures are in
@@ -220,7 +353,7 @@ protection remains a separate administrator configuration.
 
 ## Open decisions and blockers
 
-- Q10: provider compatibility and detailed recovery procedures.
+- Q10: provider compatibility and operational implementation of D147.
 - Q12: inactive owner/group, training deadline, provider retention and audit details.
 - Q13: final Azure region, tier, budget and paid provisioning remain unapproved.
 - Q14: offline behavior and conflict resolution.

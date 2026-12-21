@@ -1,10 +1,12 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { AppShell } from './components/AppShell'
 import { GroupOverview } from './pages/GroupOverview'
 import { ImmediateGame } from './pages/ImmediateGame'
 import { PrototypeStates } from './pages/PrototypeStates'
 import { FinancialPatterns } from './pages/FinancialPatterns'
+
+const IdentitySpike = lazy(() => import('./pages/IdentitySpike'))
 
 export default function App() {
   const [groupName, setGroupName] = useState('Friday Night')
@@ -64,6 +66,19 @@ export default function App() {
           </AppShell>
         }
       />
+      {['/sign-in', '/auth/callback'].map((path) => (
+        <Route
+          key={path}
+          path={path}
+          element={
+            <AppShell title="Identity spike">
+              <Suspense fallback={<p role="status">Loading identity spike…</p>}>
+                <IdentitySpike />
+              </Suspense>
+            </AppShell>
+          }
+        />
+      ))}
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   )

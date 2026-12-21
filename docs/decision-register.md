@@ -693,3 +693,51 @@ Keep expired invitations for 30 days after expiry, application diagnostic logs f
 **Rationale.** [Game 05](games-02-05.md) needs two additional allocations either way. Combining the $5 custom and $10 automatic allocations into one $15 instruction eliminates one payment while retaining both audit records.
 
 **Traceability.** FIN-04, FIN-06, FR-07–FR-09 and FR-13. Qualifies D113 under D027 and D112–D115. Requirements, low-level design, Game 05 and T15 reflect the change. No pending dependency.
+
+### D146 — Personal Microsoft accounts for MVP sign-in
+
+**Approved · MVP.** Microsoft sign-in under D043 and D073 targets personal
+Microsoft accounts. Work/school Microsoft account federation is deferred and
+is not required for MVP or AUTH-01 acceptance. Email one-time codes, Google,
+and secure linking and recovery remain required.
+
+**Rationale.** Personal accounts better fit sign-in for a friends-and-family
+gaming application without depending on an employer or school for access.
+
+**Traceability.** Qualifies D043 and D073; affects FR-03, AUTH-01 and
+AC/TC-AUTH-01. D147 subsequently specifies linking and recovery policy;
+provider compatibility remains open under Q10. This decision does not select a final identity provider or authorize
+changes to existing tenant resources.
+
+### D147 — Sign-in linking and account recovery (Q10)
+
+**Approved · MVP · 2026-12-18.** Linking a sign-in method requires recent
+authentication to the existing account and independent proof of control of
+the new method. Never merge accounts solely because email addresses match.
+Reject a method already attached to another account, and concurrent or
+replayed attempts; conflicts require review, not automatic merging. Unlinking
+requires recent authentication and another verified, usable sign-in method.
+Audit and notify without exposing secrets.
+
+Recover access through an existing linked method, or by recovering the email
+mailbox or the upstream Google or Microsoft account. There is no manual
+platform override when all methods are unavailable; access may be permanently
+lost. D128 profile-claim review remains separate from account recovery.
+D127 continues to prohibit ownership transfer through inactivity or emergency
+succession in MVP.
+
+After verified compromise or recovery, revoke application sessions and pending
+link/recovery requests, notify previously verified channels where safe, audit
+the action, rate-limit attempts, and require fresh sign-in. Prevent linking and
+unlinking for 24 hours after recovery. Do not promise that Poker AI can revoke
+upstream provider sessions.
+
+**Rationale.** Proof of control and collision rejection reduce account takeover
+and accidental merging. The no-override rule avoids an unverified support
+takeover path but can permanently lock out a user who loses every method.
+
+**Traceability and limits.** FR-03, NFR-01, AUTH-01, AUTH-03 and AUTH-04;
+AC/TC-AUTH-01/03/04. Provider capability, including recovery-event detection,
+session revocation, linking and notifications, remains unverified. Technical
+thresholds and implementation design require validation; this decision does
+not implement controls, select a provider or authorize tenant changes.

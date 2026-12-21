@@ -2,9 +2,9 @@
 
 ## Status and method
 
-This is the traceability baseline for [approved requirements](../requirements.md), [D001–D145](../decision-register.md), and the approved [simulation/test baseline](../testing-strategy.md). It maps requirements and every approved decision to backlog tasks, stable acceptance IDs (AC-*), and test evidence IDs (TC-* or approved scenarios). Implementation status is recorded separately below; planned coverage is not evidence that all application tests have passed.
+This is the traceability baseline for [approved requirements](../requirements.md), [D001–D147](../decision-register.md), and the approved [simulation/test baseline](../testing-strategy.md). It maps requirements and every approved decision to backlog tasks, stable acceptance IDs (AC-*), and test evidence IDs (TC-* or approved scenarios). Implementation status is recorded separately below; planned coverage is not evidence that all application tests have passed.
 
-**Decision coverage:** D001–D145 are all represented below as non-overlapping ranges or individual IDs. Coverage check: 145 approved decisions; 145 mapped; 0 known gaps. Ranges are inclusive. Tasks that document a constraint, hold an approval gate or implement a later release count as coverage; they do not imply that deferred behavior is in MVP.
+**Decision coverage:** D001–D147 are all represented below as non-overlapping ranges or individual IDs. Coverage check: 147 approved decisions; 147 mapped; 0 known gaps. Ranges are inclusive. Tasks that document a constraint, hold an approval gate or implement a later release count as coverage; they do not imply that deferred behavior is in MVP.
 
 **Open-question rule:** Q10–Q18 and remaining provider, region, tier, retention and recovery details are explicit gates. Any missing approval is marked as a gate, not treated as an uncovered decision or silently resolved. See [open questions](../open-questions.md) and [progress](../progress.md).
 
@@ -18,6 +18,18 @@ This is the traceability baseline for [approved requirements](../requirements.md
 - **AC-FND-01 / TC-FND-01.** The [independent walkthrough](../progress.md#fnd-01-evidence) verified the contributor path in a clean checkout of `88def29`. The corrected working tree distinguishes planned projects from existing files and passes documentation and configuration checks. The boundary diagram preserves server authority under D142.
 - **Limit.** Runtime NFRs require implementation and test evidence in later tasks. FND-01 has no runnable application components.
 
+### AUTH-01 — Identity provider validation (complete)
+
+- **Trace:** FR-03, D043, D073, D127 and D146–D147; Q10 provider compatibility remains open.
+- **Evidence:** [Provider validation and gates](../learning/AUTH-01-provider-validation.md)
+  records the user's confirmation that all manual acceptance/test cases passed,
+  separately from automated local checks and operational provider/deployment gates.
+- **AC-AUTH-01 / TC-AUTH-01:** User-verified on 2026-12-21 by explicit
+  confirmation that all outstanding manual cases passed. Scenario-level artifacts
+  were not provided and no independent live-provider execution is claimed.
+  Project-specific eligibility, processing-location and migration/rollback gates
+  remain assigned to AZ-01 and later deployment work.
+
 ### FND-02 — Reproducible local development
 
 - D067, D068, TECH-02 and TECH-10 cover local PostgreSQL with [Compose](../../compose.yaml) before cloud deployment.
@@ -30,7 +42,7 @@ This is the traceability baseline for [approved requirements](../requirements.md
 |---|---|---|---|---|
 | FR-01 Profile and secure linking | D042, D044, D128 | AUTH-02, AUTH-03, GRP-01, PRV-01 | AC-AUTH-02/03, AC-GRP-01, AC-PRV-01 | TC-AUTH-02/03, TC-GRP-01, TC-PRV-01, T17–T18 |
 | FR-02 Consent/preferences and contact minimization | D032–D034 | SHR-01, AUTH-03, AI-04, CV-01 | AC-SHR-01, AC-AUTH-03, AC-AI-04, AC-CV-01 | TC-SHR-01, TC-AUTH-03, TC-AI-04, TC-CV-01, T17 |
-| FR-03 Authentication, groups and permissions | D042–D050, D073–D076, D126–D129 | AUTH-01–03, GRP-01, REAL-01, MSG-01 | AC-AUTH-01–03, AC-GRP-01, AC-REAL-01, AC-MSG-01 | TC-AUTH-01–03, TC-REAL-01, TC-GRP-01, T05–T06, T17 |
+| FR-03 Authentication, groups and permissions | D042–D050, D073–D076, D126–D129, D146–D147 | AUTH-01–04, GRP-01, REAL-01, MSG-01 | AC-AUTH-01–04, AC-GRP-01, AC-REAL-01, AC-MSG-01 | TC-AUTH-01–04, TC-REAL-01, TC-GRP-01, T05–T06, T17 |
 | FR-04 Immediate games and defaults | D001–D002, D007–D010, D077–D080, D086, D130–D131 | DB-01, GRP-01, GAME-01, FUT-01 | AC-DB-01, AC-GRP-01, AC-GAME-01, AC-FUT-01 | TC-DB-01, TC-GRP-01, TC-GAME-01, T10, T17 |
 | FR-05 Buy-ins | D003, D007–D009, D081, D083–D085, D087 | LED-01, LED-03, GAME-01 | AC-LED-01/03, AC-GAME-01 | TC-LED-01/03, TC-GAME-01, T10, Game 01 |
 | FR-06 Authoritative results and reconciliation | D004–D006, D020–D025, D081–D089, D101–D111 | LED-01–03, EXP-02, ADJ-01–03, SET-05 | AC-LED-01–03, AC-EXP-02, AC-ADJ-01–03, AC-SET-05 | TC-LED-01–03, TC-EXP-02, TC-ADJ-01–03, T10–T14, Game 01, G02–G05 |
@@ -57,7 +69,7 @@ This is the traceability baseline for [approved requirements](../requirements.md
 
 ## Approved decision coverage ledger
 
-This ordered ledger is intentionally non-overlapping. Every integer from 001 to 145 is covered once. Task, acceptance and test references may repeat because decisions can share implementation and regression evidence.
+This ordered ledger is intentionally non-overlapping. Every integer from 001 to 147 is covered once. Task, acceptance and test references may repeat because decisions can share implementation and regression evidence.
 
 | Decision ID(s) | Requirement(s) / constraint | Task(s) | Acceptance evidence | Test evidence |
 |---|---|---|---|---|
@@ -111,6 +123,8 @@ This ordered ledger is intentionally non-overlapping. Every integer from 001 to 
 | D142 | Technical architecture package and measurable NFRs | FND-01–04, API-01, AZ-01–03, TST-03, PROD-01–03 | AC-FND-01–04, AC-API-01, AC-AZ-01–03, AC-PROD-01–03 | TC-FND-01–04, TC-API-01, TC-AZ-01–03, TC-PROD-01–03 |
 | D143–D144 | FR-11 original/corrected reporting basis | ADJ-01, REP-01/02 | AC-ADJ-01, AC-REP-01/02 | TC-ADJ-01, TC-REP-01/02, T16 |
 | D145 | FR-07 consolidated instruction tie-break | SET-02, SET-03, SET-04, TST-02 | AC-SET-02/03/04, AC-TST-02 | TC-SET-02/03/04, TC-TST-02, T15 |
+| D146 | FR-03 personal Microsoft sign-in; work/school federation deferred | AUTH-01 | AC-AUTH-01 | TC-AUTH-01 |
+| D147 | FR-03 sign-in linking, recovery and incident controls | AUTH-01, AUTH-03, AUTH-04 | AC-AUTH-01/03/04 | TC-AUTH-01/03/04 |
 
 ## Non-functional traceability
 
@@ -129,7 +143,7 @@ This ordered ledger is intentionally non-overlapping. Every integer from 001 to 
 
 - **Approved requirements/decisions with no implementation task:** none identified. Some architectural decisions map to design constraints rather than a standalone code feature; the ledger names the enforcing foundation, test or release task.
 - **Not covered by MVP (intentionally):** FR-14–FR-18, FR-23–FR-24; payment tracking and automated settlement delivery; native clients. These are represented by later/deferred tasks and gates, not omitted.
-- **Outstanding approval gates:** Q10 provider/recovery compatibility, Q12 detailed ownerless/retention/provider matters, Q13 final region/tier/budget, Q14 offline behavior, Q15 messaging, Q16 AI/speech failure/retention details, Q17 vision thresholds/data terms, and Q18 later release/public scope.
+- **Outstanding approval gates:** Q10 provider compatibility and operational implementation, Q12 detailed ownerless/retention/provider matters, Q13 final region/tier/budget, Q14 offline behavior, Q15 messaging, Q16 AI/speech failure/retention details, Q17 vision thresholds/data terms, and Q18 later release/public scope.
 - **Potential blocker:** ACS Email lifecycle may not support a new long-lived provider dependency. AUTH-03 must validate an invitation provider. MSG-01 is separate deferred research; see [Azure cost roadmap](azure-cost-roadmap.md).
 - **Estimate/acceptance gaps:** rates, regions and exact future AI/CV quality thresholds cannot be verified as fixed until providers, region and owner-approved workload/metrics are selected. The roadmap adds discovery/approval tasks; implementation remains blocked until then.
 

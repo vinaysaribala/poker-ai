@@ -41,6 +41,7 @@ export function AppShell({
     { label: 'Overview', to: '/' },
     { label: 'Current game', to: '/games/immediate' },
     { label: 'Financial patterns', to: '/financial-patterns' },
+    { label: 'Identity spike', to: '/sign-in' },
     { label: 'UI states', to: '/states' },
   ]
 

@@ -144,8 +144,10 @@ This backlog is a planning artifact, not authorization to start implementation. 
 - **DoD:** common DoD plus architecture and contract examples.
 
 ### AUTH-01 — Validate identity provider and sign-in options
-- **Feature / requirements / decisions:** Identity; FR-02–FR-03, FR-22; D043, D073, D126–D129, D140; gate Q10.
-- **Description / deliverables:** Prove approved email-code, Google and Microsoft sign-in/linking flows with Entra External ID; document limitations, costs, recovery and migration/rollback.
+- **Status:** Complete — on 2026-12-21, the user confirmed manually testing and successfully verifying all outstanding AUTH-01 acceptance and test cases. The confirmation is recorded as user-verified evidence, not agent-observed provider output. Work/school federation is deferred.
+- **Feature / requirements / decisions:** Identity; FR-02–FR-03, FR-22; D043, D073, D126–D129, D140, D146–D147; gate Q10.
+- **Description / deliverables:** Prove approved email-code, Google and personal Microsoft sign-in/linking flows with Entra External ID; document limitations, costs, recovery and migration/rollback. Work/school federation is outside MVP.
+- **Evidence / gates:** [Provider validation](../learning/AUTH-01-provider-validation.md) records the user's confirmation of all manual acceptance/test cases, automated local checks, public-source findings and limitations. Actual subscription eligibility, end-to-end processing locations and migration/rollback rehearsal remain operational gates for [AZ-01](#az-01--finalize-azure-region-provider-cost-and-budget-gates) and later deployment work; they are not production approvals. No hosted CI result is claimed.
 - **Components:** provider spike, callback flow, identity claims map, provider comparison.
 - **Dependencies:** API-01.
 - **Acceptance / tests:** AC-AUTH-01: all approved sign-in methods are demonstrated without duplicate-account or unsafe-link behavior; unresolved provider gaps are escalated before implementation. TC-AUTH-01: sign-in/link/unlink/recovery integration and abuse tests.
@@ -170,13 +172,13 @@ This backlog is a planning artifact, not authorization to start implementation. 
 - **DoD:** common DoD plus tested access matrix.
 
 ### AUTH-03 — Implement invitations and account/profile linking
-- **Feature / requirements / decisions:** Identity; FR-02, FR-03, FR-22; D044, D049–D050, D075, D126–D129; email provider gate.
+- **Feature / requirements / decisions:** Identity; FR-02, FR-03, FR-22; D044, D049–D050, D075, D126–D129, D147; email provider gate.
 - **Description / deliverables:** Implement invite/claim and safe identity linking with expiry, revocation and accepted group membership; invitation email provider selection remains subject to Q10 and lifecycle review.
 - **Components:** invitation API/UI, claim token lifecycle, provider adapter, invite audit.
 - **Dependencies:** AUTH-01, AUTH-02, GRP-01.
 - **Acceptance / tests:** AC-AUTH-03: expired/revoked/claimed invitations cannot be replayed; invited account joins only after approved acceptance. TC-AUTH-03: token replay, enumeration, delivery failure, abuse and E2E.
 - **Effort / complexity:** 10–16 h / M.
-- **Security:** high-entropy single-use tokens, short expiry, rate limits, email enumeration resistance, no sensitive data in email.
+- **Security:** high-entropy single-use tokens, short expiry, rate limits, email enumeration resistance, no sensitive data in email. Apply D147 to sign-in methods; profile claims remain governed by D128.
 - **Learning:** secure invitation design, transactional outbox, provider abstractions.
 - **Azure:** provider-dependent; do not onboard Azure Communication Services Email for a new production dependency without reassessing its retirement notice (see cost roadmap).
 - **Issue / branch:** `[AUTH-03] Implement secure invitations`; `feat/auth-03-invitations`.
@@ -184,7 +186,7 @@ This backlog is a planning artifact, not authorization to start implementation. 
 
 ### AUTH-04 — Prove recovery and ownership controls
 
-- **Feature / requirements / decisions:** FR-03, FR-22, D076, D127.
+- **Feature / requirements / decisions:** FR-03, FR-22, D076, D127, D147.
 - **Description / deliverables:** Verify recovery under approved Q10 procedures. Complete voluntary transfer only on registered recipient acceptance.
 - **Components:** Eligibility matrix, concurrent acceptance in postgresql.
 - **Dependencies:** AUTH-02, GRP-01.
@@ -950,7 +952,7 @@ For code tasks, “unit” means isolated rule/component tests, “integration�
 | UX-03 | Input schema, precision and boundary tests | Synthetic contract at M1, live API rejection at M3 | User enters invalid then valid financial values |
 | DB-01 | Domain constraints/value mapping tests | PostgreSQL migration, constraints and concurrency | Apply and roll back a disposable schema, exercise group creation at M2 |
 | API-01 | Validation/error/serialization tests | OpenAPI and generated-client contract | Health and representative API smoke journey |
-| AUTH-01 | Claim/nonce/state mapping tests | Approved identity-provider test tenant | Email-code, Google and Microsoft sign-in/link/recovery walkthrough |
+| AUTH-01 | Claim/nonce/state mapping tests | Approved identity-provider test tenant | Email-code, Google and personal Microsoft sign-in/link/recovery walkthrough |
 | AUTH-02 | Role/policy decision matrix | PostgreSQL group-scoped query and write tests | Cross-group/role access denial and accepted ownership journey |
 | AUTH-03 | Expiry, replay and claim-state tests | Provider delivery and token persistence sandbox | Invitation delivery, accept/revoke/expire and identity claim |
 | GRP-01 | Currency/time-zone/default validation | Group settings authorization and persistence | Authorized organizer changes setting; player sees correct default |

@@ -2,7 +2,7 @@
 
 ## Current status
 
-**Stage:** M0 exit evidence remains. FND-01–04, API-01, DB-01, UX-01–03, AUTH-01 and AUTH-02 task evidence is recorded complete. AUTH-02 passed local acceptance and independent revalidation with caveats; hosted CI and live provider metadata/JWKS remain unverified. Account/profile linking and later product operations remain unimplemented.
+**Stage:** M0 exit evidence remains. FND-01–04, API-01, DB-01, UX-01–03, AUTH-01 and AUTH-02 task evidence is recorded complete. AUTH-02 passed local acceptance, independent revalidation with caveats and hosted PR checks; live provider metadata/JWKS remain unverified. Account/profile linking and later product operations remain unimplemented.
 
 - Approved decisions: D001–D147.
 - Business simulations: financial, expense distribution, rejoining/reversals, statistical reporting and payment optimization have been approved; outstanding simulation discrepancies: **0**.
@@ -345,8 +345,8 @@ PR remains unmerged.
 
 - **Status:** Complete. AC-AUTH-02 and TC-AUTH-02 passed local validation, and the
   latest [independent revalidation](reviews/AUTH-02-review.md) is Ready with
-  caveats. Hosted CI and external-provider metadata/JWKS validation remain
-  unverified; this task completion does not assert production identity readiness.
+  caveats. Hosted PR checks passed; external-provider metadata/JWKS validation
+  remains unverified, so completion does not assert production identity readiness.
 - **Artifacts:** Provider-neutral JWT bearer validation and issuer/subject actor
   resolution in [Program.cs](../backend/src/Poker.Api/Program.cs) and
   [ActorIdentityResolver.cs](../backend/src/Poker.Application/Authorization/ActorIdentityResolver.cs);
@@ -380,14 +380,23 @@ PR remains unmerged.
   `dotnet test .\backend\tests\Poker.Api.IntegrationTests\Poker.Api.IntegrationTests.csproj --configuration Release --filter "FullyQualifiedName~GroupAuthorization"`
   passed 9/9. Tests use synthetic data and disposable PostgreSQL databases.
 - **Migration check:** `dotnet tool run dotnet-ef migrations has-pending-model-changes --project .\backend\src\Poker.Infrastructure\Poker.Infrastructure.csproj --startup-project .\backend\src\Poker.Api\Poker.Api.csproj --configuration Release --no-build` reported no model changes.
+- **Completion recheck (2026-12-21):** The focused
+  `dotnet test .\backend\tests\Poker.Api.IntegrationTests\Poker.Api.IntegrationTests.csproj --configuration Release --no-restore --filter "FullyQualifiedName~GroupAuthorization|FullyQualifiedName~Delegated"`
+  passed 9/9; the full backend suite passed 45/45 using the command above.
+  The migration check, `npm.cmd --prefix .\contracts\typescript run check`
+  and `python .\tools\check_docs.py` also passed.
+- **Hosted CI:** Both repository quality and Terraform static plan-only
+  validation passed on merged [PR #10](https://github.com/vinaysaribala/poker-ai/pull/10).
+  Repository quality passed on rerun after an initial unrelated web-test failure;
+  no fix for that failure is claimed.
 - **Contract/security checks:** `npm.cmd run check` in
   `contracts\typescript` and `python tools/check_docs.py` passed. The API
   dependency audit reported no vulnerable packages after pinning the patched
   `Microsoft.Bcl.Cryptography` dependency. The complete solution formatter
   still reports CRLF findings in untouched backend files; changed AUTH-02 C#
   files pass the targeted formatter check. `git diff --check` passed.
-- **Remaining evidence:** Hosted CI, real provider metadata/JWKS retrieval,
-  deployment configuration and production identity behavior are unverified.
+- **Remaining evidence:** Real provider metadata/JWKS retrieval, deployment
+  configuration and production identity behavior are unverified.
   No cloud resource or deployment was made.
 
 ## AI-assisted workflow configuration

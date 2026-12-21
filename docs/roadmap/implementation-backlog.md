@@ -159,7 +159,7 @@ This backlog is a planning artifact, not authorization to start implementation. 
 - **DoD:** common DoD plus provider decision record based on evidence, not assumed behavior.
 
 ### AUTH-02 — Implement group membership and authorization
-- **Status:** Complete — AC-AUTH-02 and TC-AUTH-02 passed locally and the latest [independent revalidation](../reviews/AUTH-02-review.md) is Ready with caveats. Hosted CI and live provider metadata/JWKS remain unverified; solution-wide formatting still reports CRLF findings in 12 untouched files.
+- **Status:** Complete — AC-AUTH-02 and TC-AUTH-02 passed locally, the latest [independent revalidation](../reviews/AUTH-02-review.md) is Ready with caveats, and [PR #10](https://github.com/vinaysaribala/poker-ai/pull/10) hosted checks passed. Live provider metadata/JWKS remain unverified; solution-wide formatting reported CRLF findings in 12 untouched files.
 - **Feature / requirements / decisions:** Identity; FR-03, FR-22, FR-25; D042, D046–D051, D073–D076, D126–D129, D133–D141.
 - **Description / deliverables:** Implement membership, D126 roles, self-entry modes and group-scoped authorization. AUTH-04 owns recovery and accepted ownership transfer.
 - **Components:** authorization policies, membership service, group-scoped repositories, access audit events.

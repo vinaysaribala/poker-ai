@@ -38,6 +38,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/groups/{groupId}/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get the authenticated member's group access */
+        get: operations["GetGroupAccess"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/groups/{groupId}/members/{memberAccountId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update an existing member's role and organizer permissions */
+        put: operations["UpdateGroupMember"];
+        post?: never;
+        /** Revoke an existing member's access to the group */
+        delete: operations["RevokeGroupMember"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/groups/{groupId}/membership": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revoke the authenticated member's access to the group */
+        delete: operations["LeaveGroup"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -53,6 +105,22 @@ export interface components {
         EchoResponse: {
             message: string;
         };
+        GroupAccessView: {
+            /** Format: uuid */
+            groupId: string;
+            role: components["schemas"]["GroupRole"];
+            isArchived: boolean;
+            playerEntryMode: components["schemas"]["PlayerEntryMode"];
+            effectiveOrganizerPermissions: components["schemas"]["OrganizerPermission"][];
+            allowedOperations: components["schemas"]["GroupOperation"][];
+            operationsRequiringApproval: components["schemas"]["GroupOperation"][];
+            /** Format: int64 */
+            ownerVersion: number | string;
+        };
+        /** @enum {unknown} */
+        GroupOperation: "ReadAccess" | "ReadOwnData" | "ReadGroupData" | "CreateGames" | "AddPlayersToGames" | "RecordBuyInsAndReturns" | "RequestBuyInOrReturn" | "ManageExpenses" | "MakeFinancialAdjustments" | "ReverseTransactions" | "GenerateSettlements" | "FinalizeSettlements" | "ShareSettlementInstructions" | "ReopenSettledGames" | "ArchiveOrDeleteEligibleGames" | "ManageMembers" | "ManageOrganizerPermissions" | "ChangeGroupSettings" | "TransferOwnership" | "LeaveGroup";
+        /** @enum {unknown} */
+        GroupRole: "Player" | "Organizer" | "Owner";
         HttpValidationProblemDetails: {
             type?: null | string;
             title?: null | string;
@@ -63,6 +131,13 @@ export interface components {
             errors?: {
                 [key: string]: string[];
             };
+        };
+        OrganizerPermission: string;
+        /** @enum {unknown} */
+        PlayerEntryMode: "OrganizerOnly" | "ApprovalRequired" | "Direct";
+        UpdateGroupMemberRequest: {
+            role: components["schemas"]["GroupRole"];
+            organizerPermissions: null | components["schemas"]["OrganizerPermission"][];
         };
     };
     responses: never;
@@ -132,6 +207,199 @@ export interface operations {
                 content: {
                     "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
                 };
+            };
+        };
+    };
+    GetGroupAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupAccessView"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    UpdateGroupMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: string;
+                memberAccountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateGroupMemberRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RevokeGroupMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: string;
+                memberAccountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    LeaveGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Poker.Domain.Authorization;
 using Poker.Infrastructure.Persistence.Entities;
 
 namespace Poker.Infrastructure.Persistence.Configurations;
@@ -26,12 +27,18 @@ public sealed class PokerGroupConfiguration : IEntityTypeConfiguration<PokerGrou
             table.HasCheckConstraint(
                 "CK_poker_groups_currency",
                 "\"CurrencyCode\" IN ('USD', 'INR')");
+            table.HasCheckConstraint(
+                "CK_poker_groups_player_entry_mode",
+                "\"PlayerEntryMode\" IN (0, 1, 2)");
         });
 
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Name).HasMaxLength(100).IsRequired();
         builder.Property(x => x.CurrencyCode).HasMaxLength(3).IsRequired();
         builder.Property(x => x.TimeZoneId).HasMaxLength(64).IsRequired();
+        builder.Property(x => x.PlayerEntryMode)
+            .HasConversion<short>()
+            .HasDefaultValue(PlayerEntryMode.OrganizerOnly);
         builder.Property(x => x.CreatedAt).HasColumnType("timestamp with time zone");
         builder.Property(x => x.OwnerVersion)
             .IsConcurrencyToken()
@@ -68,12 +75,24 @@ public sealed class MembershipConfiguration : IEntityTypeConfiguration<Membershi
 {
     public void Configure(EntityTypeBuilder<MembershipEntity> builder)
     {
-        builder.ToTable("memberships");
+        builder.ToTable("memberships", table =>
+        {
+            table.HasCheckConstraint(
+                "CK_memberships_role",
+                "\"Role\" IN (0, 1, 2)");
+            table.HasCheckConstraint(
+                "CK_memberships_organizer_permissions",
+                "\"OrganizerPermissions\" IS NULL OR (\"Role\" = 1 "
+                + "AND \"OrganizerPermissions\" >= 0 "
+                + "AND (\"OrganizerPermissions\" & ~32767) = 0)");
+        });
         builder.HasKey(x => x.Id);
         builder.HasIndex(x => new { x.GroupId, x.AccountId }).IsUnique();
         builder.HasIndex(x => x.GroupId)
             .IsUnique()
             .HasFilter("\"Role\" = 2");
+        builder.Property(x => x.OrganizerPermissions).HasColumnType("bigint");
+        builder.Property(x => x.RevokedAt).HasColumnType("timestamp with time zone");
         builder.HasOne(x => x.Group)
             .WithMany()
             .HasForeignKey(x => x.GroupId)

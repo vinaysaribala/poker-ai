@@ -4,7 +4,13 @@ using Microsoft.AspNetCore.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.IdentityModel.Tokens;
+using Microsoft.OpenApi;
+using Poker.Application.Authorization;
 using Poker.Application.Status;
+using Poker.Domain.Authorization;
 using Poker.Infrastructure.Status;
 using Microsoft.EntityFrameworkCore;
 using Poker.Infrastructure.Persistence;
@@ -16,8 +22,71 @@ builder.WebHost.ConfigureKestrel(options =>
     options.Limits.MaxRequestBodySize = 256 * 1024;
 });
 
-builder.Services.AddOpenApi("v1");
+builder.Services.AddOpenApi("v1", options =>
+{
+    options.AddDocumentTransformer((document, _, _) =>
+    {
+        var components = document.Components ??= new OpenApiComponents();
+        var schemes = components.SecuritySchemes
+            ??= new Dictionary<string, IOpenApiSecurityScheme>();
+        schemes["Bearer"] = new OpenApiSecurityScheme
+        {
+            Type = SecuritySchemeType.Http,
+            Scheme = "bearer",
+            BearerFormat = "JWT",
+            Description = "Validated bearer token using the configured issuer and audience.",
+        };
+        return Task.CompletedTask;
+    });
+    options.AddOperationTransformer((operation, context, _) =>
+    {
+        if (context.Description.ActionDescriptor.EndpointMetadata
+            .OfType<IAuthorizeData>()
+            .Any())
+        {
+            operation.Security ??= [];
+            operation.Security.Add(new OpenApiSecurityRequirement
+            {
+                [new OpenApiSecuritySchemeReference("Bearer", context.Document)] = [],
+            });
+        }
+
+        return Task.CompletedTask;
+    });
+});
+builder.Services.ConfigureHttpJsonOptions(options =>
+{
+    options.SerializerOptions.Converters.Add(
+        new JsonStringEnumConverter(allowIntegerValues: false));
+});
 builder.Services.AddHealthChecks();
+builder.Services
+    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        var authority = builder.Configuration["Authentication:Authority"];
+        if (!string.IsNullOrWhiteSpace(authority))
+        {
+            options.Authority = authority;
+        }
+
+        var issuer = builder.Configuration["Authentication:Issuer"];
+        var audience = builder.Configuration["Authentication:Audience"];
+        options.Audience = audience;
+        options.RequireHttpsMetadata = true;
+        options.MapInboundClaims = false;
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidIssuer = issuer,
+            ValidateAudience = true,
+            ValidAudience = audience,
+            ValidateLifetime = true,
+            ValidateIssuerSigningKey = true,
+            ClockSkew = TimeSpan.FromMinutes(2),
+        };
+    });
+builder.Services.AddAuthorization();
 builder.Services.AddProblemDetails(options =>
 {
     options.CustomizeProblemDetails = context =>
@@ -38,6 +107,8 @@ builder.Services.AddRateLimiter(options =>
 });
 builder.Services.AddScoped<IStatusProvider, ServiceStatusProvider>();
 builder.Services.AddScoped<StatusQuery>();
+builder.Services.AddScoped<IGroupMembershipStore, GroupMembershipStore>();
+builder.Services.AddScoped<IGroupMembershipService, GroupMembershipService>();
 builder.Services.AddDbContext<PokerDbContext>(options =>
 {
     options.UseNpgsql(builder.Configuration.GetConnectionString("PokerDatabase"));
@@ -110,6 +181,8 @@ app.UseExceptionHandler(exceptionHandler =>
     });
 });
 app.UseStatusCodePages();
+app.UseAuthentication();
+app.UseAuthorization();
 app.UseRateLimiter();
 
 app.MapOpenApi("/openapi/{documentName}.json");
@@ -162,9 +235,146 @@ status.MapPost("/echo", IResult (EchoRequest request) =>
         StatusCodes.Status400BadRequest,
         "application/problem+json");
 
+var groups = app.MapGroup("/api/v1/groups")
+    .WithTags("Group authorization")
+    .RequireAuthorization();
+
+groups.MapGet("/{groupId:guid}/access", async Task<IResult> (
+    Guid groupId,
+    HttpContext context,
+    IGroupMembershipService service,
+    CancellationToken cancellationToken) =>
+{
+    var actor = ActorIdentityResolver.Resolve(context.User);
+    if (actor is null)
+    {
+        return TypedResults.Unauthorized();
+    }
+
+    var access = await service.GetAccessAsync(actor, groupId, cancellationToken);
+    return access is null
+        ? TypedResults.NotFound()
+        : TypedResults.Ok(access);
+})
+    .WithName("GetGroupAccess")
+    .WithSummary("Get the authenticated member's group access")
+    .Produces<GroupAccessView>(StatusCodes.Status200OK)
+    .Produces(StatusCodes.Status401Unauthorized)
+    .Produces(StatusCodes.Status404NotFound);
+
+groups.MapPut("/{groupId:guid}/members/{memberAccountId:guid}", async Task<IResult> (
+    Guid groupId,
+    Guid memberAccountId,
+    UpdateGroupMemberRequest request,
+    HttpContext context,
+    IGroupMembershipService service,
+    CancellationToken cancellationToken) =>
+{
+    var actor = ActorIdentityResolver.Resolve(context.User);
+    if (actor is null)
+    {
+        return TypedResults.Unauthorized();
+    }
+
+    var result = await service.UpdateMemberAsync(
+        actor,
+        groupId,
+        memberAccountId,
+        request.Role,
+        request.OrganizerPermissions,
+        context.Response.Headers["X-Correlation-ID"].ToString(),
+        cancellationToken);
+    return ToHttpResult(result);
+})
+    .WithName("UpdateGroupMember")
+    .WithSummary("Update an existing member's role and organizer permissions")
+    .Produces(StatusCodes.Status204NoContent)
+    .Produces(StatusCodes.Status400BadRequest)
+    .Produces(StatusCodes.Status401Unauthorized)
+    .Produces(StatusCodes.Status403Forbidden)
+    .Produces(StatusCodes.Status404NotFound)
+    .Produces(StatusCodes.Status409Conflict);
+
+groups.MapDelete("/{groupId:guid}/members/{memberAccountId:guid}", async Task<IResult> (
+    Guid groupId,
+    Guid memberAccountId,
+    HttpContext context,
+    IGroupMembershipService service,
+    CancellationToken cancellationToken) =>
+{
+    var actor = ActorIdentityResolver.Resolve(context.User);
+    if (actor is null)
+    {
+        return TypedResults.Unauthorized();
+    }
+
+    var result = await service.RevokeMemberAsync(
+        actor,
+        groupId,
+        memberAccountId,
+        context.Response.Headers["X-Correlation-ID"].ToString(),
+        cancellationToken);
+    return ToHttpResult(result);
+})
+    .WithName("RevokeGroupMember")
+    .WithSummary("Revoke an existing member's access to the group")
+    .Produces(StatusCodes.Status204NoContent)
+    .Produces(StatusCodes.Status401Unauthorized)
+    .Produces(StatusCodes.Status403Forbidden)
+    .Produces(StatusCodes.Status404NotFound)
+    .Produces(StatusCodes.Status409Conflict);
+
+groups.MapDelete("/{groupId:guid}/membership", async Task<IResult> (
+    Guid groupId,
+    HttpContext context,
+    IGroupMembershipService service,
+    CancellationToken cancellationToken) =>
+{
+    var actor = ActorIdentityResolver.Resolve(context.User);
+    if (actor is null)
+    {
+        return TypedResults.Unauthorized();
+    }
+
+    var result = await service.LeaveGroupAsync(
+        actor,
+        groupId,
+        context.Response.Headers["X-Correlation-ID"].ToString(),
+        cancellationToken);
+    return ToHttpResult(result);
+})
+    .WithName("LeaveGroup")
+    .WithSummary("Revoke the authenticated member's access to the group")
+    .Produces(StatusCodes.Status204NoContent)
+    .Produces(StatusCodes.Status401Unauthorized)
+    .Produces(StatusCodes.Status403Forbidden)
+    .Produces(StatusCodes.Status404NotFound)
+    .Produces(StatusCodes.Status409Conflict);
+
 app.Run();
+
+static IResult ToHttpResult(MembershipCommandStatus status) =>
+    status switch
+    {
+        MembershipCommandStatus.Succeeded => TypedResults.NoContent(),
+        MembershipCommandStatus.NotFound => TypedResults.NotFound(),
+        MembershipCommandStatus.Forbidden => TypedResults.Forbid(),
+        MembershipCommandStatus.Invalid => TypedResults.ValidationProblem(
+            new Dictionary<string, string[]>
+            {
+                ["request"] = ["The requested membership change is invalid."],
+            }),
+        MembershipCommandStatus.Conflict => TypedResults.Conflict(),
+        _ => throw new InvalidOperationException(
+            $"Unsupported membership command status: {status}."),
+    };
 
 public sealed record EchoRequest(string Message);
 public sealed record EchoResponse(string Message);
+public sealed record UpdateGroupMemberRequest
+{
+    public required GroupRole Role { get; init; }
+    public required OrganizerPermission[]? OrganizerPermissions { get; init; }
+}
 
 public partial class Program;

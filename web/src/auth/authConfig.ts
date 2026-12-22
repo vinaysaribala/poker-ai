@@ -3,6 +3,7 @@ export type AuthConfig = {
   tenantId: string
   authority: string
   redirectUri: string
+  apiScope?: string
 }
 
 type ConfigResult =
@@ -18,6 +19,7 @@ export function readAuthConfig(
   const clientId = String(env.VITE_ENTRA_CLIENT_ID ?? '').trim()
   const tenantId = String(env.VITE_ENTRA_TENANT_ID ?? '').trim()
   const subdomain = String(env.VITE_ENTRA_SUBDOMAIN ?? '').trim()
+  const apiScope = String(env.VITE_POKER_API_SCOPE ?? '').trim()
 
   if (!guid.test(clientId) || !guid.test(tenantId) ||
       !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(subdomain)) {
@@ -39,6 +41,7 @@ export function readAuthConfig(
       tenantId,
       authority: `https://${subdomain.toLowerCase()}.ciamlogin.com/${tenantId}`,
       redirectUri: `${origin}/auth/callback`,
+      ...(apiScope ? { apiScope } : {}),
     },
   }
 }

@@ -66,8 +66,9 @@ export default function IdentitySpike() {
   return (
     <Stack spacing={2}>
       <StatusAlert tone="warning" title="Identity validation spike">
-        Test accounts only. This browser sign-in grants no group membership, profile history,
-        financial authority or API access. The other routes remain synthetic prototypes.
+        Test accounts only. This browser sign-in alone grants no group membership, profile history
+        or financial authority. Group settings require separate API configuration and authorization.
+        The other routes remain synthetic prototypes.
       </StatusAlert>
       <Paper sx={{ p: { xs: 2, md: 3 } }}>
         <Stack spacing={2}>

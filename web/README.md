@@ -1,9 +1,9 @@
 # Poker AI web design system
 
 The `web` project establishes the approved React, TypeScript, Vite and
-Material UI foundation. Its group/game/financial examples remain synthetic,
-without financial authority or live server state. AUTH-01 adds an isolated local
-identity spike alongside those examples, not application authorization.
+Material UI foundation. The overview, game and financial examples remain synthetic.
+The separate `/groups` route uses the authenticated group administration API.
+AUTH-01's identity spike alone does not grant application authorization.
 
 ## Commands
 
@@ -44,6 +44,29 @@ typography, spacing, radius, breakpoints and focused-state overrides.
 - Respect `prefers-reduced-motion` with no meaningful animation.
 - Keep narrow layouts free of horizontal page overflow.
 
+## GRP-01 local group settings
+
+The `/groups` route creates groups and manages settings and accountless profiles.
+Start the API on `127.0.0.1:5080`; Vite proxies `/api` to it. Apply the current
+EF migrations to a disposable local database before use. Configure the API's
+`Authentication__Authority`, `Authentication__Issuer` and
+`Authentication__Audience`, and add the public delegated API scope as
+`VITE_POKER_API_SCOPE` to `web/.env.local`. The provider must be configured to
+issue access tokens for that scope and audience. These values are configuration,
+not secrets; never put tokens or credentials in the file.
+
+After confirming `ConnectionStrings__PokerDatabase` points to the intended
+disposable local database, apply migrations from the repository root:
+
+```powershell
+dotnet tool run dotnet-ef database update --project .\backend\src\Poker.Infrastructure\Poker.Infrastructure.csproj --startup-project .\backend\src\Poker.Api\Poker.Api.csproj --configuration Release
+```
+
+Sign out and sign in again after configuring the scope, then open `/groups`.
+The server validates every token and group operation. The local identity spike,
+live provider metadata/JWKS retrieval and production token issuance are not
+proof that a particular API registration is configured correctly.
+
 ## AUTH-01 local identity spike (partial)
 
 The `/sign-in` and `/auth/callback` routes use `@azure/msal-browser` with
@@ -51,8 +74,8 @@ authorization code + PKCE and an Entra External ID customer tenant. Select email
 one-time passcode, Google or personal Microsoft on a suitably configured
 Entra-hosted page; the SPA does not collect passwords, verification codes or
 provider credentials. Personal Microsoft federation has user-reported test
-evidence; work/school federation is deferred under D146. Linking/unlinking,
-recovery and backend token validation are not implemented.
+evidence; work/school federation is deferred under D146. Linking/unlinking
+and recovery are not implemented by the spike.
 The prototype routes remain synthetic and are intentionally not protected by
 this spike.
 

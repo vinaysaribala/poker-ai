@@ -4,6 +4,9 @@
 
 **Stage:** M0 exit evidence remains. FND-01–04, API-01, DB-01, UX-01–03, AUTH-01 and AUTH-02 task evidence is recorded complete. AUTH-02 passed local acceptance, independent revalidation with caveats and hosted PR checks; live provider metadata/JWKS remain unverified. Account/profile linking and later product operations remain unimplemented.
 
+- GRP-01 is complete locally: automated checks, independent revalidation and
+  the user-attested live organizer-to-player journey are recorded. Hosted CI
+  and production behavior remain unverified.
 - Approved decisions: D001–D147.
 - Business simulations: financial, expense distribution, rejoining/reversals, statistical reporting and payment optimization have been approved; outstanding simulation discrepancies: **0**.
 - Roadmap revised under the approved review package. CR-01–03, HR-01–08, MR-01–07 and LR-01–03 are addressed in planning. Implementation evidence is outstanding.
@@ -398,6 +401,50 @@ PR remains unmerged.
 - **Remaining evidence:** Real provider metadata/JWKS retrieval, deployment
   configuration and production identity behavior are unverified.
   No cloud resource or deployment was made.
+
+## GRP-01 implementation evidence
+
+- **Status:** Complete locally. AC-GRP-01 and TC-GRP-01 passed using automated
+  checks, independent review and user-attested manual evidence.
+- **Scope:** Server-backed group creation, membership-scoped settings reads,
+  authorized settings changes and accountless profile administration, with
+  generated contracts and a separate `/groups` web route. The user explicitly
+  confirmed that active organizers may create and edit accountless profiles.
+  Settings require `ChangeGroupSettings`; linked-profile edits, invitations,
+  ownership transfer and game creation remain separate work.
+- **Rules:** New groups start with USD 10 per 200 points and the submitted
+  creator-device time zone. Supported currencies, amount precision and limits,
+  positive even points, time-zone identifiers, archived writes and stale
+  settings/profile versions are validated. A currency change requires an
+  explicitly supplied amount; a synthetic existing game's currency, amount,
+  time zone and UTC start remained unchanged after a settings update.
+- **Automated checks:** `dotnet test .\backend\Poker.slnx -c Release --no-restore`
+  passed 49/49. `npm.cmd --prefix .\web run typecheck`, `run lint`, `run test`
+  and `run build` passed; web tests passed 63/63. The build reported a
+  greater-than-500-kB chunk warning. The generated TypeScript contract check
+  and EF pending-model check passed. New backend files passed targeted
+  `dotnet format --verify-no-changes`.
+- **Browser evidence:** The GRP-01 and UX-02 Playwright tests passed 10/10
+  across desktop and phone projects against the existing local Vite server.
+  Their GRP-01 journey uses synthetic identity and API responses; separate
+  HTTP integration tests use synthetic JWTs and disposable databases.
+  The user also confirmed a live authenticated browser-to-real-API journey:
+  a delegated Organizer changed and reloaded a setting, and a distinct Player
+  saw the updated value read-only. Memberships were seeded in disposable local
+  PostgreSQL; no profile was linked. This manual result was user-attested, not
+  independently observed by the reviewer.
+- **DST follow-up:** The focused
+  `dotnet test .\backend\tests\Poker.Api.IntegrationTests\Poker.Api.IntegrationTests.csproj --configuration Release --no-restore --filter "FullyQualifiedName~PersistedGroupZoneAndUtcGameInstantsCoverDaylightSavingTransitions|FullyQualifiedName~GroupSettingsEnforceValidationPermissionsAndVersion"`
+  passed 2/2. It round-trips four synthetic UTC instants and the persisted group
+  zone around New York's 2026 spring and autumn transitions, and checks known
+  local times and offsets using .NET `TimeZoneInfo`. It does not exercise a
+  product display of game-local times; that display is not implemented yet.
+- **Caveats:** The user-attested live journey is local, not production
+  verification; invitations and profile linking were not tested. Game-local
+  time display is not implemented, so its DST behavior remains unverified.
+  Applying defaults to new games belongs to GAME-01. Hosted CI and production
+  behavior have not been verified for GRP-01. See the [review](reviews/GRP-01-review.md)
+  and [learning notes](learning/GRP-01-group-settings-notes.md).
 
 ## AI-assisted workflow configuration
 

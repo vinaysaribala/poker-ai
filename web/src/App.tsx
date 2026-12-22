@@ -7,6 +7,7 @@ import { PrototypeStates } from './pages/PrototypeStates'
 import { FinancialPatterns } from './pages/FinancialPatterns'
 
 const IdentitySpike = lazy(() => import('./pages/IdentitySpike'))
+const GroupSettingsPage = lazy(() => import('./pages/GroupSettings').then(module => ({ default: module.GroupSettingsPage })))
 
 export default function App() {
   const [groupName, setGroupName] = useState('Friday Night')
@@ -14,6 +15,10 @@ export default function App() {
 
   return (
     <Routes>
+      <Route
+        path="/groups"
+        element={<AppShell title="Groups"><Suspense fallback={<p role="status">Loading group settings…</p>}><GroupSettingsPage /></Suspense></AppShell>}
+      />
       <Route
         path="/"
         element={

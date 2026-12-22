@@ -39,6 +39,7 @@ export function AppShell({
   const location = useLocation()
   const navItems = [
     { label: 'Overview', to: '/' },
+    { label: 'Group settings', to: '/groups' },
     { label: 'Current game', to: '/games/immediate' },
     { label: 'Financial patterns', to: '/financial-patterns' },
     { label: 'Identity spike', to: '/sign-in' },

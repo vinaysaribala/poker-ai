@@ -15,6 +15,7 @@ export type AuthSession = {
   syncing: boolean
   signIn: () => Promise<void>
   signOut: () => Promise<void>
+  getAccessToken: () => Promise<string>
   subscribe: (listener: (error?: Error) => void) => () => void
 }
 
@@ -245,10 +246,45 @@ async function initializeSession(
         throw new AuthSessionError('Sign out before switching accounts.')
       }
       await client.loginRedirect({
-        scopes: ['openid', 'profile'],
+        scopes: ['openid', 'profile', ...(config.apiScope ? [config.apiScope] : [])],
         prompt: 'select_account',
         redirectUri: config.redirectUri,
       })
+    },
+    getAccessToken: async () => {
+      if (syncing || sessionInvalidated || !account) {
+        throw new AuthSessionError('Sign in before accessing group settings.')
+      }
+      if (!config.apiScope) {
+        throw new AuthSessionError('Configure VITE_POKER_API_SCOPE before accessing the API.')
+      }
+      const currentAccount = account
+      const version = updateVersion
+      const cached = client.getAllAccounts()
+      if (cached.length !== 1 || !isSameAccount(cached[0], currentAccount) ||
+          cached[0].tenantId.toLowerCase() !== config.tenantId.toLowerCase()) {
+        const error = new AuthSessionError(conflictMessage)
+        channel.postMessage('conflict')
+        failSync(error)
+        throw error
+      }
+      const response = await client.acquireTokenSilent({ account: currentAccount, scopes: [config.apiScope] })
+      const latest = client.getAllAccounts()
+      if (sessionInvalidated || syncing || version !== updateVersion || !account ||
+          !isSameAccount(account, currentAccount) || !response.account ||
+          !isSameAccount(response.account, currentAccount) ||
+          response.account.tenantId.toLowerCase() !== config.tenantId.toLowerCase() ||
+          latest.length !== 1 || !isSameAccount(latest[0], currentAccount) ||
+          latest[0].tenantId.toLowerCase() !== config.tenantId.toLowerCase() ||
+          !response.accessToken) {
+        const error = new AuthSessionError('The identity session changed. Reload and sign in again.')
+        if (!sessionInvalidated && version === updateVersion) {
+          channel.postMessage('conflict')
+          failSync(error)
+        }
+        throw error
+      }
+      return response.accessToken
     },
     signOut: async () => {
       if (syncing || sessionInvalidated) throw new Error('Identity synchronization is incomplete.')

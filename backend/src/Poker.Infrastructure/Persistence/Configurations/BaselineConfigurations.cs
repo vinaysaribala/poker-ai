@@ -30,12 +30,26 @@ public sealed class PokerGroupConfiguration : IEntityTypeConfiguration<PokerGrou
             table.HasCheckConstraint(
                 "CK_poker_groups_player_entry_mode",
                 "\"PlayerEntryMode\" IN (0, 1, 2)");
+            table.HasCheckConstraint(
+                "CK_poker_groups_default_buy_in",
+                "\"DefaultBuyInAmount\" >= 0.01 AND \"DefaultBuyInAmount\" <= 100000 AND scale(\"DefaultBuyInAmount\") <= 2");
+            table.HasCheckConstraint(
+                "CK_poker_groups_default_points",
+                "\"DefaultPointsPerBuyIn\" > 0 AND \"DefaultPointsPerBuyIn\" <= 1000000 AND \"DefaultPointsPerBuyIn\" % 2 = 0");
+            table.HasCheckConstraint(
+                "CK_poker_groups_settings_version",
+                "\"SettingsVersion\" > 0");
         });
 
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Name).HasMaxLength(100).IsRequired();
         builder.Property(x => x.CurrencyCode).HasMaxLength(3).IsRequired();
         builder.Property(x => x.TimeZoneId).HasMaxLength(64).IsRequired();
+        builder.Property(x => x.DefaultBuyInAmount)
+            .HasColumnType("numeric")
+            .HasDefaultValue(10m);
+        builder.Property(x => x.DefaultPointsPerBuyIn).HasDefaultValue(200L);
+        builder.Property(x => x.SettingsVersion).HasDefaultValue(1L).IsConcurrencyToken();
         builder.Property(x => x.PlayerEntryMode)
             .HasConversion<short>()
             .HasDefaultValue(PlayerEntryMode.OrganizerOnly);
@@ -52,9 +66,11 @@ public sealed class ProfileConfiguration : IEntityTypeConfiguration<ProfileEntit
 {
     public void Configure(EntityTypeBuilder<ProfileEntity> builder)
     {
-        builder.ToTable("profiles");
+        builder.ToTable("profiles", table =>
+            table.HasCheckConstraint("CK_profiles_version", "\"Version\" > 0"));
         builder.HasKey(x => x.Id);
         builder.Property(x => x.DisplayName).HasMaxLength(100).IsRequired();
+        builder.Property(x => x.Version).HasDefaultValue(1L).IsConcurrencyToken();
         builder.HasAlternateKey(x => new { x.Id, x.GroupId });
         builder.HasIndex(x => new { x.GroupId, x.AccountId })
             .IsUnique()

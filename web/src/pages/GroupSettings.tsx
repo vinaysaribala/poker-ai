@@ -1,0 +1,312 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Button, MenuItem, Paper, Stack, TextField, Typography } from '@mui/material'
+import { Link } from 'react-router-dom'
+import type { components } from '../../../contracts/generated/poker-api-v1'
+import { getAuthSession, type AuthSession } from '../auth/authClient'
+import { readAuthConfig } from '../auth/authConfig'
+import { StatusAlert } from '../components/StatusAlert'
+
+type Group = components['schemas']['GroupSettings']
+type Profile = components['schemas']['GroupProfile']
+type Access = components['schemas']['GroupAccessView']
+type EntryMode = components['schemas']['PlayerEntryMode']
+type SettingsRequest = components['schemas']['UpdateGroupSettingsRequest']
+
+type Form = {
+  name: string
+  currencyCode: string
+  timeZoneId: string
+  amount: string
+  points: string
+  playerEntryMode: EntryMode
+}
+
+function formFrom(group: Group): Form {
+  return {
+    name: group.name,
+    currencyCode: group.currencyCode,
+    timeZoneId: group.timeZoneId,
+    amount: String(group.defaultBuyInAmount),
+    points: String(group.defaultPointsPerBuyIn),
+    playerEntryMode: group.playerEntryMode,
+  }
+}
+
+async function request<T>(session: AuthSession, path: string, method = 'GET', body?: object): Promise<T> {
+  let token: string
+  try { token = await session.getAccessToken() }
+  catch { throw new Error('Could not obtain an API token. Sign out and sign in again after configuring API access.') }
+  let response: Response
+  try {
+    response = await fetch(path, {
+      method,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        ...(body ? { 'Content-Type': 'application/json' } : {}),
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    })
+  } catch { throw new Error('The API could not be reached. Check the API connection and try again.') }
+  if (!response.ok) {
+    const message = response.status === 400 ? 'Check the values and try again.'
+      : response.status === 401 ? 'Your API session is not valid. Sign in again.'
+      : response.status === 403 ? 'You are not authorized to make this change.'
+      : response.status === 404 ? 'This group or profile is no longer available.'
+      : response.status === 409 ? 'This record changed elsewhere. Reload the page and try again.'
+      : 'The API request failed. Check the API connection and try again.'
+    throw new Error(message)
+  }
+  try { return await response.json() as T }
+  catch { throw new Error('The API returned an invalid response. Try again or check the API configuration.') }
+}
+
+export function GroupSettingsPage() {
+  const [configuration] = useState(() => readAuthConfig(import.meta.env, window.location.origin))
+  const [session, setSession] = useState<AuthSession | null>(null)
+  const [initializing, setInitializing] = useState(() => configuration.valid && !!configuration.config.apiScope)
+  const [error, setError] = useState(() => !configuration.valid ? configuration.message
+    : !configuration.config.apiScope ? 'Configure VITE_POKER_API_SCOPE and the API authentication settings before using groups.' : '')
+  const [notice, setNotice] = useState('')
+  const sessionGeneration = useRef(0)
+  const [busy, setBusy] = useState(false)
+  const [groups, setGroups] = useState<Group[]>([])
+  const [groupsAvailable, setGroupsAvailable] = useState(false)
+  const [selectedId, setSelectedId] = useState('')
+  const [group, setGroup] = useState<Group | null>(null)
+  const [access, setAccess] = useState<Access | null>(null)
+  const [profiles, setProfiles] = useState<Profile[]>([])
+  const [form, setForm] = useState<Form | null>(null)
+  const [newName, setNewName] = useState('')
+  const [newZone, setNewZone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone || '')
+  const [profileName, setProfileName] = useState('')
+  const [editingProfile, setEditingProfile] = useState('')
+
+  useEffect(() => {
+    let active = true
+    let unsubscribe: (() => void) | undefined
+    if (!configuration.valid || !configuration.config.apiScope) return
+    void getAuthSession(configuration.config).then(current => {
+      if (!active) return
+      unsubscribe = current.subscribe(failure => {
+        setInitializing(false)
+        if (failure) setError('Identity synchronization failed. Reload and sign in again.')
+        if (!current.signedIn || current.syncing) {
+          sessionGeneration.current += 1
+          setGroups([])
+          setGroupsAvailable(false)
+          setSelectedId('')
+          setGroup(null)
+          setAccess(null)
+          setProfiles([])
+          setForm(null)
+          setBusy(false)
+          setNotice('')
+        }
+        setSession(current.signedIn && !current.syncing ? current : null)
+      })
+    }).catch(() => {
+      if (active) {
+        setInitializing(false)
+        setError('Identity setup failed. Return to sign-in and retry.')
+      }
+    })
+    return () => { active = false; sessionGeneration.current += 1; unsubscribe?.() }
+  }, [configuration])
+
+  useEffect(() => {
+    if (!session) return
+    let active = true
+    void request<Group[]>(session, '/api/v1/groups/').then(result => {
+      if (!active) return
+      setGroups(result)
+      setGroupsAvailable(true)
+      setSelectedId(previous => result.some(item => item.id === previous) ? previous : result[0]?.id ?? '')
+    }).catch(() => {
+      if (active) setError('Could not load groups. Check API configuration and sign in again.')
+    })
+    return () => { active = false }
+  }, [session])
+
+  useEffect(() => {
+    if (!session || !selectedId) return
+    let active = true
+    const path = `/api/v1/groups/${selectedId}`
+    void Promise.all([
+      request<Group>(session, path),
+      request<Access>(session, `${path}/access`),
+    ]).then(async ([settings, currentAccess]) => {
+      const currentProfiles = currentAccess.role === 'Player'
+        ? [] : await request<Profile[]>(session, `${path}/profiles`)
+      if (!active) return
+      setGroup(settings)
+      setForm(formFrom(settings))
+      setAccess(currentAccess)
+      setProfiles(currentProfiles)
+    }).catch(() => {
+      if (active) setError('Could not load group settings. Check your access and retry.')
+    })
+    return () => { active = false }
+  }, [session, selectedId])
+
+  async function perform(action: (isCurrent: () => boolean) => Promise<void>) {
+    const generation = sessionGeneration.current
+    const isCurrent = () => generation === sessionGeneration.current
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try { await action(isCurrent) }
+    catch (failure) {
+      if (isCurrent()) setError(failure instanceof Error ? failure.message : 'The operation failed.')
+    } finally { if (isCurrent()) setBusy(false) }
+  }
+
+  async function createGroup(event: FormEvent) {
+    event.preventDefault()
+    if (!session) return
+    await perform(async isCurrent => {
+      const created = await request<Group>(session, '/api/v1/groups/', 'POST', { name: newName, timeZoneId: newZone })
+      if (!isCurrent()) return
+      setGroups(previous => [...previous, created].sort((a, b) => a.name.localeCompare(b.name)))
+      setGroupsAvailable(true)
+      setGroup(null)
+      setAccess(null)
+      setProfiles([])
+      setForm(null)
+      setSelectedId(created.id)
+      setNewName('')
+      setNotice('Group created.')
+    })
+  }
+
+  async function saveSettings(event: FormEvent) {
+    event.preventDefault()
+    if (!session || !group || !form) return
+    if (!/^\d+(\.\d{1,2})?$/.test(form.amount) || !/^\d+$/.test(form.points)) {
+      setError('Enter an amount with at most two decimal places and whole points.')
+      return
+    }
+    const input: SettingsRequest = {
+      name: form.name, currencyCode: form.currencyCode, timeZoneId: form.timeZoneId,
+      defaultBuyInAmount: Number(form.amount), defaultPointsPerBuyIn: Number(form.points),
+      playerEntryMode: form.playerEntryMode, expectedVersion: group.settingsVersion,
+    }
+    await perform(async isCurrent => {
+      const result = await request<Group>(session, `/api/v1/groups/${group.id}`, 'PUT', input)
+      if (!isCurrent()) return
+      setGroup(result)
+      setForm(formFrom(result))
+      setGroups(previous => previous.map(item => item.id === result.id ? result : item))
+      setNotice('Group settings saved.')
+    })
+  }
+
+  async function saveProfile(event: FormEvent) {
+    event.preventDefault()
+    if (!session || !group) return
+    await perform(async isCurrent => {
+      const path = `/api/v1/groups/${group.id}/profiles`
+      const current = editingProfile ? profiles.find(profile => profile.id === editingProfile) : null
+      if (editingProfile && !current) throw new Error('The profile is no longer available. Reload the group.')
+      const saved = await request<Profile>(session, editingProfile ? `${path}/${editingProfile}` : path,
+        editingProfile ? 'PUT' : 'POST', { displayName: profileName, expectedVersion: current?.version ?? null })
+      if (!isCurrent()) return
+      setProfiles(previous => [...previous.filter(item => item.id !== saved.id), saved]
+        .sort((a, b) => a.displayName.localeCompare(b.displayName)))
+      setProfileName('')
+      setEditingProfile('')
+      setNotice('Profile saved.')
+    })
+  }
+
+  const canEdit = !!access?.allowedOperations.includes('ChangeGroupSettings') && !group?.isArchived
+  const canManageProfiles = !!access && access.role !== 'Player' && !group?.isArchived
+
+  return (
+    <Stack spacing={3}>
+      {error && <StatusAlert tone="error" title="Group settings">{error}</StatusAlert>}
+      {notice && <StatusAlert tone="success" title="Group settings">{notice}</StatusAlert>}
+      {initializing && <Typography role="status">Checking identity session…</Typography>}
+      {!session && !initializing && <Button component={Link} to="/sign-in">Go to sign-in</Button>}
+      {session && (
+        <>
+          <Paper component="form" onSubmit={event => void createGroup(event)} sx={{ p: 3 }}>
+            <Stack spacing={2}>
+              <Typography component="h2" variant="h2">Create group</Typography>
+              <TextField label="Group name" value={newName} onChange={event => setNewName(event.target.value)} required slotProps={{ htmlInput: { maxLength: 100 } }} />
+              <TextField label="Creator time zone" value={newZone} onChange={event => setNewZone(event.target.value)} required />
+              <Typography>Starts with USD 10.00 per 200 points.</Typography>
+              <Button type="submit" disabled={busy} variant="contained">Create group</Button>
+            </Stack>
+          </Paper>
+          {!groupsAvailable && !error && <Typography role="status">Loading groups…</Typography>}
+          {groupsAvailable && groups.length === 0 && <Typography>No groups yet.</Typography>}
+          {groups.length > 0 && (
+            <TextField select label="Group" value={selectedId} disabled={busy} onChange={event => {
+              setGroup(null); setForm(null); setAccess(null); setProfiles([]); setEditingProfile(''); setProfileName(''); setError(''); setNotice('')
+              setSelectedId(event.target.value)
+            }}>
+              {groups.map(item => <MenuItem key={item.id} value={item.id}>{item.name}</MenuItem>)}
+            </TextField>
+          )}
+          {selectedId && group?.id !== selectedId && !error && <Typography role="status">Loading group settings…</Typography>}
+          {group && group.id === selectedId && form && (
+            <Paper component="form" onSubmit={event => void saveSettings(event)} sx={{ p: 3 }}>
+              <Stack spacing={2}>
+                <Typography component="h2" variant="h2">Group settings</Typography>
+                <Typography>{access?.role}{group.isArchived ? ' · Archived: read only' : ''}</Typography>
+                <TextField label="Name" value={form.name} disabled={!canEdit} onChange={event => setForm({ ...form, name: event.target.value })} required />
+                <TextField select label="Currency" value={form.currencyCode} disabled={!canEdit}
+                  onChange={event => setForm({ ...form, currencyCode: event.target.value, amount: '' })}>
+                  <MenuItem value="USD">USD</MenuItem><MenuItem value="INR">INR</MenuItem>
+                </TextField>
+                <TextField label="Default buy-in amount" value={form.amount} disabled={!canEdit} required
+                  helperText="0.01 to 100000, with at most two decimal places."
+                  onChange={event => setForm({ ...form, amount: event.target.value })} slotProps={{ htmlInput: { inputMode: 'decimal' } }} />
+                <TextField label="Points per buy-in" value={form.points} disabled={!canEdit} required
+                  helperText="A positive even number up to 1000000."
+                  onChange={event => setForm({ ...form, points: event.target.value })} slotProps={{ htmlInput: { inputMode: 'numeric' } }} />
+                <TextField label="Group time zone" value={form.timeZoneId} disabled={!canEdit} required
+                  helperText="For example, America/New_York."
+                  onChange={event => setForm({ ...form, timeZoneId: event.target.value })} />
+                <TextField select label="Player entry mode" value={form.playerEntryMode} disabled={!canEdit}
+                  onChange={event => {
+                    const mode = event.target.value
+                    if (mode === 'OrganizerOnly' || mode === 'ApprovalRequired' || mode === 'Direct') {
+                      setForm({ ...form, playerEntryMode: mode })
+                    }
+                  }}>
+                  <MenuItem value="OrganizerOnly">Organizer only</MenuItem>
+                  <MenuItem value="ApprovalRequired">Approval required</MenuItem>
+                  <MenuItem value="Direct">Direct</MenuItem>
+                </TextField>
+                <Typography>Currency changes require a new amount and affect future games only.</Typography>
+                {canEdit && <Button type="submit" disabled={busy} variant="contained">Save settings</Button>}
+              </Stack>
+            </Paper>
+          )}
+          {group?.id === selectedId && access && access.role !== 'Player' && (
+            <Paper sx={{ p: 3 }}>
+              <Stack spacing={2}>
+                <Typography component="h2" variant="h2">Profiles</Typography>
+                {profiles.length === 0 && <Typography>No profiles yet.</Typography>}
+                {profiles.map(profile => (
+                  <Stack key={profile.id} direction="row" spacing={2} sx={{ alignItems: 'center' }}>
+                    <Typography>{profile.displayName}</Typography>
+                    {canManageProfiles && profile.isAccountless && <Button onClick={() => { setEditingProfile(profile.id); setProfileName(profile.displayName) }}>Edit</Button>}
+                  </Stack>
+                ))}
+                {canManageProfiles && (
+                  <Stack component="form" onSubmit={event => void saveProfile(event)} spacing={2}>
+                    <TextField label="Profile name" value={profileName} required onChange={event => setProfileName(event.target.value)} />
+                    <Button type="submit" disabled={busy} variant="outlined">{editingProfile ? 'Save profile' : 'Create profile'}</Button>
+                    {editingProfile && <Button onClick={() => { setEditingProfile(''); setProfileName('') }}>Cancel edit</Button>}
+                  </Stack>
+                )}
+              </Stack>
+            </Paper>
+          )}
+        </>
+      )}
+    </Stack>
+  )
+}

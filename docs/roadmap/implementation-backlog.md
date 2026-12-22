@@ -199,6 +199,7 @@ This backlog is a planning artifact, not authorization to start implementation. 
 - **DoD:** Common checks plus reproducible evidence for concurrent acceptance in postgresql and the end-to-end case below.
 
 ### GRP-01 — Implement profile, group and approved settings
+- **Status:** Complete locally — acceptance checks and independent revalidation passed, including a user-attested live organizer-to-player journey. Hosted CI and production behavior remain unverified; see [progress](../progress.md#grp-01-implementation-evidence) and [review](../reviews/GRP-01-review.md).
 - **Feature / requirements / decisions:** Group setup; FR-01, FR-03, FR-04, FR-22; D001–D002, D042–D050, D077–D080, D130–D131.
 - **Description / deliverables:** Implement profile/group administration, currencies, time zone and approved game defaults; keep scheduled games/templates outside MVP.
 - **Components:** group/profile endpoints, settings screens, validation and defaults.

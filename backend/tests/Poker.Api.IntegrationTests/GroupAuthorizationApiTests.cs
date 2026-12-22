@@ -774,17 +774,29 @@ public sealed class GroupAuthorizationApiTests : IAsyncLifetime
                 CreateMembership(_groupId, delegated, GroupRole.Organizer, OrganizerPermission.ChangeGroupSettings),
                 new GameEntity
                 {
-                    Id = gameId, GroupId = _groupId, CurrencyCode = "USD", TimeZoneId = "America/New_York",
-                    BuyInAmount = 10m, PointsPerBuyIn = 200, StartedAt = startedAt,
+                    Id = gameId,
+                    GroupId = _groupId,
+                    CurrencyCode = "USD",
+                    TimeZoneId = "America/New_York",
+                    BuyInAmount = 10m,
+                    PointsPerBuyIn = 200,
+                    StartedAt = startedAt,
                 });
             await db.SaveChangesAsync();
         }
         using var client = _factory.CreateClient();
         var path = $"/api/v1/groups/{_groupId}";
         object Settings(string currency, string zone, decimal amount, long points, long version) =>
-            new { name = "Updated synthetic group", currencyCode = currency, timeZoneId = zone,
-                defaultBuyInAmount = amount, defaultPointsPerBuyIn = points,
-                playerEntryMode = "OrganizerOnly", expectedVersion = version };
+            new
+            {
+                name = "Updated synthetic group",
+                currencyCode = currency,
+                timeZoneId = zone,
+                defaultBuyInAmount = amount,
+                defaultPointsPerBuyIn = points,
+                playerEntryMode = "OrganizerOnly",
+                expectedVersion = version
+            };
 
         using var invalid = JsonRequest(HttpMethod.Put, path, OwnerSubject, Settings("EUR", "Invalid/Zone", 0.001m, 3, 1));
         using var invalidResponse = await client.SendAsync(invalid);
@@ -797,8 +809,15 @@ public sealed class GroupAuthorizationApiTests : IAsyncLifetime
         Assert.True(errors.TryGetProperty("defaultPointsPerBuyIn", out _));
 
         using var missingAmount = JsonRequest(HttpMethod.Put, path, OwnerSubject,
-            new { name = "Synthetic", currencyCode = "INR", timeZoneId = "UTC",
-                defaultPointsPerBuyIn = 200, playerEntryMode = "OrganizerOnly", expectedVersion = 1 });
+            new
+            {
+                name = "Synthetic",
+                currencyCode = "INR",
+                timeZoneId = "UTC",
+                defaultPointsPerBuyIn = 200,
+                playerEntryMode = "OrganizerOnly",
+                expectedVersion = 1
+            });
         Assert.Equal(HttpStatusCode.BadRequest, (await client.SendAsync(missingAmount)).StatusCode);
         using var denied = JsonRequest(HttpMethod.Put, path, PlayerSubject, Settings("INR", "Asia/Kolkata", 500m, 200, 1));
         Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(denied)).StatusCode);
@@ -946,8 +965,16 @@ public sealed class GroupAuthorizationApiTests : IAsyncLifetime
         using var archived = JsonRequest(HttpMethod.Post, path, organizer.Subject, new { displayName = "Denied" });
         Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(archived)).StatusCode);
         using var archivedSettings = JsonRequest(HttpMethod.Put, $"/api/v1/groups/{_groupId}", OwnerSubject,
-            new { name = "Synthetic", currencyCode = "USD", timeZoneId = "UTC", defaultBuyInAmount = 10,
-                defaultPointsPerBuyIn = 200, playerEntryMode = "OrganizerOnly", expectedVersion = 1 });
+            new
+            {
+                name = "Synthetic",
+                currencyCode = "USD",
+                timeZoneId = "UTC",
+                defaultBuyInAmount = 10,
+                defaultPointsPerBuyIn = 200,
+                playerEntryMode = "OrganizerOnly",
+                expectedVersion = 1
+            });
         Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(archivedSettings)).StatusCode);
         using var archivedRead = AuthenticatedRequest(HttpMethod.Get, path, organizer.Subject);
         Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(archivedRead)).StatusCode);

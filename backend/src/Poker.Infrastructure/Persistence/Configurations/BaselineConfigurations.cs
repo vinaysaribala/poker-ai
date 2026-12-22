@@ -39,6 +39,9 @@ public sealed class PokerGroupConfiguration : IEntityTypeConfiguration<PokerGrou
             table.HasCheckConstraint(
                 "CK_poker_groups_settings_version",
                 "\"SettingsVersion\" > 0");
+            table.HasCheckConstraint(
+                "CK_poker_groups_realtime_version",
+                "\"RealtimeVersion\" >= 0");
         });
 
         builder.HasKey(x => x.Id);
@@ -58,6 +61,7 @@ public sealed class PokerGroupConfiguration : IEntityTypeConfiguration<PokerGrou
             .IsConcurrencyToken()
             .ValueGeneratedOnAdd()
             .HasDefaultValue(1L);
+        builder.Property(x => x.RealtimeVersion).HasDefaultValue(0L);
         builder.HasIndex(x => new { x.IsArchived, x.CreatedAt });
     }
 }

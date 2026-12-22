@@ -110,6 +110,22 @@ manually edit deployed schema or seed real player data. Rollback to `0` is
 supported by the baseline migration in a disposable database only; production
 destructive rollback is a separately reviewed operation.
 
+## REAL-01 realtime persistence extension
+
+The `Real01Realtime` migration adds a monotonic `RealtimeVersion` to
+`poker_groups` and a `realtime_outbox` table. Each outbox row contains an event
+ID, group ID, resource type and optional resource ID, group/resource versions,
+and creation time; it contains no profile or financial details. Group, game
+and membership mutations add the notification row in the same database
+transaction as the state change.
+
+The API dispatcher publishes pending rows through application-hosted SignalR
+and removes them after successful delivery. A process failure after sending but
+before deletion can produce a duplicate, so event IDs/versions identify
+notifications and clients refetch authoritative REST state rather than
+applying event payloads as state. The migration and dispatcher do not establish
+multi-instance coordination or production retention/monitoring behavior.
+
 ## Privacy and retention
 
 Keep contact fields optional until needed, scope them to authorized users, and avoid returning them in unrelated APIs. Store training media outside the relational database only after explicit consent. Link each retained image to a purpose, consent record, access policy, retention deadline, and deletion workflow. Default image processing is transient.

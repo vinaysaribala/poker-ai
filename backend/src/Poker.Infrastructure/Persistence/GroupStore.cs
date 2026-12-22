@@ -40,6 +40,15 @@ public sealed class GroupStore(PokerDbContext db, IGroupMembershipStore membersh
             AccountId = account.Id,
             Role = GroupRole.Owner,
         });
+        if (!RealtimeOutboxWriter.TryRecord(
+            db,
+            group,
+            "group",
+            group.Id,
+            group.SettingsVersion))
+        {
+            return new(GroupCommandStatus.Conflict);
+        }
         Audit(account.Id, group.Id, "group.created", group.Id, correlationId);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -55,11 +64,22 @@ public sealed class GroupStore(PokerDbContext db, IGroupMembershipStore membersh
         if (GroupAuthorizationPolicy.Evaluate(membership.Role, GroupOperation.ChangeGroupSettings,
                 group.PlayerEntryMode, membership.OrganizerPermissions, true, group.IsArchived) != GroupAccessDecision.Allowed)
             return new(GroupCommandStatus.Forbidden);
-        if (group.SettingsVersion != input.ExpectedVersion || group.SettingsVersion == long.MaxValue)
+        if (group.SettingsVersion != input.ExpectedVersion
+            || group.SettingsVersion == long.MaxValue
+            || group.RealtimeVersion == long.MaxValue)
             return new(GroupCommandStatus.Conflict);
 
         Apply(group, input);
         group.SettingsVersion++;
+        if (!RealtimeOutboxWriter.TryRecord(
+            db,
+            group,
+            "group",
+            group.Id,
+            group.SettingsVersion))
+        {
+            return new(GroupCommandStatus.Conflict);
+        }
         Audit(account.Id, group.Id, "group.settings.updated", group.Id, correlationId);
         try
         {
@@ -102,6 +122,8 @@ public sealed class GroupStore(PokerDbContext db, IGroupMembershipStore membersh
             return new(GroupCommandStatus.NotFound);
         if (group.IsArchived || membership.Role is not (GroupRole.Owner or GroupRole.Organizer))
             return new(GroupCommandStatus.Forbidden);
+        if (group.RealtimeVersion == long.MaxValue)
+            return new(GroupCommandStatus.Conflict);
 
         ProfileEntity profile;
         if (profileId is Guid id)
@@ -122,6 +144,15 @@ public sealed class GroupStore(PokerDbContext db, IGroupMembershipStore membersh
         {
             profile = new ProfileEntity { Id = Guid.NewGuid(), GroupId = groupId, DisplayName = displayName };
             db.Profiles.Add(profile);
+        }
+        if (!RealtimeOutboxWriter.TryRecord(
+            db,
+            group,
+            "group",
+            group.Id,
+            profile.Version))
+        {
+            return new(GroupCommandStatus.Conflict);
         }
         Audit(account.Id, groupId, profileId is null ? "profile.created" : "profile.updated", profile.Id, correlationId);
         try

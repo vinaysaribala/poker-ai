@@ -75,6 +75,15 @@ public sealed class GameStore(PokerDbContext db, IGroupMembershipStore membershi
             RowVersion = 1,
         };
         db.Games.Add(game);
+        if (!RealtimeOutboxWriter.TryRecord(
+            db,
+            group,
+            "game",
+            game.Id,
+            game.RowVersion))
+        {
+            return new(GameCommandStatus.Conflict);
+        }
 
         var joinOrder = 1;
         var participantOrder = input.ParticipantProfileIds
@@ -164,6 +173,15 @@ public sealed class GameStore(PokerDbContext db, IGroupMembershipStore membershi
         }
 
         game.RowVersion++;
+        if (!RealtimeOutboxWriter.TryRecord(
+            db,
+            group,
+            "game",
+            game.Id,
+            game.RowVersion + 1))
+        {
+            return new(GameCommandStatus.Conflict);
+        }
         Audit(account.Id, groupId, $"game.{operation}", game.Id, game.RowVersion, correlationId);
         try
         {
@@ -229,6 +247,15 @@ public sealed class GameStore(PokerDbContext db, IGroupMembershipStore membershi
         });
 
         game.RowVersion++;
+        if (!RealtimeOutboxWriter.TryRecord(
+            db,
+            group,
+            "game",
+            game.Id,
+            game.RowVersion + 1))
+        {
+            return new(GameCommandStatus.Conflict);
+        }
         Audit(account.Id, groupId, "game.participant.added", profileId, game.RowVersion, correlationId);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -261,6 +288,15 @@ public sealed class GameStore(PokerDbContext db, IGroupMembershipStore membershi
 
         db.GameParticipants.Remove(participant);
         game.RowVersion++;
+        if (!RealtimeOutboxWriter.TryRecord(
+            db,
+            group,
+            "game",
+            game.Id,
+            game.RowVersion + 1))
+        {
+            return new(GameCommandStatus.Conflict);
+        }
         Audit(account.Id, groupId, "game.participant.removed", participant.ProfileId, game.RowVersion, correlationId);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -304,6 +340,15 @@ public sealed class GameStore(PokerDbContext db, IGroupMembershipStore membershi
         }
 
         game.RowVersion++;
+        if (!RealtimeOutboxWriter.TryRecord(
+            db,
+            group,
+            "game",
+            game.Id,
+            game.RowVersion + 1))
+        {
+            return new(GameCommandStatus.Conflict);
+        }
         Audit(account.Id, groupId, participantId is null ? "game.host.cleared" : "game.host.changed",
             participantId ?? game.Id, game.RowVersion, correlationId);
         await db.SaveChangesAsync(cancellationToken);

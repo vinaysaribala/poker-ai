@@ -5,6 +5,7 @@ namespace Poker.Application.Authorization;
 public sealed record ActorIdentity(string Issuer, string Subject);
 
 public sealed record GroupAccessState(
+    Guid AccountId,
     Guid GroupId,
     GroupRole Role,
     bool IsArchived,

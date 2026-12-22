@@ -26,6 +26,7 @@ public sealed class GroupMembershipStore(PokerDbContext db) : IGroupMembershipSt
                 && membership.GroupId == groupId
                 && membership.RevokedAt == null
             select new GroupAccessState(
+                account.Id,
                 pokerGroup.Id,
                 membership.Role,
                 pokerGroup.IsArchived,
@@ -128,6 +129,16 @@ public sealed class GroupMembershipStore(PokerDbContext db) : IGroupMembershipSt
             targetMembership.OrganizerPermissions =
                 role == GroupRole.Organizer ? organizerPermissions : null;
 
+            if (!RealtimeOutboxWriter.TryRecord(
+                db,
+                group,
+                "membership",
+                resourceId: null,
+                resourceVersion: 0))
+            {
+                return MembershipCommandStatus.Conflict;
+            }
+
             if (roleChanged)
             {
                 db.AuditEvents.Add(CreateAuditEvent(
@@ -208,6 +219,16 @@ public sealed class GroupMembershipStore(PokerDbContext db) : IGroupMembershipSt
             }
 
             membership.RevokedAt = DateTimeOffset.UtcNow;
+            if (!RealtimeOutboxWriter.TryRecord(
+                db,
+                group,
+                "membership",
+                resourceId: null,
+                resourceVersion: 0))
+            {
+                return MembershipCommandStatus.Conflict;
+            }
+
             db.AuditEvents.Add(CreateAuditEvent(
                 actorAccount.Id,
                 groupId,
@@ -291,6 +312,16 @@ public sealed class GroupMembershipStore(PokerDbContext db) : IGroupMembershipSt
             }
 
             targetMembership.RevokedAt = DateTimeOffset.UtcNow;
+            if (!RealtimeOutboxWriter.TryRecord(
+                db,
+                group,
+                "membership",
+                resourceId: null,
+                resourceVersion: 0))
+            {
+                return MembershipCommandStatus.Conflict;
+            }
+
             db.AuditEvents.Add(CreateAuditEvent(
                 actorAccount.Id,
                 groupId,

@@ -19,10 +19,27 @@ import { getAuthSession, type AuthSession } from '../auth/authClient'
 import { readAuthConfig } from '../auth/authConfig'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { StatusAlert } from '../components/StatusAlert'
+import { connectRealtime, type RealtimeConnection } from '../realtime/realtimeClient'
 
 type Group = components['schemas']['GroupSettings']
 type Profile = components['schemas']['GroupProfile']
 type Game = components['schemas']['GameView']
+
+function mergeGames(previous: Game[], incoming: Game[]): Game[] {
+  const existing = new Map(previous.map(game => [game.id, game]))
+  const merged = incoming.map(game => {
+    const current = existing.get(game.id)
+    existing.delete(game.id)
+    return current && current.rowVersion > game.rowVersion ? current : game
+  })
+  return [...merged, ...existing.values()]
+}
+
+function mergeGame(previous: Game[], incoming: Game): Game[] {
+  if (!previous.some(game => game.id === incoming.id)) return [incoming, ...previous]
+  return previous.map(game => game.id === incoming.id && game.rowVersion <= incoming.rowVersion
+    ? incoming : game)
+}
 
 async function request<T>(
   session: AuthSession,
@@ -94,6 +111,12 @@ export function ImmediateGame({ groupName }: ImmediateGameProps) {
   const [makeHost, setMakeHost] = useState(false)
   const [dialogOpen, setDialogOpen] = useState(false)
   const sessionGeneration = useRef(0)
+  const selectedGameIdRef = useRef('')
+  const realtimeRef = useRef<RealtimeConnection | null>(null)
+
+  useEffect(() => {
+    selectedGameIdRef.current = selectedGameId
+  }, [selectedGameId])
 
   useEffect(() => {
     let active = true
@@ -142,32 +165,96 @@ export function ImmediateGame({ groupName }: ImmediateGameProps) {
 
   useEffect(() => {
     if (!session || !selectedGroupId) return
-    let active = true
+    const currentSession = session
     sessionGeneration.current += 1
     const scopedGeneration = sessionGeneration.current
-    setProfiles([])
-    setGames([])
-    setSelectedGameId('')
-    setParticipantId('')
-    setMakeHost(false)
-    setNotice('')
-    setBusy(false)
-    setDialogOpen(false)
-    void Promise.all([
-      request<Profile[]>(session, `/api/v1/groups/${selectedGroupId}/profiles`),
-      request<Game[]>(session, `/api/v1/groups/${selectedGroupId}/games`),
-    ]).then(([currentProfiles, currentGames]) => {
-      if (!active || scopedGeneration !== sessionGeneration.current) return
-      setProfiles(currentProfiles)
-      setGames(currentGames)
-      setSelectedGameId(previous => currentGames.some(game => game.id === previous)
-        ? previous : currentGames[0]?.id ?? '')
+    let active = true
+    let realtime: RealtimeConnection | null = null
+    let refreshQueue = Promise.resolve()
+
+    function refreshGroupData() {
+      const refresh = refreshQueue.then(async () => {
+        if (!active || scopedGeneration !== sessionGeneration.current) return
+        const [currentGroups, currentProfiles, currentGames] = await Promise.all([
+          request<Group[]>(currentSession, '/api/v1/groups/'),
+          request<Profile[]>(currentSession, `/api/v1/groups/${selectedGroupId}/profiles`),
+          request<Game[]>(currentSession, `/api/v1/groups/${selectedGroupId}/games`),
+        ])
+        if (!active || scopedGeneration !== sessionGeneration.current) return
+        setGroups(currentGroups)
+        setProfiles(currentProfiles)
+        setGames(previous => mergeGames(previous, currentGames))
+        setSelectedGameId(previous => previous || currentGames[0]?.id || '')
+      })
+      refreshQueue = refresh.catch(() => {})
+      return refresh
+    }
+
+    void refreshGroupData().catch(failure => {
+      if (active && scopedGeneration === sessionGeneration.current)
+        setError(failure instanceof Error ? failure.message : 'Could not load group data.')
+    })
+
+    void connectRealtime(
+      currentSession,
+      selectedGroupId,
+      () => selectedGameIdRef.current || null,
+      refreshGroupData,
+      async () => {
+        if (!active || scopedGeneration !== sessionGeneration.current) return
+        sessionGeneration.current += 1
+        const revocationGeneration = sessionGeneration.current
+        setProfiles([])
+        setGames([])
+        setSelectedGameId('')
+        setParticipantId('')
+        setMakeHost(false)
+        setNotice('')
+        setBusy(false)
+        setDialogOpen(false)
+        setError('Your group access changed. The available groups were refreshed.')
+        setSelectedGroupId('')
+        try {
+          const currentGroups = await request<Group[]>(currentSession, '/api/v1/groups/')
+          if (revocationGeneration !== sessionGeneration.current) return
+          setGroups(currentGroups)
+        } catch {
+          if (revocationGeneration !== sessionGeneration.current) return
+          setGroups([])
+          setError('Your group access changed, but the available groups could not be refreshed.')
+        }
+      },
+      () => {
+        if (active && scopedGeneration === sessionGeneration.current)
+          setError('Live updates are unavailable. Reload to synchronize current data.')
+      },
+    ).then(connection => {
+      if (!active) {
+        void connection.stop()
+        return
+      }
+      realtime = connection
+      realtimeRef.current = connection
+      void connection.setGame(selectedGameIdRef.current || null).catch(() => {
+        setError('The selected game could not be subscribed to for live updates.')
+      })
     }).catch(failure => {
       if (active && scopedGeneration === sessionGeneration.current)
-        setError(failure instanceof Error ? failure.message : 'Could not load games.')
+        setError(failure instanceof Error ? failure.message : 'Could not connect live updates.')
     })
-    return () => { active = false }
+
+    return () => {
+      active = false
+      if (realtimeRef.current === realtime) realtimeRef.current = null
+      if (realtime) void realtime.stop()
+    }
   }, [session, selectedGroupId])
+
+  useEffect(() => {
+    void realtimeRef.current?.setGame(selectedGameId || null).catch(() => {
+      setError('The selected game could not be subscribed to for live updates.')
+    })
+  }, [selectedGameId])
 
   async function perform(action: (isCurrent: () => boolean) => Promise<void>) {
     const generation = sessionGeneration.current
@@ -199,7 +286,7 @@ export function ImmediateGame({ groupName }: ImmediateGameProps) {
         },
       )
       if (!isCurrent()) return
-      setGames(previous => [created, ...previous])
+      setGames(previous => mergeGame(previous, created))
       setSelectedGameId(created.id)
       setNotice('Immediate game created.')
     })
@@ -215,7 +302,7 @@ export function ImmediateGame({ groupName }: ImmediateGameProps) {
         { operation, expectedVersion: selectedGame.rowVersion },
       )
       if (!isCurrent()) return
-      setGames(previous => previous.map(game => game.id === updated.id ? updated : game))
+      setGames(previous => mergeGame(previous, updated))
       setNotice(`Game ${operation}ed.`)
       setDialogOpen(false)
     })
@@ -236,7 +323,7 @@ export function ImmediateGame({ groupName }: ImmediateGameProps) {
         },
       )
       if (!isCurrent()) return
-      setGames(previous => previous.map(game => game.id === updated.id ? updated : game))
+      setGames(previous => mergeGame(previous, updated))
       setParticipantId('')
       setMakeHost(false)
       setNotice('Participant added.')
@@ -252,7 +339,7 @@ export function ImmediateGame({ groupName }: ImmediateGameProps) {
         'DELETE',
       )
       if (!isCurrent()) return
-      setGames(previous => previous.map(game => game.id === updated.id ? updated : game))
+      setGames(previous => mergeGame(previous, updated))
       setNotice('Participant removed.')
     })
   }
@@ -270,7 +357,7 @@ export function ImmediateGame({ groupName }: ImmediateGameProps) {
         },
       )
       if (!isCurrent()) return
-      setGames(previous => previous.map(game => game.id === updated.id ? updated : game))
+      setGames(previous => mergeGame(previous, updated))
       setNotice(participantIdToSet ? 'Host changed.' : 'Host cleared.')
     })
   }

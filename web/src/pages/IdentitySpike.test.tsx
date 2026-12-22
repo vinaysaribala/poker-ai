@@ -37,6 +37,7 @@ const session = {
   syncing: false,
   signIn: vi.fn(),
   signOut: vi.fn(),
+  getAccessToken: vi.fn(),
   subscribe: vi.fn(() => () => {}),
 }
 

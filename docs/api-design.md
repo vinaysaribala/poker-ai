@@ -36,7 +36,7 @@ Prefer explicit commands for state transitions, such as confirming a settlement,
 - `DELETE /api/v1/groups/{groupId}/members/{memberAccountId}` revokes a member.
 - `DELETE /api/v1/groups/{groupId}/membership` lets the authenticated member leave.
 
-These group routes require a validated bearer token and an active group membership.
+These routes require a validated bearer token and an active group membership.
 JWT validation reads `Authentication:Authority`, `Authentication:Issuer` and
 `Authentication:Audience`; stable identity is the validated issuer/subject pair,
 never email. Membership changes are transactional and audited. See the checked
@@ -44,6 +44,24 @@ never email. Membership changes are transactional and audited. See the checked
 remain proposed. In an ownerless archived group, members retain authorized reads
 but cannot change group data. An active non-owner may still leave; this revokes
 only that member's access and does not alter group records.
+
+## GRP-01 group administration
+
+Authenticated users can list and create groups at `/api/v1/groups/`; active
+members can read `GET /api/v1/groups/{groupId}`. Group creation uses the
+supplied device time zone and initializes USD 10 per 200 points. `PUT` on that
+group replaces settings, requires the current `expectedVersion`, and returns
+409 for a stale version. Changing currency requires an explicitly supplied new
+amount; existing games retain their snapshots. The owner and organizers with
+the delegated `ChangeGroupSettings` permission can update active groups.
+
+`GET/POST /api/v1/groups/{groupId}/profiles` and `GET/PUT` on an individual
+profile allow owners and active organizers to list and create accountless
+profiles and edit accountless profiles. This organizer policy was explicitly
+confirmed for GRP-01. Linked profiles cannot be edited through these routes;
+profile updates require `expectedVersion` and reject stale edits. Linking and
+claims remain separate. Archived groups are read-only. Responses
+exclude account and contact identifiers. All mutations are audited.
 
 ## Settlement confirmation pattern
 

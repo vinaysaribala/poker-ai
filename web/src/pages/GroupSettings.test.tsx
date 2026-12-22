@@ -1,0 +1,100 @@
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { ThemeProvider } from '@mui/material'
+import { MemoryRouter } from 'react-router-dom'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { AuthSession } from '../auth/authClient'
+import { getAuthSession } from '../auth/authClient'
+import { readAuthConfig } from '../auth/authConfig'
+import { theme } from '../theme'
+import { GroupSettingsPage } from './GroupSettings'
+
+vi.mock('../auth/authClient', () => ({ getAuthSession: vi.fn() }))
+vi.mock('../auth/authConfig', () => ({ readAuthConfig: vi.fn() }))
+
+const session: AuthSession = {
+  signedIn: true,
+  syncing: false,
+  receivedRedirect: false,
+  signIn: vi.fn(),
+  signOut: vi.fn(),
+  getAccessToken: vi.fn(),
+  subscribe: listener => { listener(); return () => {} },
+}
+
+const initialGroup = {
+  id: '11111111-1111-1111-1111-111111111111',
+  name: 'Synthetic group',
+  currencyCode: 'USD',
+  timeZoneId: 'UTC',
+  defaultBuyInAmount: 10,
+  defaultPointsPerBuyIn: 200,
+  playerEntryMode: 'OrganizerOnly',
+  isArchived: false,
+  settingsVersion: 1,
+}
+
+function renderPage() {
+  return render(<ThemeProvider theme={theme}><MemoryRouter><GroupSettingsPage /></MemoryRouter></ThemeProvider>)
+}
+
+function jsonResponse(data: unknown, status = 200) {
+  return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } })
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  vi.mocked(readAuthConfig).mockReturnValue({
+    valid: true,
+    config: {
+      clientId: 'synthetic', tenantId: 'synthetic', authority: 'https://example.invalid',
+      redirectUri: 'http://localhost:5173/auth/callback', apiScope: 'api://synthetic/access',
+    },
+  })
+  vi.mocked(getAuthSession).mockResolvedValue(session)
+  vi.mocked(session.getAccessToken).mockResolvedValue('synthetic-token')
+})
+
+describe('group settings', () => {
+  it('requires a new amount after a currency change and sends the current version', async () => {
+    const fetchMock = vi.fn(async (path: string, init?: RequestInit) => {
+      if (init?.method === 'PUT') return jsonResponse({ ...initialGroup, currencyCode: 'INR', defaultBuyInAmount: 500, settingsVersion: 2 })
+      if (path.endsWith('/access')) return jsonResponse({ role: 'Organizer', allowedOperations: ['ChangeGroupSettings'] })
+      if (path.endsWith('/profiles')) return jsonResponse([])
+      if (path.endsWith('/groups/')) return jsonResponse([initialGroup])
+      return jsonResponse(initialGroup)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByRole('heading', { name: 'Group settings' })
+    await user.click(screen.getByLabelText('Currency'))
+    await user.click(screen.getByRole('option', { name: 'INR' }))
+    const amount = screen.getByLabelText(/Default buy-in amount/)
+    expect(amount).toHaveValue('')
+    await user.type(amount, '500')
+    await user.click(screen.getByRole('button', { name: 'Save settings' }))
+    await waitFor(() => {
+      const update = fetchMock.mock.calls.find(([, init]) => init?.method === 'PUT')
+      expect(update).toBeDefined()
+      expect(JSON.parse(String(update?.[1]?.body))).toMatchObject({
+        currencyCode: 'INR', defaultBuyInAmount: 500, expectedVersion: 1,
+      })
+    })
+  })
+
+  it('shows a player the server defaults without edit controls or other profiles', async () => {
+    const fetchMock = vi.fn(async (path: string) => {
+      if (path.endsWith('/access')) return jsonResponse({ role: 'Player', allowedOperations: [] })
+      if (path.endsWith('/groups/')) return jsonResponse([initialGroup])
+      return jsonResponse(initialGroup)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    renderPage()
+    await screen.findByRole('heading', { name: 'Group settings' })
+    expect(screen.getByLabelText(/Default buy-in amount/)).toHaveValue('10')
+    expect(screen.getByRole('button', { name: 'Create group' })).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Save settings' })).not.toBeInTheDocument()
+    expect(fetchMock.mock.calls.some(([path]) => path.endsWith('/profiles'))).toBe(false)
+  })
+})

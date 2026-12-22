@@ -10,6 +10,7 @@ const client = vi.hoisted(() => ({
   setActiveAccount: vi.fn(),
   loginRedirect: vi.fn(),
   logoutRedirect: vi.fn(),
+  acquireTokenSilent: vi.fn(),
   addEventCallback: vi.fn(),
 }))
 
@@ -76,6 +77,20 @@ beforeEach(() => {
 })
 
 describe('MSAL identity session', () => {
+  it('obtains an API token only for the current signed-in account and configured scope', async () => {
+    client.getAllAccounts.mockReturnValue([account])
+    client.acquireTokenSilent.mockResolvedValue({ account, accessToken: 'synthetic-access-token' })
+    const { getAuthSession } = await import('./authClient')
+    const session = await getAuthSession({ ...config, apiScope: 'api://synthetic/access' })
+    await expect(session.getAccessToken()).resolves.toBe('synthetic-access-token')
+    expect(client.acquireTokenSilent).toHaveBeenCalledWith({
+      account, scopes: ['api://synthetic/access'],
+    })
+    client.acquireTokenSilent.mockResolvedValue({ account: { ...account, localAccountId: 'other' }, accessToken: 'synthetic' })
+    await expect(session.getAccessToken()).rejects.toThrow('identity session changed')
+    expect(session.signedIn).toBe(false)
+  })
+
   it('processes the redirect once across StrictMode consumers without starting login', async () => {
     const { getAuthSession } = await import('./authClient')
     const first = getAuthSession(config)

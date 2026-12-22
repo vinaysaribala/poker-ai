@@ -734,6 +734,232 @@ public sealed class GroupAuthorizationApiTests : IAsyncLifetime
                 && item.ActorAccountId == combinedManager.Id));
     }
 
+    [Fact]
+    public async Task GroupCreationUsesApprovedDefaultsAndExistingMembershipIsRequiredForReads()
+    {
+        Assert.NotNull(_factory);
+        using var client = _factory.CreateClient();
+        using var request = JsonRequest(HttpMethod.Post, "/api/v1/groups/", "synthetic-new-owner",
+            new { name = "Synthetic new group", timeZoneId = "America/New_York" });
+        using var response = await client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.NotNull(response.Headers.Location);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var group = document.RootElement;
+        Assert.Equal("USD", group.GetProperty("currencyCode").GetString());
+        Assert.Equal("America/New_York", group.GetProperty("timeZoneId").GetString());
+        Assert.Equal(10m, group.GetProperty("defaultBuyInAmount").GetDecimal());
+        Assert.Equal(200, group.GetProperty("defaultPointsPerBuyIn").GetInt64());
+        Assert.Equal(1, group.GetProperty("settingsVersion").GetInt64());
+        var groupId = group.GetProperty("id").GetGuid();
+        using var ownerRead = AuthenticatedRequest(HttpMethod.Get, $"/api/v1/groups/{groupId}", "synthetic-new-owner");
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(ownerRead)).StatusCode);
+        using var foreignRead = AuthenticatedRequest(HttpMethod.Get, $"/api/v1/groups/{groupId}", PlayerSubject);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.SendAsync(foreignRead)).StatusCode);
+    }
+
+    [Fact]
+    public async Task GroupSettingsEnforceValidationPermissionsAndVersion()
+    {
+        Assert.NotNull(_factory);
+        var organizer = CreateAccount("synthetic-settings-organizer");
+        var delegated = CreateAccount("synthetic-settings-delegate");
+        var gameId = Guid.NewGuid();
+        var startedAt = new DateTimeOffset(2026, 3, 8, 6, 59, 0, TimeSpan.Zero);
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PokerDbContext>();
+            db.AddRange(organizer, delegated,
+                CreateMembership(_groupId, organizer, GroupRole.Organizer),
+                CreateMembership(_groupId, delegated, GroupRole.Organizer, OrganizerPermission.ChangeGroupSettings),
+                new GameEntity
+                {
+                    Id = gameId, GroupId = _groupId, CurrencyCode = "USD", TimeZoneId = "America/New_York",
+                    BuyInAmount = 10m, PointsPerBuyIn = 200, StartedAt = startedAt,
+                });
+            await db.SaveChangesAsync();
+        }
+        using var client = _factory.CreateClient();
+        var path = $"/api/v1/groups/{_groupId}";
+        object Settings(string currency, string zone, decimal amount, long points, long version) =>
+            new { name = "Updated synthetic group", currencyCode = currency, timeZoneId = zone,
+                defaultBuyInAmount = amount, defaultPointsPerBuyIn = points,
+                playerEntryMode = "OrganizerOnly", expectedVersion = version };
+
+        using var invalid = JsonRequest(HttpMethod.Put, path, OwnerSubject, Settings("EUR", "Invalid/Zone", 0.001m, 3, 1));
+        using var invalidResponse = await client.SendAsync(invalid);
+        Assert.Equal(HttpStatusCode.BadRequest, invalidResponse.StatusCode);
+        using var invalidJson = JsonDocument.Parse(await invalidResponse.Content.ReadAsStringAsync());
+        var errors = invalidJson.RootElement.GetProperty("errors");
+        Assert.True(errors.TryGetProperty("currencyCode", out _));
+        Assert.True(errors.TryGetProperty("timeZoneId", out _));
+        Assert.True(errors.TryGetProperty("defaultBuyInAmount", out _));
+        Assert.True(errors.TryGetProperty("defaultPointsPerBuyIn", out _));
+
+        using var missingAmount = JsonRequest(HttpMethod.Put, path, OwnerSubject,
+            new { name = "Synthetic", currencyCode = "INR", timeZoneId = "UTC",
+                defaultPointsPerBuyIn = 200, playerEntryMode = "OrganizerOnly", expectedVersion = 1 });
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.SendAsync(missingAmount)).StatusCode);
+        using var denied = JsonRequest(HttpMethod.Put, path, PlayerSubject, Settings("INR", "Asia/Kolkata", 500m, 200, 1));
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(denied)).StatusCode);
+        using var deniedOrganizer = JsonRequest(HttpMethod.Put, path, organizer.Subject, Settings("INR", "Asia/Kolkata", 500m, 200, 1));
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(deniedOrganizer)).StatusCode);
+        using var changed = JsonRequest(HttpMethod.Put, path, delegated.Subject, Settings("INR", "Asia/Kolkata", 500m, 200, 1));
+        using var changedResponse = await client.SendAsync(changed);
+        Assert.Equal(HttpStatusCode.OK, changedResponse.StatusCode);
+        using var changedJson = JsonDocument.Parse(await changedResponse.Content.ReadAsStringAsync());
+        Assert.Equal(2, changedJson.RootElement.GetProperty("settingsVersion").GetInt64());
+        using var stale = JsonRequest(HttpMethod.Put, path, OwnerSubject, Settings("USD", "UTC", 10m, 200, 1));
+        Assert.Equal(HttpStatusCode.Conflict, (await client.SendAsync(stale)).StatusCode);
+        using var playerRead = AuthenticatedRequest(HttpMethod.Get, path, PlayerSubject);
+        using var playerResponse = await client.SendAsync(playerRead);
+        using var playerJson = JsonDocument.Parse(await playerResponse.Content.ReadAsStringAsync());
+        Assert.Equal("INR", playerJson.RootElement.GetProperty("currencyCode").GetString());
+        Assert.Equal(500m, playerJson.RootElement.GetProperty("defaultBuyInAmount").GetDecimal());
+        await using var verifyScope = _factory.Services.CreateAsyncScope();
+        var verifyDb = verifyScope.ServiceProvider.GetRequiredService<PokerDbContext>();
+        var existingGame = await verifyDb.Games.SingleAsync(item => item.Id == gameId);
+        Assert.Equal("USD", existingGame.CurrencyCode);
+        Assert.Equal("America/New_York", existingGame.TimeZoneId);
+        Assert.Equal(10m, existingGame.BuyInAmount);
+        Assert.Equal(startedAt, existingGame.StartedAt);
+        Assert.Equal(1, await verifyDb.AuditEvents.CountAsync(item =>
+            item.TargetGroupId == _groupId && item.Operation == "group.settings.updated"));
+    }
+
+    [Fact]
+    public async Task PersistedGroupZoneAndUtcGameInstantsCoverDaylightSavingTransitions()
+    {
+        Assert.NotNull(_factory);
+        using var client = _factory.CreateClient();
+        var path = $"/api/v1/groups/{_groupId}";
+        using var update = JsonRequest(HttpMethod.Put, path, OwnerSubject,
+            new
+            {
+                name = "Synthetic daylight-saving group",
+                currencyCode = "USD",
+                timeZoneId = "America/New_York",
+                defaultBuyInAmount = 10,
+                defaultPointsPerBuyIn = 200,
+                playerEntryMode = "OrganizerOnly",
+                expectedVersion = 1,
+            });
+        using var updated = await client.SendAsync(update);
+        Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+
+        var cases = new[]
+        {
+            (new DateTimeOffset(2026, 3, 8, 6, 59, 0, TimeSpan.Zero),
+                new DateTimeOffset(2026, 3, 8, 1, 59, 0, TimeSpan.FromHours(-5))),
+            (new DateTimeOffset(2026, 3, 8, 7, 0, 0, TimeSpan.Zero),
+                new DateTimeOffset(2026, 3, 8, 3, 0, 0, TimeSpan.FromHours(-4))),
+            (new DateTimeOffset(2026, 11, 1, 5, 59, 0, TimeSpan.Zero),
+                new DateTimeOffset(2026, 11, 1, 1, 59, 0, TimeSpan.FromHours(-4))),
+            (new DateTimeOffset(2026, 11, 1, 6, 0, 0, TimeSpan.Zero),
+                new DateTimeOffset(2026, 11, 1, 1, 0, 0, TimeSpan.FromHours(-5))),
+        };
+        var gameIds = cases.Select(_ => Guid.NewGuid()).ToArray();
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PokerDbContext>();
+            var group = await db.Groups.AsNoTracking().SingleAsync(item => item.Id == _groupId);
+            Assert.Equal("America/New_York", group.TimeZoneId);
+            for (var index = 0; index < cases.Length; index++)
+            {
+                db.Games.Add(new GameEntity
+                {
+                    Id = gameIds[index],
+                    GroupId = _groupId,
+                    CurrencyCode = "USD",
+                    TimeZoneId = group.TimeZoneId,
+                    BuyInAmount = 10m,
+                    PointsPerBuyIn = 200,
+                    StartedAt = cases[index].Item1,
+                });
+            }
+            await db.SaveChangesAsync();
+        }
+
+        using var read = AuthenticatedRequest(HttpMethod.Get, path, PlayerSubject);
+        using var response = await client.SendAsync(read);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var zoneId = document.RootElement.GetProperty("timeZoneId").GetString();
+        Assert.Equal("America/New_York", zoneId);
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(zoneId!);
+
+        await using var verifyScope = _factory.Services.CreateAsyncScope();
+        var verifyDb = verifyScope.ServiceProvider.GetRequiredService<PokerDbContext>();
+        var games = await verifyDb.Games.AsNoTracking()
+            .Where(item => gameIds.Contains(item.Id))
+            .ToDictionaryAsync(item => item.Id);
+        Assert.Equal(cases.Length, games.Count);
+        for (var index = 0; index < cases.Length; index++)
+        {
+            var game = games[gameIds[index]];
+            Assert.Equal(cases[index].Item1, game.StartedAt);
+            Assert.Equal(TimeSpan.Zero, game.StartedAt.Offset);
+            Assert.Equal(zoneId, game.TimeZoneId);
+            Assert.True(cases[index].Item2.EqualsExact(TimeZoneInfo.ConvertTime(game.StartedAt, zone)));
+        }
+    }
+
+    [Fact]
+    public async Task ProfileManagementIsScopedToActiveOwnersAndOrganizers()
+    {
+        Assert.NotNull(_factory);
+        var organizer = CreateAccount("synthetic-profile-organizer");
+        var linkedProfileId = Guid.NewGuid();
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PokerDbContext>();
+            db.AddRange(organizer, CreateMembership(_groupId, organizer, GroupRole.Organizer),
+                new ProfileEntity { Id = linkedProfileId, GroupId = _groupId, AccountId = _playerAccountId, DisplayName = "Linked profile" });
+            await db.SaveChangesAsync();
+        }
+
+        using var client = _factory.CreateClient();
+        var path = $"/api/v1/groups/{_groupId}/profiles";
+        using var create = JsonRequest(HttpMethod.Post, path, organizer.Subject, new { displayName = "Synthetic profile" });
+        using var createResponse = await client.SendAsync(create);
+        Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
+        using var json = JsonDocument.Parse(await createResponse.Content.ReadAsStringAsync());
+        var profileId = json.RootElement.GetProperty("id").GetGuid();
+        using var update = JsonRequest(HttpMethod.Put, $"{path}/{profileId}", organizer.Subject, new { displayName = "Renamed profile", expectedVersion = 1 });
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(update)).StatusCode);
+        using var stale = JsonRequest(HttpMethod.Put, $"{path}/{profileId}", organizer.Subject, new { displayName = "Stale edit", expectedVersion = 1 });
+        Assert.Equal(HttpStatusCode.Conflict, (await client.SendAsync(stale)).StatusCode);
+        using var player = AuthenticatedRequest(HttpMethod.Get, path, PlayerSubject);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(player)).StatusCode);
+        using var linked = JsonRequest(HttpMethod.Put, $"{path}/{linkedProfileId}", organizer.Subject,
+            new { displayName = "Linked change", expectedVersion = 1 });
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(linked)).StatusCode);
+        using var foreign = JsonRequest(HttpMethod.Put, $"/api/v1/groups/{_foreignGroupId}/profiles/{profileId}", ForeignOrganizerSubject, new { displayName = "Foreign", expectedVersion = 1 });
+        Assert.Equal(HttpStatusCode.NotFound, (await client.SendAsync(foreign)).StatusCode);
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PokerDbContext>();
+            var group = await db.Groups.SingleAsync(item => item.Id == _groupId);
+            group.IsArchived = true;
+            await db.SaveChangesAsync();
+        }
+        using var archived = JsonRequest(HttpMethod.Post, path, organizer.Subject, new { displayName = "Denied" });
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(archived)).StatusCode);
+        using var archivedSettings = JsonRequest(HttpMethod.Put, $"/api/v1/groups/{_groupId}", OwnerSubject,
+            new { name = "Synthetic", currencyCode = "USD", timeZoneId = "UTC", defaultBuyInAmount = 10,
+                defaultPointsPerBuyIn = 200, playerEntryMode = "OrganizerOnly", expectedVersion = 1 });
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(archivedSettings)).StatusCode);
+        using var archivedRead = AuthenticatedRequest(HttpMethod.Get, path, organizer.Subject);
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(archivedRead)).StatusCode);
+    }
+
+    private static HttpRequestMessage JsonRequest(HttpMethod method, string path, string subject, object body)
+    {
+        var request = AuthenticatedRequest(method, path, subject);
+        request.Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");
+        return request;
+    }
+
     private static HttpRequestMessage AuthenticatedRequest(
         HttpMethod method,
         string path,

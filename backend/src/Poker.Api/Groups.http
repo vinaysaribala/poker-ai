@@ -1,0 +1,64 @@
+@baseUrl = http://127.0.0.1:5080
+@token = replace-with-a-local-test-access-token
+@groupId = 11111111-1111-1111-1111-111111111111
+@profileId = 22222222-2222-2222-2222-222222222222
+
+### List accessible groups
+GET {{baseUrl}}/api/v1/groups/
+Authorization: Bearer {{token}}
+
+### Create a group
+POST {{baseUrl}}/api/v1/groups/
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Synthetic group",
+  "timeZoneId": "America/New_York"
+}
+
+### Read group settings
+GET {{baseUrl}}/api/v1/groups/{{groupId}}
+Authorization: Bearer {{token}}
+
+### Replace settings using the version returned by the API
+PUT {{baseUrl}}/api/v1/groups/{{groupId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Synthetic group",
+  "currencyCode": "INR",
+  "timeZoneId": "Asia/Kolkata",
+  "defaultBuyInAmount": 500,
+  "defaultPointsPerBuyIn": 200,
+  "playerEntryMode": "OrganizerOnly",
+  "expectedVersion": 1
+}
+
+### List profiles
+GET {{baseUrl}}/api/v1/groups/{{groupId}}/profiles
+Authorization: Bearer {{token}}
+
+### Create an accountless profile
+POST {{baseUrl}}/api/v1/groups/{{groupId}}/profiles
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "displayName": "Synthetic player"
+}
+
+### Read a profile
+GET {{baseUrl}}/api/v1/groups/{{groupId}}/profiles/{{profileId}}
+Authorization: Bearer {{token}}
+
+### Update an accountless profile
+PUT {{baseUrl}}/api/v1/groups/{{groupId}}/profiles/{{profileId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "displayName": "Synthetic player updated",
+  "expectedVersion": 1
+}

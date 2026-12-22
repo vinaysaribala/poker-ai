@@ -1,0 +1,192 @@
+import { act, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { ThemeProvider } from '@mui/material'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { AuthSession } from '../auth/authClient'
+import { getAuthSession } from '../auth/authClient'
+import { readAuthConfig } from '../auth/authConfig'
+import { connectRealtime } from '../realtime/realtimeClient'
+import { theme } from '../theme'
+import { ImmediateGame } from './ImmediateGame'
+
+vi.mock('../auth/authClient', () => ({ getAuthSession: vi.fn() }))
+vi.mock('../auth/authConfig', () => ({ readAuthConfig: vi.fn() }))
+vi.mock('../realtime/realtimeClient', () => ({ connectRealtime: vi.fn() }))
+
+const groups = [
+  { id: 'group-a', name: 'Alpha', settingsVersion: 1 },
+  { id: 'group-b', name: 'Beta', settingsVersion: 1 },
+]
+const game = {
+  id: 'game-1', groupId: 'group-a', currencyCode: 'USD', timeZoneId: 'UTC',
+  buyInAmount: 10, pointsPerBuyIn: 200, state: 'Active',
+  startedAt: '2026-01-01T12:00:00Z', endedAt: null, rowVersion: 1, participants: [],
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>(done => { resolve = done })
+  return { promise, resolve }
+}
+
+function jsonResponse(data: unknown) {
+  return new Response(JSON.stringify(data), { headers: { 'Content-Type': 'application/json' } })
+}
+
+let listener: (error?: Error) => void
+let session: AuthSession
+let callbacks: Map<string, { refresh: () => Promise<void>; revoked: () => void | Promise<void> }>
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  callbacks = new Map()
+  session = {
+    signedIn: true, syncing: false, receivedRedirect: false,
+    signIn: vi.fn(), signOut: vi.fn(), getAccessToken: vi.fn().mockResolvedValue('synthetic'),
+    subscribe: callback => { listener = callback; callback(); return () => {} },
+  }
+  vi.mocked(getAuthSession).mockResolvedValue(session)
+  vi.mocked(readAuthConfig).mockReturnValue({
+    valid: true,
+    config: {
+      clientId: 'synthetic', tenantId: 'synthetic', authority: 'https://example.invalid',
+      redirectUri: 'http://localhost:5173/auth/callback', apiScope: 'synthetic',
+    },
+  })
+  vi.mocked(connectRealtime).mockImplementation(async (_session, groupId, _getGame, refresh, revoked) => {
+    callbacks.set(groupId, { refresh, revoked })
+    return { setGame: vi.fn().mockResolvedValue(undefined), stop: vi.fn().mockResolvedValue(undefined) }
+  })
+})
+
+function renderPage() {
+  return render(<ThemeProvider theme={theme}><ImmediateGame groupName="Synthetic" /></ThemeProvider>)
+}
+
+describe('immediate game realtime races', () => {
+  it('orders the initial load and realtime refresh without waiting for the hub', async () => {
+    const firstGames = deferred<Response>()
+    let gameRequests = 0
+    vi.stubGlobal('fetch', vi.fn((path: string) => {
+      if (path.endsWith('/groups/')) return Promise.resolve(jsonResponse(groups))
+      if (path.endsWith('/profiles')) return Promise.resolve(jsonResponse([]))
+      if (path.endsWith('/games')) {
+        gameRequests += 1
+        return gameRequests === 1 ? firstGames.promise : Promise.resolve(jsonResponse([{ ...game, state: 'Finalized', rowVersion: 2 }]))
+      }
+      throw new Error(`Unexpected request: ${path}`)
+    }))
+    renderPage()
+    await waitFor(() => expect(callbacks.has('group-a')).toBe(true))
+    let refresh!: Promise<void>
+    act(() => { refresh = callbacks.get('group-a')!.refresh() })
+    expect(gameRequests).toBe(1)
+    await act(async () => { firstGames.resolve(jsonResponse([game])); await refresh })
+    expect(await screen.findByRole('heading', { name: 'Finalized · USD 10/200 points' })).toBeVisible()
+  })
+
+  it('keeps the newer refreshed game and avoids duplicates when a create response arrives late', async () => {
+    const createResponse = deferred<Response>()
+    let games = [] as typeof game[]
+    vi.stubGlobal('fetch', vi.fn((path: string, init?: RequestInit) => {
+      if (path.endsWith('/groups/')) return Promise.resolve(jsonResponse(groups))
+      if (path.endsWith('/profiles')) return Promise.resolve(jsonResponse([]))
+      if (path.endsWith('/games') && init?.method === 'POST') return createResponse.promise
+      if (path.endsWith('/games')) return Promise.resolve(jsonResponse(games))
+      throw new Error(`Unexpected request: ${path}`)
+    }))
+    const user = userEvent.setup()
+    renderPage()
+    await waitFor(() => expect(callbacks.has('group-a')).toBe(true))
+    await user.click(screen.getByRole('button', { name: 'Create immediate game' }))
+    games = [{ ...game, state: 'Finalized', rowVersion: 2 }]
+    await act(async () => { await callbacks.get('group-a')!.refresh() })
+    await act(async () => { createResponse.resolve(jsonResponse(game)); await createResponse.promise })
+    expect(await screen.findByRole('heading', { name: 'Finalized · USD 10/200 points' })).toBeVisible()
+    await user.click(screen.getByRole('combobox', { name: 'Game' }))
+    expect(screen.getAllByRole('option')).toHaveLength(1)
+  })
+
+  it('keeps a newly created game when an older list response arrives afterward', async () => {
+    const firstGames = deferred<Response>()
+    vi.stubGlobal('fetch', vi.fn((path: string, init?: RequestInit) => {
+      if (path.endsWith('/groups/')) return Promise.resolve(jsonResponse(groups))
+      if (path.endsWith('/profiles')) return Promise.resolve(jsonResponse([]))
+      if (path.endsWith('/games') && init?.method === 'POST') return Promise.resolve(jsonResponse(game))
+      if (path.endsWith('/games')) return firstGames.promise
+      throw new Error(`Unexpected request: ${path}`)
+    }))
+    const user = userEvent.setup()
+    renderPage()
+    await waitFor(() => expect(callbacks.has('group-a')).toBe(true))
+    await user.click(screen.getByRole('button', { name: 'Create immediate game' }))
+    expect(await screen.findByRole('heading', { name: 'Active · USD 10/200 points' })).toBeVisible()
+    await act(async () => { firstGames.resolve(jsonResponse([])); await firstGames.promise })
+    expect(screen.getByRole('heading', { name: 'Active · USD 10/200 points' })).toBeVisible()
+  })
+
+  it('does not replace a newer realtime result with a delayed transition response', async () => {
+    const transitionResponse = deferred<Response>()
+    let currentGame = game
+    vi.stubGlobal('fetch', vi.fn((path: string) => {
+      if (path.endsWith('/groups/')) return Promise.resolve(jsonResponse(groups))
+      if (path.endsWith('/profiles')) return Promise.resolve(jsonResponse([]))
+      if (path.endsWith('/games')) return Promise.resolve(jsonResponse([currentGame]))
+      if (path.endsWith('/transitions')) return transitionResponse.promise
+      throw new Error(`Unexpected request: ${path}`)
+    }))
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByRole('heading', { name: 'Active · USD 10/200 points' })
+    await user.click(screen.getByRole('button', { name: 'End game' }))
+    await user.click(screen.getByRole('button', { name: 'Confirm' }))
+    currentGame = { ...game, state: 'Archived', rowVersion: 3 }
+    await act(async () => { await callbacks.get('group-a')!.refresh() })
+    await act(async () => {
+      transitionResponse.resolve(jsonResponse({ ...game, state: 'Finalized', rowVersion: 2 }))
+      await transitionResponse.promise
+    })
+    expect(await screen.findByRole('heading', { name: 'Archived · USD 10/200 points' })).toBeVisible()
+  })
+
+  it('ignores a delayed access change from a previously selected group', async () => {
+    vi.stubGlobal('fetch', vi.fn((path: string) => {
+      if (path.endsWith('/groups/')) return Promise.resolve(jsonResponse(groups))
+      if (path.endsWith('/profiles') || path.endsWith('/games')) return Promise.resolve(jsonResponse([]))
+      throw new Error(`Unexpected request: ${path}`)
+    }))
+    const user = userEvent.setup()
+    renderPage()
+    await waitFor(() => expect(callbacks.has('group-a')).toBe(true))
+    const oldRevocation = callbacks.get('group-a')!.revoked
+    await user.click(screen.getByRole('combobox', { name: 'Group' }))
+    await user.click(screen.getByRole('option', { name: 'Beta' }))
+    await waitFor(() => expect(callbacks.has('group-b')).toBe(true))
+    await act(async () => { await oldRevocation() })
+    expect(screen.getByRole('combobox', { name: 'Group' })).toHaveTextContent('Beta')
+    expect(screen.queryByText(/Your group access changed/)).not.toBeInTheDocument()
+  })
+
+  it('ignores a pending access-change response after sign-out', async () => {
+    const groupResponse = deferred<Response>()
+    let groupRequests = 0
+    vi.stubGlobal('fetch', vi.fn((path: string) => {
+      if (path.endsWith('/groups/')) {
+        groupRequests += 1
+        return groupRequests === 3 ? groupResponse.promise : Promise.resolve(jsonResponse(groups))
+      }
+      if (path.endsWith('/profiles') || path.endsWith('/games')) return Promise.resolve(jsonResponse([]))
+      throw new Error(`Unexpected request: ${path}`)
+    }))
+    renderPage()
+    await waitFor(() => expect(callbacks.has('group-a')).toBe(true))
+    await waitFor(() => expect(groupRequests).toBe(2))
+    let revoked!: void | Promise<void>
+    act(() => { revoked = callbacks.get('group-a')!.revoked() })
+    await waitFor(() => expect(groupRequests).toBe(3))
+    act(() => { session.signedIn = false; listener() })
+    await act(async () => { groupResponse.resolve(jsonResponse(groups)); await revoked })
+    await userEvent.click(screen.getByRole('combobox', { name: 'Group' }))
+    expect(screen.queryByRole('option', { name: 'Alpha' })).not.toBeInTheDocument()
+  })
+})

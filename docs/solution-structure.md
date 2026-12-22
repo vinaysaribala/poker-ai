@@ -38,6 +38,14 @@ The approved architecture remains in the [high-level design](high-level-design.m
 └── README.md
 ```
 
+The current realtime slice is implemented in
+[`backend/src/Poker.Api/Realtime`](../backend/src/Poker.Api/Realtime) and
+[`backend/src/Poker.Infrastructure/Persistence`](../backend/src/Poker.Infrastructure/Persistence)
+for authenticated hub composition and the transactional outbox. The React
+connection lifecycle is in [`web/src/realtime`](../web/src/realtime), with the
+immediate-game page using REST for authoritative state and SignalR for
+invalidation/resynchronization.
+
 Run [quality checks](quality-gates.md) from the repository root. Moving the solution and projects together preserves relative project references. See the [local development guide](local-development.md) for Compose setup.
 
 ## Target logical layout

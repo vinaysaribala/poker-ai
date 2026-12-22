@@ -7,6 +7,8 @@
 - GRP-01 is complete locally: automated checks, independent revalidation and
   the user-attested live organizer-to-player journey are recorded. Hosted CI
   and production behavior remain unverified.
+- GAME-01 and REAL-01 are complete locally. Hosted CI, production,
+  multi-instance scale-out and performance targets remain unverified.
 - Approved decisions: D001–D147.
 - Business simulations: financial, expense distribution, rejoining/reversals, statistical reporting and payment optimization have been approved; outstanding simulation discrepancies: **0**.
 - Roadmap revised under the approved review package. CR-01–03, HR-01–08, MR-01–07 and LR-01–03 are addressed in planning. Implementation evidence is outstanding.
@@ -474,6 +476,64 @@ PR remains unmerged.
   GAME-01-owned files now use UTF-8 without BOM and LF; the scoped formatter
   check passes. The solution-wide format check remains red on an untouched
   file, `backend/src/Poker.Api/Groups/GroupEndpoints.cs`.
+
+## REAL-01 implementation evidence
+
+- **Status:** Complete locally — AC-REAL-01 and TC-REAL-01 evidence is recorded
+  below. The [independent review](reviews/REAL-01-review.md) closed REAL01-R01
+  through REAL01-R04. Hosted CI, production behavior and NFR performance targets
+  remain unverified.
+- **Artifacts:** Authenticated SignalR hub and subscription coordination,
+  transactional PostgreSQL outbox and migration, reconnecting web client,
+  focused integration/unit tests, and [learning notes](learning/REAL-01-realtime-notes.md).
+- **Acceptance:** Group/game subscriptions require active membership and
+  resource scope. Minimal ID/version notifications are written with the
+  corresponding database mutations; clients refetch authoritative REST state
+  on changes and reconnect. Permission changes evict live subscriptions and
+  deny stale reconnects. Initial REST loading does not depend on SignalR being
+  available.
+- **Automated evidence:**
+  - `dotnet test backend\Poker.slnx --configuration Release` — passed 53/53.
+    Integration coverage includes WebSocket authorization, cross-group denial,
+    outbox delivery, missed-update resync, permission revocation, stale
+    reconnect denial and concurrent updates.
+  - `npm run test` — passed 63/63; `npm run typecheck` passed.
+  - `npm run lint` passed with one existing `react(only-export-components)`
+    warning in `ImmediateGame.tsx`.
+  - `npm run build` passed; Vite reported a large-chunk advisory.
+  - `npm run test:e2e` — passed 26/26, including the signed-in game lifecycle
+    on desktop and phone. These browser tests use mocked REST/auth; the
+    realtime API is not hosted by the E2E web server, so this is not live
+    browser-to-API realtime evidence.
+  - `contracts\typescript` `npm run check`, 22 documentation-tool tests and
+    `python tools\check_docs.py` passed (76 files).
+  - Scoped `dotnet format --verify-no-changes` passed for REAL-01-owned C#
+    files. The solution-wide formatter check remains affected by untouched
+    repository files with CRLF working-copy line endings.
+- **Limits:** D142's in-process coordination is single-instance; scale-out,
+  hosted operation and real-provider/browser testing remain deferred. Outbox
+  delivery is at-least-once, so duplicate notifications are possible; event
+  IDs/versions and REST resynchronization make them harmless to client state.
+- **Approved review fixes:** Refreshes are ordered and game responses are
+  merged by ID/version; stale access callbacks are scoped to their originating
+  session; all affected subscriptions are removed from delivery tracking
+  before transport cleanup. Cleanup failures are logged and do not interrupt
+  the remaining evictions. `dotnet test backend\Poker.slnx -c Release
+  --no-restore` passed 55/55; `npm --prefix web run test` passed 69/69.
+  The scoped REAL-01 C# formatter check passed, including the two files
+  identified in R04. `npx playwright test ux-02.spec.ts` passed 12/12 with
+  mocked auth/REST and no running realtime API.
+- **Completion revalidation:** From `backend\tests\Poker.Api.IntegrationTests`,
+  `dotnet test -c Release --no-restore --filter
+  'FullyQualifiedName~RealtimeApiTests|FullyQualifiedName~RealtimeSubscriptionCoordinatorTests'`
+  passed 5/5. `npm --prefix web run test -- src/pages/ImmediateGame.test.tsx
+  src/realtime/realtimeClient.test.ts` passed 8/8. Scoped `dotnet format
+  --verify-no-changes --no-restore` passed for all 21 changed or new C# files.
+- **User-attested live test:** On 2026-12-22, the user confirmed passing the
+  synthetic-account journey: revoke a connected member, make another
+  group/game change, verify zero subsequent protected events, reconnect and
+  confirm access is denied. This was user-reported, not independently observed;
+  no trace or scenario-level artifacts were provided.
 
 ## AI-assisted workflow configuration
 

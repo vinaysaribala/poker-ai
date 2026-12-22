@@ -18,6 +18,7 @@ using Poker.Application.Groups;
 using Poker.Application.Games;
 using Poker.Api.Groups;
 using Poker.Api.Games;
+using Poker.Api.Realtime;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -89,8 +90,23 @@ builder.Services
             ValidateIssuerSigningKey = true,
             ClockSkew = TimeSpan.FromMinutes(2),
         };
+        options.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = context =>
+            {
+                if (context.Request.Path.StartsWithSegments("/hubs/realtime")
+                    && string.IsNullOrEmpty(context.Token)
+                    && context.Request.Query.TryGetValue("access_token", out var accessToken))
+                {
+                    context.Token = accessToken;
+                }
+
+                return Task.CompletedTask;
+            },
+        };
     });
 builder.Services.AddAuthorization();
+builder.Services.AddSignalR();
 builder.Services.AddProblemDetails(options =>
 {
     options.CustomizeProblemDetails = context =>
@@ -117,6 +133,8 @@ builder.Services.AddScoped<IGroupStore, GroupStore>();
 builder.Services.AddScoped<IGroupService, GroupService>();
 builder.Services.AddScoped<IGameStore, GameStore>();
 builder.Services.AddScoped<IGameService, GameService>();
+builder.Services.AddSingleton<IRealtimeSubscriptionCoordinator, RealtimeSubscriptionCoordinator>();
+builder.Services.AddHostedService<RealtimeOutboxDispatcher>();
 builder.Services.AddDbContext<PokerDbContext>(options =>
 {
     options.UseNpgsql(builder.Configuration.GetConnectionString("PokerDatabase"));
@@ -279,6 +297,7 @@ groups.MapPut("/{groupId:guid}/members/{memberAccountId:guid}", async Task<IResu
     UpdateGroupMemberRequest request,
     HttpContext context,
     IGroupMembershipService service,
+    IRealtimeSubscriptionCoordinator coordinator,
     CancellationToken cancellationToken) =>
 {
     var actor = ActorIdentityResolver.Resolve(context.User);
@@ -287,13 +306,18 @@ groups.MapPut("/{groupId:guid}/members/{memberAccountId:guid}", async Task<IResu
         return TypedResults.Unauthorized();
     }
 
-    var result = await service.UpdateMemberAsync(
-        actor,
+    var correlationId = context.Response.Headers["X-Correlation-ID"].ToString();
+    var result = await coordinator.ExecuteAccessChangeAsync(
         groupId,
         memberAccountId,
-        request.Role,
-        request.OrganizerPermissions,
-        context.Response.Headers["X-Correlation-ID"].ToString(),
+        token => service.UpdateMemberAsync(
+            actor,
+            groupId,
+            memberAccountId,
+            request.Role,
+            request.OrganizerPermissions,
+            correlationId,
+            token),
         cancellationToken);
     return ToHttpResult(result);
 })
@@ -311,6 +335,7 @@ groups.MapDelete("/{groupId:guid}/members/{memberAccountId:guid}", async Task<IR
     Guid memberAccountId,
     HttpContext context,
     IGroupMembershipService service,
+    IRealtimeSubscriptionCoordinator coordinator,
     CancellationToken cancellationToken) =>
 {
     var actor = ActorIdentityResolver.Resolve(context.User);
@@ -319,11 +344,16 @@ groups.MapDelete("/{groupId:guid}/members/{memberAccountId:guid}", async Task<IR
         return TypedResults.Unauthorized();
     }
 
-    var result = await service.RevokeMemberAsync(
-        actor,
+    var correlationId = context.Response.Headers["X-Correlation-ID"].ToString();
+    var result = await coordinator.ExecuteAccessChangeAsync(
         groupId,
         memberAccountId,
-        context.Response.Headers["X-Correlation-ID"].ToString(),
+        token => service.RevokeMemberAsync(
+            actor,
+            groupId,
+            memberAccountId,
+            correlationId,
+            token),
         cancellationToken);
     return ToHttpResult(result);
 })
@@ -339,6 +369,8 @@ groups.MapDelete("/{groupId:guid}/membership", async Task<IResult> (
     Guid groupId,
     HttpContext context,
     IGroupMembershipService service,
+    IGroupMembershipStore membershipStore,
+    IRealtimeSubscriptionCoordinator coordinator,
     CancellationToken cancellationToken) =>
 {
     var actor = ActorIdentityResolver.Resolve(context.User);
@@ -347,11 +379,18 @@ groups.MapDelete("/{groupId:guid}/membership", async Task<IResult> (
         return TypedResults.Unauthorized();
     }
 
-    var result = await service.LeaveGroupAsync(
+    var correlationId = context.Response.Headers["X-Correlation-ID"].ToString();
+    var access = await membershipStore.GetAccessStateAsync(
         actor,
         groupId,
-        context.Response.Headers["X-Correlation-ID"].ToString(),
         cancellationToken);
+    var result = access is null
+        ? await service.LeaveGroupAsync(actor, groupId, correlationId, cancellationToken)
+        : await coordinator.ExecuteAccessChangeAsync(
+            groupId,
+            access.AccountId,
+            token => service.LeaveGroupAsync(actor, groupId, correlationId, token),
+            cancellationToken);
     return ToHttpResult(result);
 })
     .WithName("LeaveGroup")
@@ -361,6 +400,9 @@ groups.MapDelete("/{groupId:guid}/membership", async Task<IResult> (
     .Produces(StatusCodes.Status403Forbidden)
     .Produces(StatusCodes.Status404NotFound)
     .Produces(StatusCodes.Status409Conflict);
+
+app.MapHub<GameRealtimeHub>("/hubs/realtime")
+    .RequireAuthorization();
 
 app.Run();
 

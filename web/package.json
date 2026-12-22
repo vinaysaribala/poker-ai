@@ -17,6 +17,7 @@
     "@azure/msal-browser": "^5.32.0",
     "@emotion/react": "^11.14.0",
     "@emotion/styled": "^11.14.1",
+    "@microsoft/signalr": "^11.0.0",
     "@mui/icons-material": "^9.6.0",
     "@mui/material": "^9.6.0",
     "react": "^19.3.1",

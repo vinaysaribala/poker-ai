@@ -226,6 +226,7 @@ This backlog is a planning artifact, not authorization to start implementation. 
 - **DoD:** common DoD plus lifecycle diagram and synthetic walkthrough.
 
 ### REAL-01 — Add authorized real-time synchronization
+- **Status:** Complete locally — see [acceptance evidence](../progress.md#real-01-implementation-evidence); hosted CI and production remain unverified.
 - **Feature / requirements / decisions:** Realtime; FR-12; D051, D067–D068, D142.
 - **Description / deliverables:** Implement application-hosted SignalR updates, authorized group/game rooms, reconnect and server resync semantics; never treat events as the source of truth.
 - **Components:** SignalR hub, event/outbox publication, client cache invalidation/resync.

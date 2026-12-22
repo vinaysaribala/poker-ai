@@ -14,6 +14,7 @@ public sealed class PokerDbContext(DbContextOptions<PokerDbContext> options)
     public DbSet<GameParticipantEntity> GameParticipants => Set<GameParticipantEntity>();
     public DbSet<FinancialEntryEntity> FinancialEntries => Set<FinancialEntryEntity>();
     public DbSet<AuditEventEntity> AuditEvents => Set<AuditEventEntity>();
+    public DbSet<RealtimeOutboxEntity> RealtimeOutbox => Set<RealtimeOutboxEntity>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

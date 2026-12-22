@@ -36,6 +36,14 @@ This is the traceability baseline for [approved requirements](../requirements.md
 - NFR-01 covers loopback publication, a required local password, the [disposable template](../../.env.example) and [Git exclusions](../../.gitignore). Application authorization remains with later tasks.
 - AC-FND-02 and TC-FND-02 passed. The [local setup guide](../local-development.md) was verified on [Windows and a fresh Ubuntu VM](../progress.md#fnd-02-evidence) for PostgreSQL startup, health, persistence, disposable reset and cleanup.
 
+### REAL-01 — Authorized real-time synchronization
+
+- **Status:** Complete locally; hosted CI, production and performance evidence remain outstanding.
+- **Trace:** FR-03, FR-09 and FR-12; D050–D051, D067–D068 and D142; AC-REAL-01 / TC-REAL-01.
+- **Evidence:** The [API hub and subscription coordinator](../../backend/src/Poker.Api/Realtime), [transactional outbox and migration](../../backend/src/Poker.Infrastructure/Persistence/Migrations/20261222181230_Real01Realtime.cs), [web realtime client](../../web/src/realtime/realtimeClient.ts), and [integration tests](../../backend/tests/Poker.Api.IntegrationTests/RealtimeApiTests.cs).
+- **AC-REAL-01 / TC-REAL-01:** Local PostgreSQL-backed SignalR tests verify authenticated group/game scope, cross-group denial, update delivery, missed-update/reconnect resynchronization, live permission revocation, stale reconnect denial and concurrent-write handling. Focused tests cover ordered refreshes, stale writes and scope callbacks, and eviction despite transport cleanup failures. The [independent review](../reviews/REAL-01-review.md) closed all findings; the user confirmed the live revocation journey passed, as recorded in [progress](../progress.md#real-01-implementation-evidence).
+- **Limits:** SignalR notifications are invalidation/version hints; REST remains authoritative. Outbox delivery can duplicate after a send-before-delete crash. Multi-instance coordination, hosted operation and NFR performance/load measurements are not established by these local tests.
+
 ## Requirement → decision → task → acceptance → test
 
 | Requirement | Approved decision(s) | Implementation task(s) | Acceptance evidence | Test evidence |

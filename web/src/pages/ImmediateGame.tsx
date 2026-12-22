@@ -1,7 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   Button,
-  Grid,
+  Checkbox,
+  FormControlLabel,
+  MenuItem,
   Paper,
   Stack,
   Table,
@@ -12,117 +14,437 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
+import type { components } from '../../../contracts/generated/poker-api-v1'
+import { getAuthSession, type AuthSession } from '../auth/authClient'
+import { readAuthConfig } from '../auth/authConfig'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { StatusAlert } from '../components/StatusAlert'
 
-const syntheticPlayers = [
-  { name: 'Alex', buyIns: '10.00 USD', status: 'Playing' },
-  { name: 'Sam', buyIns: '10.00 USD', status: 'Playing' },
-  { name: 'Jordan', buyIns: '0.00 USD', status: 'Not entered' },
-]
+type Group = components['schemas']['GroupSettings']
+type Profile = components['schemas']['GroupProfile']
+type Game = components['schemas']['GameView']
+
+async function request<T>(
+  session: AuthSession,
+  path: string,
+  method = 'GET',
+  body?: object,
+): Promise<T> {
+  let token: string
+  try {
+    token = await session.getAccessToken()
+  } catch {
+    throw new Error('Could not obtain an API token. Sign out and sign in again.')
+  }
+  let response: Response
+  try {
+    response = await fetch(path, {
+      method,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        ...(body ? { 'Content-Type': 'application/json' } : {}),
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    })
+  } catch {
+    throw new Error('The API could not be reached. Check the API connection and try again.')
+  }
+  if (!response.ok) {
+    if (response.status === 400) throw new Error('Check the values and try again.')
+    if (response.status === 401) throw new Error('Your API session is not valid. Sign in again.')
+    if (response.status === 403) throw new Error('You are not authorized for this game operation.')
+    if (response.status === 409) throw new Error('The game changed elsewhere. Reload and try again.')
+    throw new Error('The API request failed.')
+  }
+  if (response.status === 204) return undefined as T
+  return await response.json() as T
+}
+
+export function formatGameDate(game: Game): string {
+  return new Intl.DateTimeFormat(undefined, {
+    timeZone: game.timeZoneId,
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(new Date(game.startedAt))
+}
 
 type ImmediateGameProps = {
   groupName: string
 }
 
 export function ImmediateGame({ groupName }: ImmediateGameProps) {
+  const [configuration] = useState(() => readAuthConfig(import.meta.env, window.location.origin))
+  const [session, setSession] = useState<AuthSession | null>(null)
+  const [error, setError] = useState(() => !configuration.valid
+    ? configuration.message
+    : !configuration.config.apiScope
+      ? 'Configure VITE_POKER_API_SCOPE before using games.'
+      : '')
+  const [notice, setNotice] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [groups, setGroups] = useState<Group[]>([])
+  const [selectedGroupId, setSelectedGroupId] = useState('')
+  const [profiles, setProfiles] = useState<Profile[]>([])
+  const [games, setGames] = useState<Game[]>([])
+  const [selectedGameId, setSelectedGameId] = useState('')
+  const [participantId, setParticipantId] = useState('')
+  const [makeHost, setMakeHost] = useState(false)
   const [dialogOpen, setDialogOpen] = useState(false)
-  const [participant, setParticipant] = useState('')
-  const [players, setPlayers] = useState(syntheticPlayers)
-  const [outcome, setOutcome] = useState<'opened' | 'cancelled' | null>(null)
+  const sessionGeneration = useRef(0)
 
-  const addParticipant = () => {
-    const name = participant.trim()
-    if (!name) return
+  useEffect(() => {
+    let active = true
+    let unsubscribe: (() => void) | undefined
+    if (!configuration.valid || !configuration.config.apiScope) return
+    void getAuthSession(configuration.config).then(current => {
+      if (!active) return
+      unsubscribe = current.subscribe(failure => {
+        if (failure) setError('Identity synchronization failed. Reload and sign in again.')
+        if (!current.signedIn || current.syncing) {
+          sessionGeneration.current += 1
+          setGroups([])
+          setSelectedGroupId('')
+          setProfiles([])
+          setGames([])
+          setSelectedGameId('')
+          setParticipantId('')
+          setMakeHost(false)
+          setBusy(false)
+          setDialogOpen(false)
+          setNotice('')
+        }
+        setSession(current.signedIn && !current.syncing ? current : null)
+      })
+    }).catch(() => {
+      if (active) setError('Identity setup failed. Return to sign-in and retry.')
+    })
+    return () => { active = false; sessionGeneration.current += 1; unsubscribe?.() }
+  }, [configuration])
 
-    setPlayers((current) =>
-      current.some((player) => player.name.toLowerCase() === name.toLowerCase())
-        ? current
-        : [
-            ...current,
-            { name, buyIns: '0.00 USD', status: 'Not entered' },
-          ],
-    )
-    setParticipant('')
-  }
+  useEffect(() => {
+    if (!session) return
+    let active = true
+    const generation = sessionGeneration.current
+    void request<Group[]>(session, '/api/v1/groups/').then(result => {
+      if (!active || generation !== sessionGeneration.current) return
+      setGroups(result)
+      setSelectedGroupId(previous => result.some(group => group.id === previous)
+        ? previous : result[0]?.id ?? '')
+    }).catch(failure => {
+      if (active && generation === sessionGeneration.current)
+        setError(failure instanceof Error ? failure.message : 'Could not load groups.')
+    })
+    return () => { active = false }
+  }, [session])
 
-  const cancelConfirmation = () => {
+  useEffect(() => {
+    if (!session || !selectedGroupId) return
+    let active = true
+    sessionGeneration.current += 1
+    const scopedGeneration = sessionGeneration.current
+    setProfiles([])
+    setGames([])
+    setSelectedGameId('')
+    setParticipantId('')
+    setMakeHost(false)
+    setNotice('')
+    setBusy(false)
     setDialogOpen(false)
-    setOutcome('cancelled')
+    void Promise.all([
+      request<Profile[]>(session, `/api/v1/groups/${selectedGroupId}/profiles`),
+      request<Game[]>(session, `/api/v1/groups/${selectedGroupId}/games`),
+    ]).then(([currentProfiles, currentGames]) => {
+      if (!active || scopedGeneration !== sessionGeneration.current) return
+      setProfiles(currentProfiles)
+      setGames(currentGames)
+      setSelectedGameId(previous => currentGames.some(game => game.id === previous)
+        ? previous : currentGames[0]?.id ?? '')
+    }).catch(failure => {
+      if (active && scopedGeneration === sessionGeneration.current)
+        setError(failure instanceof Error ? failure.message : 'Could not load games.')
+    })
+    return () => { active = false }
+  }, [session, selectedGroupId])
+
+  async function perform(action: (isCurrent: () => boolean) => Promise<void>) {
+    const generation = sessionGeneration.current
+    const isCurrent = () => generation === sessionGeneration.current
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      await action(isCurrent)
+    } catch (failure) {
+      if (isCurrent()) setError(failure instanceof Error ? failure.message : 'The operation failed.')
+    } finally {
+      if (isCurrent()) setBusy(false)
+    }
   }
 
-  const confirmOpening = () => {
-    setDialogOpen(false)
-    setOutcome('opened')
+  async function createGame() {
+    if (!session || !selectedGroupId) return
+    await perform(async isCurrent => {
+      const group = groups.find(item => item.id === selectedGroupId)
+      const created = await request<Game>(
+        session,
+        `/api/v1/groups/${selectedGroupId}/games`,
+        'POST',
+        {
+          participantProfileIds: [],
+          hostProfileId: null,
+          expectedGroupVersion: group?.settingsVersion,
+        },
+      )
+      if (!isCurrent()) return
+      setGames(previous => [created, ...previous])
+      setSelectedGameId(created.id)
+      setNotice('Immediate game created.')
+    })
   }
+
+  async function transition(operation: 'end' | 'reopen' | 'archive' | 'restore') {
+    if (!session || !selectedGroupId || !selectedGame) return
+    await perform(async isCurrent => {
+      const updated = await request<Game>(
+        session,
+        `/api/v1/groups/${selectedGroupId}/games/${selectedGame.id}/transitions`,
+        'POST',
+        { operation, expectedVersion: selectedGame.rowVersion },
+      )
+      if (!isCurrent()) return
+      setGames(previous => previous.map(game => game.id === updated.id ? updated : game))
+      setNotice(`Game ${operation}ed.`)
+      setDialogOpen(false)
+    })
+  }
+
+  async function addParticipant(event: FormEvent) {
+    event.preventDefault()
+    if (!session || !selectedGroupId || !selectedGame || !participantId) return
+    await perform(async isCurrent => {
+      const updated = await request<Game>(
+        session,
+        `/api/v1/groups/${selectedGroupId}/games/${selectedGame.id}/participants`,
+        'POST',
+        {
+          profileId: participantId,
+          isHost: makeHost,
+          expectedVersion: selectedGame.rowVersion,
+        },
+      )
+      if (!isCurrent()) return
+      setGames(previous => previous.map(game => game.id === updated.id ? updated : game))
+      setParticipantId('')
+      setMakeHost(false)
+      setNotice('Participant added.')
+    })
+  }
+
+  async function removeParticipant(participantIdToRemove: string) {
+    if (!session || !selectedGroupId || !selectedGame) return
+    await perform(async isCurrent => {
+      const updated = await request<Game>(
+        session,
+        `/api/v1/groups/${selectedGroupId}/games/${selectedGame.id}/participants/${participantIdToRemove}?expectedVersion=${selectedGame.rowVersion}`,
+        'DELETE',
+      )
+      if (!isCurrent()) return
+      setGames(previous => previous.map(game => game.id === updated.id ? updated : game))
+      setNotice('Participant removed.')
+    })
+  }
+
+  async function setHost(participantIdToSet: string | null) {
+    if (!session || !selectedGroupId || !selectedGame) return
+    await perform(async isCurrent => {
+      const updated = await request<Game>(
+        session,
+        `/api/v1/groups/${selectedGroupId}/games/${selectedGame.id}/host`,
+        'PUT',
+        {
+          participantId: participantIdToSet,
+          expectedVersion: selectedGame.rowVersion,
+        },
+      )
+      if (!isCurrent()) return
+      setGames(previous => previous.map(game => game.id === updated.id ? updated : game))
+      setNotice(participantIdToSet ? 'Host changed.' : 'Host cleared.')
+    })
+  }
+
+  function changeGroup(groupId: string) {
+    sessionGeneration.current += 1
+    setProfiles([])
+    setGames([])
+    setSelectedGameId('')
+    setParticipantId('')
+    setMakeHost(false)
+    setNotice('')
+    setBusy(false)
+    setDialogOpen(false)
+    setSelectedGroupId(groupId)
+  }
+
+  const selectedGame = games.find(game => game.id === selectedGameId) ?? null
+  const selectedGroup = groups.find(group => group.id === selectedGroupId) ?? null
+  const availableProfiles = selectedGame
+    ? profiles.filter(profile =>
+      !selectedGame.participants.some(participant => participant.profileId === profile.id))
+    : []
 
   return (
     <Stack spacing={3}>
-      <StatusAlert tone="warning" title="Prototype only">
-        Values are synthetic. Opening or confirming this game changes no financial state.
-      </StatusAlert>
-      {outcome === 'opened' && (
-        <StatusAlert tone="success" title="Synthetic game opened">
-          The prototype recorded a local confirmation only.
-        </StatusAlert>
-      )}
-      {outcome === 'cancelled' && (
-        <StatusAlert tone="info" title="Opening cancelled">
-          The synthetic game remains unchanged.
-        </StatusAlert>
-      )}
+      {error && <StatusAlert tone="error" title="Game unavailable">{error}</StatusAlert>}
+      {notice && <StatusAlert tone="success" title="Game updated">{notice}</StatusAlert>}
       <Paper sx={{ p: 3 }}>
         <Typography component="h2" variant="h2" sx={{ mb: 2 }}>
-          {groupName} · Immediate game
+          {selectedGroup?.name ?? groupName} · Immediate game
         </Typography>
-        <Grid container spacing={2}>
-          <Grid size={{ xs: 12, md: 6 }}>
-            <TextField
-              label="Participant name"
-              value={participant}
-              onChange={(event) => setParticipant(event.target.value)}
-              helperText="Synthetic roster entry"
-            />
-          </Grid>
-          <Grid size={{ xs: 12, md: 6 }}>
-            <Button
-              variant="outlined"
-              onClick={addParticipant}
-              disabled={!participant.trim()}
-              sx={{ width: { xs: '100%', md: 'auto' } }}
-            >
-              Add synthetic participant
-            </Button>
-          </Grid>
-        </Grid>
-        <Table aria-label="Immediate game participants" sx={{ mt: 2 }}>
-          <TableHead>
-            <TableRow>
-              <TableCell>Participant</TableCell>
-              <TableCell>Buy-ins</TableCell>
-              <TableCell>Status</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {players.map((player) => (
-              <TableRow key={player.name}>
-                <TableCell>{player.name}</TableCell>
-                <TableCell>{player.buyIns}</TableCell>
-                <TableCell>{player.status}</TableCell>
-              </TableRow>
+        <TextField
+          select
+          label="Group"
+          value={selectedGroupId}
+          onChange={event => changeGroup(event.target.value)}
+          sx={{ minWidth: 280 }}
+        >
+          {groups.map(group => <MenuItem key={group.id} value={group.id}>{group.name}</MenuItem>)}
+        </TextField>
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ mt: 2 }}>
+          <Button variant="contained" onClick={createGame} disabled={!session || busy || !selectedGroupId}>
+            Create immediate game
+          </Button>
+          <TextField
+            select
+            label="Game"
+            value={selectedGameId}
+            onChange={event => setSelectedGameId(event.target.value)}
+            sx={{ minWidth: 260 }}
+          >
+            {games.map(game => (
+              <MenuItem key={game.id} value={game.id}>
+                {game.state} · {game.currencyCode} · {formatGameDate(game)}
+              </MenuItem>
             ))}
-          </TableBody>
-        </Table>
+          </TextField>
+        </Stack>
       </Paper>
-      <Button variant="contained" onClick={() => setDialogOpen(true)}>
-        Review open game
-      </Button>
+
+      {selectedGame && (
+        <Paper sx={{ p: 3 }}>
+          <Typography component="h3" variant="h3">
+            {selectedGame.state} · {selectedGame.currencyCode} {selectedGame.buyInAmount}/
+            {selectedGame.pointsPerBuyIn} points
+          </Typography>
+          <Table aria-label="Immediate game participants" sx={{ mt: 2 }}>
+            <TableHead>
+              <TableRow>
+                <TableCell>Join order</TableCell>
+                <TableCell>Participant</TableCell>
+                <TableCell>Host</TableCell>
+                <TableCell align="right">Action</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {selectedGame.participants.map(participant => (
+                <TableRow key={participant.id}>
+                  <TableCell>{participant.joinOrder}</TableCell>
+                  <TableCell>{participant.displayName}</TableCell>
+                  <TableCell>{participant.isHost ? 'Yes' : 'No'}</TableCell>
+                  <TableCell align="right">
+                    {selectedGame.state === 'Active' && (
+                      <Stack direction="row" spacing={1} sx={{ justifyContent: 'flex-end' }}>
+                        <Button
+                          size="small"
+                          onClick={() => setHost(participant.isHost ? null : participant.id)}
+                          disabled={busy}
+                        >
+                          {participant.isHost ? 'Clear host' : 'Set host'}
+                        </Button>
+                        <Button
+                          size="small"
+                          onClick={() => removeParticipant(participant.id)}
+                          disabled={busy}
+                        >
+                          Remove
+                        </Button>
+                      </Stack>
+                    )}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+
+          {selectedGame.state === 'Active' && (
+            <Stack component="form" onSubmit={addParticipant} direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ mt: 2 }}>
+              <TextField
+                select
+                label="Profile"
+                value={participantId}
+                onChange={event => setParticipantId(event.target.value)}
+                disabled={busy || availableProfiles.length === 0}
+                helperText={availableProfiles.length === 0
+                  ? 'All group profiles are already in this game'
+                  : undefined}
+                sx={{ minWidth: 220 }}
+              >
+                {availableProfiles.map(profile => (
+                  <MenuItem key={profile.id} value={profile.id}>{profile.displayName}</MenuItem>
+                ))}
+              </TextField>
+              <FormControlLabel
+                control={
+                  <Checkbox
+                    checked={makeHost}
+                    onChange={event => setMakeHost(event.target.checked)}
+                  />
+                }
+                label="Make this participant the host"
+              />
+              <Button
+                type="submit"
+                variant="outlined"
+                disabled={busy || !participantId || availableProfiles.length === 0}
+              >
+                Add participant
+              </Button>
+            </Stack>
+          )}
+
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ mt: 2 }}>
+            {selectedGame.state === 'Active' && (
+              <Button variant="contained" onClick={() => setDialogOpen(true)} disabled={busy}>
+                End game
+              </Button>
+            )}
+            {selectedGame.state === 'Finalized' && (
+              <Button variant="outlined" onClick={() => transition('reopen')} disabled={busy}>
+                Reopen game
+              </Button>
+            )}
+            {selectedGame.state !== 'Archived' && (
+              <Button variant="outlined" onClick={() => transition('archive')} disabled={busy}>
+                Archive game
+              </Button>
+            )}
+            {selectedGame.state === 'Archived' && (
+              <Button variant="outlined" onClick={() => transition('restore')} disabled={busy}>
+                Restore game
+              </Button>
+            )}
+          </Stack>
+        </Paper>
+      )}
+
       <ConfirmDialog
         open={dialogOpen}
-        title="Open synthetic game?"
-        description="This prototype demonstrates the confirmation pattern and does not create or authorize a game."
-        onCancel={cancelConfirmation}
-        onConfirm={confirmOpening}
+        title="End this game?"
+        description="At least two participants are required. Ending requires an explicit confirmation in this UI."
+        onCancel={() => setDialogOpen(false)}
+        onConfirm={() => transition('end')}
       />
     </Stack>
   )

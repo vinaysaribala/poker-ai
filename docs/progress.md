@@ -446,6 +446,35 @@ PR remains unmerged.
   behavior have not been verified for GRP-01. See the [review](reviews/GRP-01-review.md)
   and [learning notes](learning/GRP-01-group-settings-notes.md).
 
+## GAME-01 implementation evidence
+
+- **Status:** Complete — local acceptance evidence verified. Hosted CI and
+  production behavior were not verified and are not represented as complete.
+- **Artifacts:** Immediate-game application contracts/service/store, authorized
+  REST endpoints, EF lifecycle migration, OpenAPI/TypeScript contract and
+  [learning notes](learning/GAME-01-immediate-game-notes.md), including the
+  required lifecycle diagram and synthetic walkthrough.
+- **Acceptance:** AC-GAME-01 and TC-GAME-01 passed locally. Integration tests
+  cover valid and invalid transitions, role enforcement, scope isolation and
+  settings snapshots. The synthetic browser journey covers create, roster,
+  end and reload on desktop and phone.
+- **Automated evidence:**
+  - `dotnet test .\backend\Poker.slnx --configuration Release` — passed 50/50.
+  - `npm run test` — passed 61/61.
+  - `npm run test:e2e -- e2e/ux-02.spec.ts` — passed 12/12.
+  - Web typecheck and production build passed; generated contract check passed;
+    documentation checks passed for 75 files.
+- **User-attested evidence:** The user confirmed the browser UI was connected to
+  the local real API, used synthetic profiles, and verified roster and lifecycle
+  state after refresh. This is recorded as user-attested, not independently
+  observed.
+- **Review:** The latest [review record](reviews/GAME-01-review.md) revalidated
+  the acceptance criteria and records the user-attested real-API journey.
+- **Caveats:** Hosted CI and production behavior remain unverified. All
+  GAME-01-owned files now use UTF-8 without BOM and LF; the scoped formatter
+  check passes. The solution-wide format check remains red on an untouched
+  file, `backend/src/Poker.Api/Groups/GroupEndpoints.cs`.
+
 ## AI-assisted workflow configuration
 
 Shared mentor-led implementation and independent review procedures are in

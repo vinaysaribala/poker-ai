@@ -145,6 +145,8 @@ public sealed class GameConfiguration : IEntityTypeConfiguration<GameEntity>
         builder.Property(x => x.BuyInAmount).HasColumnType("numeric");
         builder.Property(x => x.PointsPerBuyIn);
         builder.Property(x => x.StartedAt).HasColumnType("timestamp with time zone");
+        builder.Property(x => x.EndedAt).HasColumnType("timestamp with time zone");
+        builder.Property(x => x.ArchivedFromState).HasConversion<short>();
         builder.Property(x => x.RowVersion)
             .IsConcurrencyToken()
             .ValueGeneratedNever();

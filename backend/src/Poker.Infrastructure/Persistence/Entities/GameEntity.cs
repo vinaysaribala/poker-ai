@@ -17,6 +17,8 @@ public sealed class GameEntity
     public decimal BuyInAmount { get; set; }
     public long PointsPerBuyIn { get; set; }
     public DateTimeOffset StartedAt { get; set; }
+    public DateTimeOffset? EndedAt { get; set; }
+    public GameState? ArchivedFromState { get; set; }
     public long RowVersion { get; set; } = 1;
     public PokerGroupEntity Group { get; set; } = null!;
 }

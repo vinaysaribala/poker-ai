@@ -15,7 +15,9 @@ using Poker.Infrastructure.Status;
 using Microsoft.EntityFrameworkCore;
 using Poker.Infrastructure.Persistence;
 using Poker.Application.Groups;
+using Poker.Application.Games;
 using Poker.Api.Groups;
+using Poker.Api.Games;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -113,6 +115,8 @@ builder.Services.AddScoped<IGroupMembershipStore, GroupMembershipStore>();
 builder.Services.AddScoped<IGroupMembershipService, GroupMembershipService>();
 builder.Services.AddScoped<IGroupStore, GroupStore>();
 builder.Services.AddScoped<IGroupService, GroupService>();
+builder.Services.AddScoped<IGameStore, GameStore>();
+builder.Services.AddScoped<IGameService, GameService>();
 builder.Services.AddDbContext<PokerDbContext>(options =>
 {
     options.UseNpgsql(builder.Configuration.GetConnectionString("PokerDatabase"));
@@ -244,6 +248,7 @@ var groups = app.MapGroup("/api/v1/groups")
     .RequireAuthorization();
 
 groups.MapGroupAdministration();
+groups.MapGameAdministration();
 
 groups.MapGet("/{groupId:guid}/access", async Task<IResult> (
     Guid groupId,

@@ -205,7 +205,14 @@ public sealed class FinancialEntryConfiguration : IEntityTypeConfiguration<Finan
         builder.Property(x => x.CorrelationId).HasMaxLength(128).IsRequired();
         builder.Property(x => x.RecordedAt).HasColumnType("timestamp with time zone");
         builder.HasIndex(x => new { x.GameId, x.ParticipantId, x.RecordedAt });
-        builder.HasIndex(x => new { x.ActorAccountId, x.IdempotencyKey }).IsUnique();
+        builder.HasIndex(x => new { x.ActorAccountId, x.IdempotencyKey })
+            .IsUnique()
+            .HasFilter("\"FinancialCommandId\" IS NULL");
+        builder.HasOne<FinancialCommandEntity>()
+            .WithMany()
+            .HasForeignKey(x => new { x.FinancialCommandId, x.GameId, x.ActorAccountId })
+            .HasPrincipalKey(x => new { x.Id, x.GameId, x.ActorAccountId })
+            .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(x => x.Game)
             .WithMany()
             .HasForeignKey(x => x.GameId)

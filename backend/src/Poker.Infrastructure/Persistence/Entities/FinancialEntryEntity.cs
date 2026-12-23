@@ -17,6 +17,7 @@ public sealed class FinancialEntryEntity
     public decimal MinorUnitAmount { get; set; }
     public long PointQuantity { get; set; }
     public string IdempotencyKey { get; set; } = "";
+    public Guid? FinancialCommandId { get; set; }
     public string CorrelationId { get; set; } = "";
     public Guid ActorAccountId { get; set; }
     public DateTimeOffset RecordedAt { get; set; }

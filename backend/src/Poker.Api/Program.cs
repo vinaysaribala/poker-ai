@@ -16,6 +16,7 @@ using Microsoft.EntityFrameworkCore;
 using Poker.Infrastructure.Persistence;
 using Poker.Application.Groups;
 using Poker.Application.Games;
+using Poker.Application.Financial;
 using Poker.Api.Groups;
 using Poker.Api.Games;
 using Poker.Api.Realtime;
@@ -133,6 +134,7 @@ builder.Services.AddScoped<IGroupStore, GroupStore>();
 builder.Services.AddScoped<IGroupService, GroupService>();
 builder.Services.AddScoped<IGameStore, GameStore>();
 builder.Services.AddScoped<IGameService, GameService>();
+builder.Services.AddScoped<IFinancialCommandTransaction, FinancialCommandTransaction>();
 builder.Services.AddSingleton<IRealtimeSubscriptionCoordinator, RealtimeSubscriptionCoordinator>();
 builder.Services.AddHostedService<RealtimeOutboxDispatcher>();
 builder.Services.AddDbContext<PokerDbContext>(options =>

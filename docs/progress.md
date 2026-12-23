@@ -9,6 +9,8 @@
   and production behavior remain unverified.
 - GAME-01 and REAL-01 are complete locally. Hosted CI, production,
   multi-instance scale-out and performance targets remain unverified.
+- TXN-01 is complete locally for the transaction foundation. LED-01 product
+  integration, SET-05 preview behavior and hosted CI remain unverified.
 - Approved decisions: D001–D147.
 - Business simulations: financial, expense distribution, rejoining/reversals, statistical reporting and payment optimization have been approved; outstanding simulation discrepancies: **0**.
 - Roadmap revised under the approved review package. CR-01–03, HR-01–08, MR-01–07 and LR-01–03 are addressed in planning. Implementation evidence is outstanding.
@@ -534,6 +536,74 @@ PR remains unmerged.
   group/game change, verify zero subsequent protected events, reconnect and
   confirm access is denied. This was user-reported, not independently observed;
   no trace or scenario-level artifacts were provided.
+
+## TXN-01 implementation evidence
+
+- **Status:** Complete locally. The server-side transaction foundation,
+  migration and synthetic end-to-end lost-response case passed completion
+  revalidation. No financial product endpoint or settlement proposal is
+  implemented by this task; hosted CI remains unverified.
+- **Local evidence:** The synthetic PostgreSQL suite covers same-version races,
+  scoped retry results and changed payloads, resource and membership
+  reauthorization, player self-entry boundaries, upgrade of a legacy entry,
+  and rollback on failure at each transaction write. It verifies one pending
+  logical outbox record after a simulated lost response, not live delivery.
+- **Checks:** `dotnet test .\backend\Poker.slnx -c Release --no-restore`
+  passed 70/70; scoped C# format verification passed. `dotnet ef migrations
+  has-pending-model-changes` reported none, and `python .\tools\check_docs.py`
+  passed 78 files. PostgreSQL migration tests use disposable databases.
+- **Local migration:** On 2026-12-22, EF applied
+  `20261222202056_Txn01FinancialCommands` to the local `poker_ai` application
+  database. Migration history, the command table, entry link, indexes and
+  foreign key were verified. This is not production or hosted evidence.
+- **Boundaries:** The game version is the future preview-invalidation token;
+  later consumers must enforce it. The executor relies on trusted handlers for
+  domain validation and resource reauthorization. No production migration,
+  hosted CI, provider or cloud verification is claimed.
+- **Approved review fixes:** TXN01-R01–R04 were addressed: new entries require
+  an active game, unsupported reversals fail closed, group-version writes are
+  included in failure injection, and the migration uses UTF-8 without BOM and
+  LF. The targeted transaction suite passed 20/20. The combined transaction,
+  game lifecycle and migration filter passed 47/47 using an isolated temporary
+  PostgreSQL container; the application database was untouched. Scoped
+  formatting passed for all 12 TXN-01 C# files. The
+  [independent revalidation](reviews/TXN-01-review.md) resolved all four
+  findings, with caveats.
+- **Completion check:** `dotnet test .\backend\Poker.slnx -c Release
+  --no-restore --filter 'FullyQualifiedName~FinancialCommandTransactionTests'`
+  passed 20/20 against a disposable PostgreSQL database. Scoped formatting,
+  EF model/migration consistency and the documentation check passed. The
+  local test simulates a lost response at the executor boundary and verifies
+  one pending outbox record; that check did not demonstrate the backlog's
+  end-to-end case. On 2026-12-22, a further run of the same filtered command
+  passed 20/20 using disposable databases on the local PostgreSQL instance.
+- **Synthetic end-to-end evidence:** A test-only HTTP endpoint on loopback
+  executes the real financial transaction, observes committed state from a
+  separate database connection, then aborts the first response. An identical
+  retry returns the stored result with one command, ledger entry, audit and
+  logical outbox event. The real dispatcher delivers that event to an
+  authenticated SignalR client; the production host does not expose the test
+  endpoint. Against disposable PostgreSQL 16, `dotnet test .\backend\Poker.slnx
+  -c Release --no-restore --filter
+  'FullyQualifiedName~FinancialCommandEndToEndTests|FullyQualifiedName~FinancialCommandTransactionTests|FullyQualifiedName~RealtimeApiTests'`
+  passed 24/24; an additional run of the final end-to-end test passed 1/1.
+  The disposable container was removed. This is local test-harness evidence,
+  not a product financial endpoint or hosted CI evidence.
+- **Final completion revalidation:** `dotnet test .\backend\Poker.slnx
+  -c Release --no-restore --filter
+  'FullyQualifiedName~FinancialCommand|FullyQualifiedName~GameLifecycle|FullyQualifiedName~Db01MigrationTests|FullyQualifiedName~RealtimeApiTests'`
+  passed 51/51 against a disposable PostgreSQL 16 container, which was
+  removed. Scoped formatting passed for all 13 task C# files; EF reported no
+  pending model changes; the documentation check passed 79 files. The
+  [review record](reviews/TXN-01-review.md) records AC-TXN-01, TC-TXN-01 and
+  the independently revalidated findings.
+- **Outstanding downstream verification:** LED-01 must check live
+  financial-command delivery, lost-response retry, persistence and realtime
+  client synchronization, retaining the TC-TXN-01 one-effect and
+  one-logical-event trace. SET-05 must check preview invalidation after a
+  financial change, stale confirmation rejection and preview regeneration.
+  Neither downstream product integration check has passed. The synthetic
+  TXN-01 test does not substitute for LED-01's actual financial workflow.
 
 ## AI-assisted workflow configuration
 

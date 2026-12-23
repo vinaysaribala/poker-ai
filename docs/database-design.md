@@ -126,6 +126,32 @@ notifications and clients refetch authoritative REST state rather than
 applying event payloads as state. The migration and dispatcher do not establish
 multi-instance coordination or production retention/monitoring behavior.
 
+## TXN-01 financial command foundation
+
+`Txn01FinancialCommands` adds scoped command keys, request fingerprints,
+stored results and links from financial entries to commands. The transaction
+reauthorizes before replay, advances the game version conditionally, appends
+entries and audit, and records the result and realtime outbox before commit.
+The game version is the invalidation token; settlement proposals do not yet
+exist and their version checks remain future work.
+New financial writes require an active game; authorized retries may return an
+already committed result after archival. Reversal commands are unsupported
+until original-entry linkage can be validated.
+
+The command executor is a server-side foundation, not a financial API. Its
+trusted handlers must reauthorize every affected resource on replay, validate
+domain rules, fingerprint every effect-relevant request field using stable
+versioned request/result contracts, and stage only
+ledger entries without saving, publishing or making external calls. A fresh
+database context is required. Realtime delivery remains at-least-once.
+
+Existing unlinked entries retain their original actor/key uniqueness. A legacy
+key cannot be reused by a new command. New entries link to their command and
+may share its key within that command or across game scopes. Downgrading after
+such entries exist may fail because the old unique index cannot represent them;
+the failed PostgreSQL migration rolls back. Do not delete financial history to
+force a downgrade; recovery requires a separately reviewed plan.
+
 ## Privacy and retention
 
 Keep contact fields optional until needed, scope them to authorized users, and avoid returning them in unrelated APIs. Store training media outside the relational database only after explicit consent. Link each retained image to a purpose, consent record, access policy, retention deadline, and deletion workflow. Default image processing is transient.

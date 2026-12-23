@@ -70,6 +70,58 @@ namespace Poker.Infrastructure.Persistence.Migrations
                     b.ToTable("audit_events", (string)null);
                 });
 
+            modelBuilder.Entity("Poker.Infrastructure.Persistence.Entities.FinancialCommandEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ActorAccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Fingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid>("GameId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("GroupId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("IdempotencyKey")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("ResultJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<long>("ResultVersion")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActorAccountId");
+
+                    b.HasIndex("GameId", "GroupId");
+
+                    b.HasIndex("GroupId", "GameId", "ActorAccountId", "IdempotencyKey")
+                        .IsUnique();
+
+                    b.ToTable("financial_commands", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_financial_commands_result_size", "length(\"ResultJson\") <= 32768");
+
+                            t.HasCheckConstraint("CK_financial_commands_version", "\"ResultVersion\" > 0");
+                        });
+                });
+
             modelBuilder.Entity("Poker.Infrastructure.Persistence.Entities.FinancialEntryEntity", b =>
                 {
                     b.Property<Guid>("Id")
@@ -86,6 +138,9 @@ namespace Poker.Infrastructure.Persistence.Migrations
 
                     b.Property<int>("EntryType")
                         .HasColumnType("integer");
+
+                    b.Property<Guid?>("FinancialCommandId")
+                        .HasColumnType("uuid");
 
                     b.Property<Guid>("GameId")
                         .HasColumnType("uuid");
@@ -110,9 +165,12 @@ namespace Poker.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("ActorAccountId", "IdempotencyKey")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("\"FinancialCommandId\" IS NULL");
 
                     b.HasIndex("ParticipantId", "GameId");
+
+                    b.HasIndex("FinancialCommandId", "GameId", "ActorAccountId");
 
                     b.HasIndex("GameId", "ParticipantId", "RecordedAt");
 
@@ -457,6 +515,22 @@ namespace Poker.Infrastructure.Persistence.Migrations
                     b.Navigation("TargetGroup");
                 });
 
+            modelBuilder.Entity("Poker.Infrastructure.Persistence.Entities.FinancialCommandEntity", b =>
+                {
+                    b.HasOne("Poker.Infrastructure.Persistence.Entities.UserAccountEntity", null)
+                        .WithMany()
+                        .HasForeignKey("ActorAccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Poker.Infrastructure.Persistence.Entities.GameEntity", null)
+                        .WithMany()
+                        .HasForeignKey("GameId", "GroupId")
+                        .HasPrincipalKey("Id", "GroupId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Poker.Infrastructure.Persistence.Entities.FinancialEntryEntity", b =>
                 {
                     b.HasOne("Poker.Infrastructure.Persistence.Entities.UserAccountEntity", "ActorAccount")
@@ -477,6 +551,12 @@ namespace Poker.Infrastructure.Persistence.Migrations
                         .HasPrincipalKey("Id", "GameId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("Poker.Infrastructure.Persistence.Entities.FinancialCommandEntity", null)
+                        .WithMany()
+                        .HasForeignKey("FinancialCommandId", "GameId", "ActorAccountId")
+                        .HasPrincipalKey("Id", "GameId", "ActorAccountId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("ActorAccount");
 

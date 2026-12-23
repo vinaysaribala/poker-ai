@@ -256,6 +256,7 @@ This backlog is a planning artifact, not authorization to start implementation. 
 
 ### TXN-01 — Establish the financial command transaction
 
+- **Status:** Complete locally — transaction foundation and synthetic end-to-end lost-response acceptance revalidated; hosted CI remains unverified.
 - **Feature / requirements / decisions:** FR-09, FR-12, NFR-02, NFR-08, D009, D031, D051, D142 TECH-03/04/07.
 - **Description / deliverables:** Use one PostgreSQL transaction for conditional game version advance, ledger, audit, invalidation, scoped idempotency key, request fingerprint, result and outbox. Reauthorize retries. Publish committed events only.
 - **Components:** Fingerprint, scope and version checks, race child inserts and inject failures at each write.
@@ -265,6 +266,7 @@ This backlog is a planning artifact, not authorization to start implementation. 
 - **Security:** Enforce actor and group scope, minimize audit data and exercise denied operations.
 - **Learning:** Fingerprint, scope and version checks.
 - **Azure:** Local synthetic checks first. Provider use remains gated.
+- **Downstream integration verification:** The TXN-01 test-only endpoint does not implement a product financial command. LED-01 must verify its actual financial-command delivery, lost-response retry, database persistence and realtime client synchronization. SET-05 must verify preview invalidation after financial changes, stale confirmation rejection and preview regeneration. These downstream checks are outstanding, not passed.
 - **DoD:** Common checks plus reproducible evidence for race child inserts and inject failures at each write and the end-to-end case below.
 
 ### MNY-01 — Allocate exact balances in minor units
@@ -290,6 +292,7 @@ This backlog is a planning artifact, not authorization to start implementation. 
 - **Security:** authorization, idempotency, append-only audit, server-side validation.
 - **Learning:** money/value objects, decimal arithmetic, transaction design.
 - **Azure:** $0 local.
+- **Outstanding integration verification:** Exercise live financial-command delivery, a lost-response retry, persisted database effects and realtime client synchronization. Retain the link to TC-TXN-01 and its one-effect, one-logical-event requirement; this verification has not passed.
 - **Issue / branch:** `[LED-01] Implement buy-ins and point validation`; `feat/led-01-buyins`.
 - **DoD:** common DoD plus approved fixtures passing.
 
@@ -472,6 +475,7 @@ This backlog is a planning artifact, not authorization to start implementation. 
 - **Security:** strong authorization, audit, confirmation binding and privacy review.
 - **Learning:** optimistic concurrency, idempotency, human-in-the-loop financial control.
 - **Azure:** $0 local.
+- **Outstanding integration verification:** After a financial change, verify settlement-preview invalidation, rejection of stale confirmation and regeneration of the preview. This verification has not passed.
 - **Issue / branch:** `[SET-05] Add reviewed settlement finalization`; `feat/set-05-confirmation`.
 - **DoD:** common DoD plus concurrent/stale confirmation proof.
 

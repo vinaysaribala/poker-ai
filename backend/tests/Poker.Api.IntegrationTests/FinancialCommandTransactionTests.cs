@@ -4,8 +4,10 @@ using Npgsql;
 using Poker.Application.Authorization;
 using Poker.Application.Financial;
 using Poker.Domain.Authorization;
+using Poker.Domain.Financial;
 using Poker.Infrastructure.Persistence;
 using Poker.Infrastructure.Persistence.Entities;
+using System.Text.Json;
 
 namespace Poker.Api.IntegrationTests;
 
@@ -528,10 +530,11 @@ public sealed class FinancialCommandTransactionTests : IAsyncLifetime
     public async Task UpgradePreservesLegacyEntriesAndRejectsLegacyKeyReuse()
     {
         await using var setup = CreateContext();
-        await setup.Database.MigrateAsync("20261222181230_Real01Realtime");
         var actor = await SeedAccountAsync(setup);
         var group = await SeedGroupAsync(setup, actor);
         var (game, participant) = await SeedGameAsync(setup, group, actor);
+        // Seed with the current EF model before dropping columns absent from REAL-01.
+        await setup.Database.MigrateAsync("20261222181230_Real01Realtime");
         var entryId = Guid.NewGuid();
         var now = DateTimeOffset.UtcNow;
         const string key = "legacy-synthetic-key";
@@ -549,6 +552,7 @@ public sealed class FinancialCommandTransactionTests : IAsyncLifetime
         var legacy = await setup.FinancialEntries.SingleAsync();
         Assert.Equal(entryId, legacy.Id);
         Assert.Null(legacy.FinancialCommandId);
+        Assert.False(legacy.HasHalfMinorUnit);
 
         await using var db = CreateContext();
         var result = await new FinancialCommandTransaction(db)
@@ -733,6 +737,104 @@ public sealed class FinancialCommandTransactionTests : IAsyncLifetime
         Assert.Empty(await setup.RealtimeOutbox
             .Where(item => item.GroupId == group.Id)
             .ToArrayAsync());
+    }
+
+    [Fact]
+    public async Task Mny01OverflowRollsBackTheFinancialCommand()
+    {
+        await using var setup = CreateContext();
+        var actor = await SeedAccountAsync(setup);
+        var group = await SeedGroupAsync(setup, actor);
+        var (game, participant) = await SeedGameAsync(setup, group, actor);
+        var scope = Scope(actor, group, game);
+        await using var db = CreateContext();
+        var transaction = new FinancialCommandTransaction(db);
+
+        await Assert.ThrowsAsync<OverflowException>(() => transaction.ExecuteAsync(
+            scope,
+            new SyntheticRequest("mny01-overflow", 1),
+            (_, _) => Task.FromResult(true),
+            (accountId, _, _) =>
+            {
+                db.FinancialEntries.Add(new FinancialEntryEntity
+                {
+                    Id = Guid.NewGuid(),
+                    GameId = game.Id,
+                    ParticipantId = participant.Id,
+                    EntryType = FinancialEntryType.BuyIn,
+                    MinorUnitAmount = 1,
+                    ActorAccountId = accountId,
+                    CorrelationId = "mny01-overflow",
+                    RecordedAt = DateTimeOffset.UtcNow,
+                });
+                SettlementMoney.Allocate(
+                [
+                    new(Guid.NewGuid(), 1, -100_000_000_000, 0),
+                    new(Guid.NewGuid(), 2, 100_000_000_000, 0),
+                ], 100_000m, 2, 2);
+                return Task.FromResult(new SyntheticResult(Guid.NewGuid(), "unexpected"));
+            },
+            CancellationToken.None));
+
+        setup.ChangeTracker.Clear();
+        Assert.Equal(game.RowVersion, (await setup.Games.SingleAsync()).RowVersion);
+        Assert.Equal(group.RealtimeVersion, (await setup.Groups.SingleAsync()).RealtimeVersion);
+        Assert.Empty(await setup.FinancialCommands.ToArrayAsync());
+        Assert.Empty(await setup.FinancialEntries.ToArrayAsync());
+        Assert.Empty(await setup.AuditEvents.ToArrayAsync());
+        Assert.Empty(await setup.RealtimeOutbox.ToArrayAsync());
+    }
+
+    [Theory]
+    [InlineData(-9_999_999_999_999_999)]
+    [InlineData(9_999_999_999_999_999)]
+    public async Task Mny01MinorUnitsAndSyntheticResultRoundTripThroughPostgres(long minorUnits)
+    {
+        await using var setup = CreateContext();
+        var actor = await SeedAccountAsync(setup);
+        var group = await SeedGroupAsync(setup, actor);
+        var (game, participant) = await SeedGameAsync(setup, group, actor);
+        var allocation = SettlementMoney.Allocate(
+        [
+            new(participant.Id, 1, 0, minorUnits),
+            new(Guid.NewGuid(), 2, 0, -minorUnits),
+        ], 10m, 2, 200);
+        var scope = Scope(actor, group, game) with
+        {
+            Operation = GroupOperation.MakeFinancialAdjustments,
+            CommandType = "synthetic-mny01-storage",
+        };
+        await using var db = CreateContext();
+        var transaction = new FinancialCommandTransaction(db);
+        var committed = await transaction.ExecuteAsync(
+            scope,
+            new SyntheticRequest("mny01-exact-storage", 1),
+            (_, _) => Task.FromResult(true),
+            (accountId, _, _) =>
+            {
+                db.FinancialEntries.Add(new FinancialEntryEntity
+                {
+                    Id = Guid.NewGuid(),
+                    GameId = game.Id,
+                    ParticipantId = participant.Id,
+                    EntryType = FinancialEntryType.Adjustment,
+                    MinorUnitAmount = allocation[0].MinorUnits,
+                    ActorAccountId = accountId,
+                    CorrelationId = "mny01-storage",
+                    RecordedAt = DateTimeOffset.UtcNow,
+                });
+                return Task.FromResult(SyntheticMoneyDto.FromMinorUnits("USD", allocation[0].MinorUnits));
+            },
+            CancellationToken.None);
+
+        Assert.Equal(FinancialCommandStatus.Succeeded, committed.Status);
+        setup.ChangeTracker.Clear();
+        var entry = await setup.FinancialEntries.SingleAsync();
+        var command = await setup.FinancialCommands.SingleAsync();
+        var storedResult = JsonSerializer.Deserialize<SyntheticMoneyDto>(command.ResultJson);
+        Assert.Equal((decimal)minorUnits, entry.MinorUnitAmount);
+        Assert.Equal(SyntheticMoneyDto.FromMinorUnits("USD", minorUnits), storedResult);
+        Assert.Equal(storedResult, committed.Value);
     }
 
     private PokerDbContext CreateContext(params IInterceptor[] interceptors)

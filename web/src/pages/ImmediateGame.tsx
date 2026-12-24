@@ -8,6 +8,7 @@ import {
   Stack,
   Table,
   TableBody,
+  TableContainer,
   TableCell,
   TableHead,
   TableRow,
@@ -17,6 +18,8 @@ import {
 import type { components } from '../../../contracts/generated/poker-api-v1'
 import { getAuthSession, type AuthSession } from '../auth/authClient'
 import { readAuthConfig } from '../auth/authConfig'
+import { BuyInPanel } from './BuyInPanel'
+import { ReturnsPanel } from './ReturnsPanel'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { StatusAlert } from '../components/StatusAlert'
 import { connectRealtime, type RealtimeConnection } from '../realtime/realtimeClient'
@@ -25,14 +28,15 @@ type Group = components['schemas']['GroupSettings']
 type Profile = components['schemas']['GroupProfile']
 type Game = components['schemas']['GameView']
 
-function mergeGames(previous: Game[], incoming: Game[]): Game[] {
+function mergeGames(previous: Game[], incoming: Game[], createdDuringRead?: string): Game[] {
   const existing = new Map(previous.map(game => [game.id, game]))
   const merged = incoming.map(game => {
     const current = existing.get(game.id)
     existing.delete(game.id)
     return current && current.rowVersion > game.rowVersion ? current : game
   })
-  return [...merged, ...existing.values()]
+  const created = createdDuringRead && existing.get(createdDuringRead)
+  return created ? [created, ...merged] : merged
 }
 
 function mergeGame(previous: Game[], incoming: Game): Game[] {
@@ -40,6 +44,8 @@ function mergeGame(previous: Game[], incoming: Game): Game[] {
   return previous.map(game => game.id === incoming.id && game.rowVersion <= incoming.rowVersion
     ? incoming : game)
 }
+
+class Forbidden extends Error {}
 
 async function request<T>(
   session: AuthSession,
@@ -67,9 +73,14 @@ async function request<T>(
     throw new Error('The API could not be reached. Check the API connection and try again.')
   }
   if (!response.ok) {
-    if (response.status === 400) throw new Error('Check the values and try again.')
+    if (response.status === 400) {
+      const problem = await response.json().catch(() => null)
+      throw new Error(problem?.errors?.settlement?.[0] ?? 'Check the values and try again.')
+    }
     if (response.status === 401) throw new Error('Your API session is not valid. Sign in again.')
-    if (response.status === 403) throw new Error('You are not authorized for this game operation.')
+    if (response.status === 403) throw new Forbidden('You are not authorized for this game operation.')
+    if (response.status === 409 && method === 'DELETE')
+      throw new Error('Reload the game. A participant with recorded entries cannot be deleted.')
     if (response.status === 409) throw new Error('The game changed elsewhere. Reload and try again.')
     throw new Error('The API request failed.')
   }
@@ -111,6 +122,7 @@ export function ImmediateGame({ groupName }: ImmediateGameProps) {
   const [makeHost, setMakeHost] = useState(false)
   const [dialogOpen, setDialogOpen] = useState(false)
   const sessionGeneration = useRef(0)
+  const lastCreated = useRef('')
   const selectedGameIdRef = useRef('')
   const realtimeRef = useRef<RealtimeConnection | null>(null)
 
@@ -175,16 +187,25 @@ export function ImmediateGame({ groupName }: ImmediateGameProps) {
     function refreshGroupData() {
       const refresh = refreshQueue.then(async () => {
         if (!active || scopedGeneration !== sessionGeneration.current) return
-        const [currentGroups, currentProfiles, currentGames] = await Promise.all([
+        const beforeRead = lastCreated.current
+        const [currentGroups, currentGames] = await Promise.all([
           request<Group[]>(currentSession, '/api/v1/groups/'),
-          request<Profile[]>(currentSession, `/api/v1/groups/${selectedGroupId}/profiles`),
           request<Game[]>(currentSession, `/api/v1/groups/${selectedGroupId}/games`),
         ])
         if (!active || scopedGeneration !== sessionGeneration.current) return
         setGroups(currentGroups)
-        setProfiles(currentProfiles)
-        setGames(previous => mergeGames(previous, currentGames))
-        setSelectedGameId(previous => previous || currentGames[0]?.id || '')
+        const created = beforeRead !== lastCreated.current ? lastCreated.current : undefined
+        setGames(previous => mergeGames(previous, currentGames, created))
+        setSelectedGameId(previous => previous === created || currentGames.some(game => game.id === previous)
+          ? previous : currentGames[0]?.id ?? '')
+        // The organizer directory is optional for the player-facing game.
+        try {
+          const profiles = await request<Profile[]>(currentSession, `/api/v1/groups/${selectedGroupId}/profiles`)
+          if (active && scopedGeneration === sessionGeneration.current) setProfiles(profiles)
+        } catch (failure) {
+          if (active && scopedGeneration === sessionGeneration.current) setProfiles([])
+          if (!(failure instanceof Forbidden)) throw failure
+        }
       })
       refreshQueue = refresh.catch(() => {})
       return refresh
@@ -286,6 +307,7 @@ export function ImmediateGame({ groupName }: ImmediateGameProps) {
         },
       )
       if (!isCurrent()) return
+      lastCreated.current = created.id
       setGames(previous => mergeGame(previous, created))
       setSelectedGameId(created.id)
       setNotice('Immediate game created.')
@@ -294,6 +316,7 @@ export function ImmediateGame({ groupName }: ImmediateGameProps) {
 
   async function transition(operation: 'end' | 'reopen' | 'archive' | 'restore') {
     if (!session || !selectedGroupId || !selectedGame) return
+    setDialogOpen(false)
     await perform(async isCurrent => {
       const updated = await request<Game>(
         session,
@@ -304,7 +327,6 @@ export function ImmediateGame({ groupName }: ImmediateGameProps) {
       if (!isCurrent()) return
       setGames(previous => mergeGame(previous, updated))
       setNotice(`Game ${operation}ed.`)
-      setDialogOpen(false)
     })
   }
 
@@ -425,45 +447,59 @@ export function ImmediateGame({ groupName }: ImmediateGameProps) {
             {selectedGame.state} · {selectedGame.currencyCode} {selectedGame.buyInAmount}/
             {selectedGame.pointsPerBuyIn} points
           </Typography>
-          <Table aria-label="Immediate game participants" sx={{ mt: 2 }}>
-            <TableHead>
-              <TableRow>
-                <TableCell>Join order</TableCell>
-                <TableCell>Participant</TableCell>
-                <TableCell>Host</TableCell>
-                <TableCell align="right">Action</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {selectedGame.participants.map(participant => (
-                <TableRow key={participant.id}>
-                  <TableCell>{participant.joinOrder}</TableCell>
-                  <TableCell>{participant.displayName}</TableCell>
-                  <TableCell>{participant.isHost ? 'Yes' : 'No'}</TableCell>
-                  <TableCell align="right">
-                    {selectedGame.state === 'Active' && (
-                      <Stack direction="row" spacing={1} sx={{ justifyContent: 'flex-end' }}>
-                        <Button
-                          size="small"
-                          onClick={() => setHost(participant.isHost ? null : participant.id)}
-                          disabled={busy}
-                        >
-                          {participant.isHost ? 'Clear host' : 'Set host'}
-                        </Button>
-                        <Button
-                          size="small"
-                          onClick={() => removeParticipant(participant.id)}
-                          disabled={busy}
-                        >
-                          Remove
-                        </Button>
-                      </Stack>
-                    )}
-                  </TableCell>
+          {session && <BuyInPanel key={JSON.stringify(['buy-ins', session.accountKey, selectedGame.groupId, selectedGame.id])} game={selectedGame} session={session}
+            onGame={updated => {
+              if (updated.groupId === selectedGroupId)
+                setGames(previous => previous.map(game => game.id === updated.id &&
+                  game.rowVersion <= updated.rowVersion ? updated : game))
+            }} />}
+          {session && <ReturnsPanel key={JSON.stringify(['returns', session.accountKey, selectedGame.groupId, selectedGame.id])} game={selectedGame} session={session}
+            onGame={updated => {
+              if (updated.groupId === selectedGroupId)
+                setGames(previous => previous.map(game => game.id === updated.id &&
+                  game.rowVersion <= updated.rowVersion ? updated : game))
+            }} />}
+          <TableContainer>
+            <Table aria-label="Immediate game participants" sx={{ mt: 2 }}>
+              <TableHead>
+                <TableRow>
+                  <TableCell>Join order</TableCell>
+                  <TableCell>Participant</TableCell>
+                  <TableCell>Host</TableCell>
+                  <TableCell align="right">Action</TableCell>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHead>
+              <TableBody>
+                {selectedGame.participants.map(participant => (
+                  <TableRow key={participant.id}>
+                    <TableCell>{participant.joinOrder}</TableCell>
+                    <TableCell>{participant.displayName}</TableCell>
+                    <TableCell>{participant.isHost ? 'Yes' : 'No'}</TableCell>
+                    <TableCell align="right">
+                      {selectedGame.state === 'Active' && (
+                        <Stack direction="row" spacing={1} sx={{ justifyContent: 'flex-end' }}>
+                          <Button
+                            size="small"
+                            onClick={() => setHost(participant.isHost ? null : participant.id)}
+                            disabled={busy}
+                          >
+                            {participant.isHost ? 'Clear host' : 'Set host'}
+                          </Button>
+                          <Button
+                            size="small"
+                            onClick={() => removeParticipant(participant.id)}
+                            disabled={busy}
+                          >
+                            Remove
+                          </Button>
+                        </Stack>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
 
           {selectedGame.state === 'Active' && (
             <Stack component="form" onSubmit={addParticipant} direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ mt: 2 }}>

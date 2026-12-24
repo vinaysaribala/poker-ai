@@ -152,6 +152,15 @@ such entries exist may fail because the old unique index cannot represent them;
 the failed PostgreSQL migration rolls back. Do not delete financial history to
 force a downgrade; recovery requires a separately reviewed plan.
 
+## Buy-in precision (LED-01)
+
+Game.BuyInCapHalves stores the optional participant limit in half-buy-ins.
+For a BuyIn, twice MinorUnitAmount plus one when HasHalfMinorUnit is true
+gives the exact number of half-minor units. Existing entries default to
+false. Read both fields for monetary amounts. Whole points remain authoritative
+for issued totals. The migration refuses a downgrade that would discard
+configured caps or fractional amounts.
+
 ## Privacy and retention
 
 Keep contact fields optional until needed, scope them to authorized users, and avoid returning them in unrelated APIs. Store training media outside the relational database only after explicit consent. Link each retained image to a purpose, consent record, access policy, retention deadline, and deletion workflow. Default image processing is transient.

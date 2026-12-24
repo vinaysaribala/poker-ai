@@ -138,6 +138,7 @@ builder.Services.AddScoped<IGameService, GameService>();
 builder.Services.AddScoped<IFinancialCommandTransaction, FinancialCommandTransaction>();
 builder.Services.AddSingleton<IRealtimeSubscriptionCoordinator, RealtimeSubscriptionCoordinator>();
 builder.Services.AddHostedService<RealtimeOutboxDispatcher>();
+builder.Services.AddScoped<IReturns, GameStore>();
 builder.Services.AddDbContext<PokerDbContext>(options =>
 {
     options.UseNpgsql(builder.Configuration.GetConnectionString("PokerDatabase"));
@@ -404,6 +405,8 @@ groups.MapDelete("/{groupId:guid}/membership", async Task<IResult> (
     .Produces(StatusCodes.Status403Forbidden)
     .Produces(StatusCodes.Status404NotFound)
     .Produces(StatusCodes.Status409Conflict);
+
+groups.MapReturns();
 
 app.MapHub<GameRealtimeHub>("/hubs/realtime")
     .RequireAuthorization();

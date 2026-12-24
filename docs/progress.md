@@ -9,8 +9,11 @@
   and production behavior remain unverified.
 - GAME-01 and REAL-01 are complete locally. Hosted CI, production,
   multi-instance scale-out and performance targets remain unverified.
-- TXN-01 is complete locally for the transaction foundation. LED-01 product
-  integration, SET-05 preview behavior and hosted CI remain unverified.
+- TXN-01 is complete locally for the transaction foundation. LED-01 is
+  component-ready for downstream work; final acceptance awaits T10 reversal/replay
+  evidence with LED-03 and hosted CI. LED-02 returns passed focused local tests;
+  its final T10 reversal/replay integration and hosted CI remain pending.
+  SET-05 preview behavior remains unverified.
 - Approved decisions: D001–D147.
 - Business simulations: financial, expense distribution, rejoining/reversals, statistical reporting and payment optimization have been approved; outstanding simulation discrepancies: **0**.
 - Roadmap revised under the approved review package. CR-01–03, HR-01–08, MR-01–07 and LR-01–03 are addressed in planning. Implementation evidence is outstanding.
@@ -597,13 +600,164 @@ PR remains unmerged.
   pending model changes; the documentation check passed 79 files. The
   [review record](reviews/TXN-01-review.md) records AC-TXN-01, TC-TXN-01 and
   the independently revalidated findings.
-- **Outstanding downstream verification:** LED-01 must check live
-  financial-command delivery, lost-response retry, persistence and realtime
-  client synchronization, retaining the TC-TXN-01 one-effect and
-  one-logical-event trace. SET-05 must check preview invalidation after a
-  financial change, stale confirmation rejection and preview regeneration.
-  Neither downstream product integration check has passed. The synthetic
-  TXN-01 test does not substitute for LED-01's actual financial workflow.
+- **Downstream verification:** [LED-01](#led-01-implementation-evidence) passed
+  the product command retry and realtime check locally. SET-05 still needs
+  preview invalidation, stale confirmation rejection and preview regeneration.
+
+## MNY-01 implementation evidence
+
+- **Status:** In progress. The server-side exact conversion and signed
+  largest-remainder calculation are implemented. TC-MNY-01's REC-01 USD/INR
+  preview comparison remains mandatory and unverified. The roadmap now
+  distinguishes the MNY-01 component-ready prerequisite from task completion;
+  the component-ready gate passed independent revalidation.
+- **Calculation:** Corrected points and expense net amounts must separately
+  reconcile before conversion. Integer numerators preserve repeating ratios;
+  mathematical floors and original join order determine remainder recipients.
+  Final amounts are checked against the existing PostgreSQL minor-unit range.
+  Expense splits and proportional point adjustments remain separate policies.
+- **Checks:** `dotnet test .\backend\Poker.slnx -c Release --no-restore
+  --filter 'FullyQualifiedName~SettlementMoneyTests|FullyQualifiedName~FinancialCommandTransactionTests'`
+  passed 39/39 using a disposable PostgreSQL 16 container, which was removed.
+  Tests include T14, repeating ratios, scales zero/two/three, overflow rollback,
+  exact PostgreSQL boundary storage and synthetic .NET JSON round trips.
+- **Approved R01/R02 fixes:** The same focused command passed 43/43 against
+  disposable PostgreSQL 16, which was removed. Independent known-total
+  component cases cover USD and INR; the test-only string DTO round-trips both
+  signed storage boundaries through Node.js `BigInt` and JSON. Scoped C#
+  formatting and the documentation check passed.
+- **Component-ready revalidation:** The [independent review](reviews/MNY-01-review.md)
+  resolved R01 and R02, passed AC-MNY-01 and the component gate, and reported
+  43/43 focused and 99/99 full backend tests. A subsequent focused rerun passed
+  43/43 against disposable PostgreSQL 16, which was removed. The gate can
+  satisfy the MNY-01 prerequisite for dependent tasks; their other prerequisites
+  still apply. Final completion remains blocked on TC-MNY-01's actual REC-01
+  USD/INR preview comparisons.
+- **Boundaries:** No production financial endpoint, settlement preview, audit
+  consumer or production money DTO was added. The new JSON interoperability
+  checks use a synthetic DTO; production browser interoperability and
+  precision-safe production transport remain unverified. No hosted CI or
+  production database behavior is claimed.
+
+## LED-01 implementation evidence
+
+2026-12-24. The [independent revalidation](reviews/LED-01-review.md) passed the
+component-ready gate and resolved LED01-R01 through LED01-R05 for the reported
+cases. Final acceptance remains pending T10 reversal/replay verification with
+LED-03 and hosted CI.
+See [buy-in learning notes](learning/LED-01-buy-ins.md).
+
+- AC-LED-01 / TC-LED-01 (T10 cap and T14 component checks) cover even ratios, exact half purchases,
+  input limits, cap boundaries, authorization, settings lock, simultaneous
+  writes and PostgreSQL precision including INR 0.005.
+- TC-TXN-01 passed on the product endpoint. BuyInLostHttpResponseProducesOneDurableEffectAndOneRealtimeRefresh
+  interrupted the HTTP response after commit, replayed the original request
+  and verified a single command, ledger entry, audit and outbox event.
+  An authorized SignalR client received the matching event and refreshed totals.
+- `dotnet test backend/Poker.slnx -c Release --no-restore` passed 105/105 on
+  disposable PostgreSQL. EF reported no pending model changes.
+  `dotnet format backend/Poker.slnx --verify-no-changes --no-restore --include $files`
+  passed for the 15 LED-01 C# files.
+- `npm.cmd --prefix contracts/typescript run check` passed. In web,
+  `npm.cmd run typecheck`, `npm.cmd run lint` and `npm.cmd run build` passed
+  with Fast Refresh and bundle size warnings. One GroupSettings test failed
+  on a full run. `npm.cmd run test -- --maxWorkers=3` passed 69/69.
+- Against local Vite, `node node_modules/@playwright/test/cli.js test`
+  passed 27/28 including both LED-01 simulated API browser cases. The
+  desktop UX-03 regression failed once. Rerunning with
+  `ux-03.spec.ts --project=desktop --workers=1` passed all four tests.
+
+### Component-ready independent revalidation
+
+- `dotnet test .\backend\Poker.slnx -c Release --no-restore --filter
+  'FullyQualifiedName~BuyIn|FullyQualifiedName~SettlementMoneyTests|FullyQualifiedName~GameLifecycleApiTests|FullyQualifiedName~GroupSubscriptionsDeliverChangesAndRevokeLiveAndReconnectAccess'`
+  passed 28/28 against disposable PostgreSQL 16, removed afterward.
+- From `web`, `node .\node_modules\@playwright\test\cli.js test
+  led-01.spec.ts --workers=1` passed 2/2 on desktop and phone, including tab
+  closure, recovery with the same idempotency key and payload, denied retry
+  and eventual confirmation.
+- `npm.cmd --prefix .\web run typecheck` passed;
+  `npm.cmd --prefix .\web run test -- --maxWorkers=3` passed 70/70;
+  `npm.cmd --prefix .\contracts\typescript run check` passed.
+- `python tools\check_docs.py` passed (83 files), and `git diff --check`
+  reported no whitespace errors. The complete backend suite, hosted CI and
+  production behavior were not rerun.
+- **Gate:** Local buy-in rules, precision, persistence, authorization,
+  concurrency/idempotency, retry recovery and realtime refresh are independently
+  verified. LED-02 and LED-03 may use this prerequisite. T10 reversal/replay
+  remains unverified until LED-03 integration, so LED-01 is not complete.
+
+## LED-02 implementation evidence
+
+- **Status:** In progress. Return commands accept exact whole points or buy-in
+  units that convert to whole points. Whole points are authoritative; explicit
+  zero is stored as a return entry. Returns are not limited by purchases or
+  total game issuance. The D085 cumulative per-player limit is enforced. The
+  return read model distinguishes no entry from an explicitly recorded zero,
+  and the UI requires deliberate input rather than defaulting to zero. Drafts
+  are cleared on participant changes and after successful recording.
+- **API and persistence:** `GET` returns authorized participant return totals;
+  each total carries `hasRecordedReturn`, so zero points do not imply an
+  explicit zero entry.
+  `POST` applies the current version and idempotency key through the shared
+  financial command transaction. Ledger, audit, game version and realtime
+  outbox changes commit atomically. The pre-existing `Return` entry type
+  required no migration.
+- **Verification:** `dotnet build .\backend\Poker.slnx -c Release --no-restore`
+  succeeded with 0 warnings and 0 errors. `dotnet test
+  .\backend\Poker.slnx -c Release --no-restore --filter
+  'FullyQualifiedName~Return|FullyQualifiedName~ApiContractTests'` passed 24/24
+  against disposable PostgreSQL 16, removed afterward. Coverage includes 850
+  returned against 400 issued to a participant, 1,700 returned against 1,500
+  issued game-wide, exact/inexact conversion, zero, numeric limits, access
+  scope, duplicate replay, competing versions and finalization blocked until
+  settlement.
+- The `ReturnsPanel` tests verify approximate display, rejection of
+  fractional-point unit input, exact unit conversion, missing-versus-zero
+  display after reload, explicit zero, draft clearing in both input modes,
+  participant removal and retry recovery after a remount. `npm.cmd --prefix
+  .\web run typecheck` passed and all 76 web tests passed. Web lint passed with
+  the existing ImmediateGame Fast Refresh warning. Contract regeneration and `npm.cmd --prefix
+  .\contracts\typescript run check` passed.
+- **Approved finding fixes:** LED02-R01 and LED02-R02 were explicitly
+  approved. The GET contract now includes return-presence state; selection
+  changes and successful saves clear draft amounts. Focused UI checks passed
+  6/6 after the final edit.
+- **Outstanding:** T10 reversal/replay remains for LED-03 integration. Hosted
+  CI and production behavior were not verified. No task completion is claimed.
+
+### Approved LED-01 fixes, 2026-12-24
+
+- LED01-R01. A two-participant game with a purchase rejects end with a
+  settlement validation error. State, end time and version remain unchanged.
+  `dotnet test backend/Poker.slnx -c Release --no-restore` passed 105/105
+  against disposable PostgreSQL.
+- LED01-R02 and LED01-R03. With mocked profiles returning 403, a direct
+  player submitted a purchase, lost the response, changed games, switched
+  accounts and reloaded. The original account recovered the same key and
+  body even after a denied retry. Confirmation cleared the pending command.
+  In web against local Vite, `node node_modules/@playwright/test/cli.js test --workers=2`
+  passed 28/28. `npm.cmd run test -- --maxWorkers=3` passed 69/69.
+  `npm.cmd run typecheck` and `npm.cmd run lint` passed with the existing
+  ImmediateGame Fast Refresh warning.
+
+### LED01-R04 and LED01-R05 local regression evidence
+
+- R04. PostgreSQL-backed HTTP tests check an empty list and 404 detail
+  and ledger before joining, own-only rows after joining, and both rows
+  for owner and organizer. The realtime fixture now checks denial before
+  joining and subscription after joining. The UI test removes stale rows
+  and games on refresh. `dotnet test backend/Poker.slnx -c Release --no-restore`
+  passed 105/105 on disposable PostgreSQL.
+- R05. In web, `node node_modules/@playwright/test/cli.js test --workers=2`
+  passed 28/28 against local Vite. Desktop and phone simulated a lost
+  response, account switch, tab closure, fresh tab, denied retry and
+  eventual confirmation with identical key and body. Browser API responses
+  were mocked. The separate server test verifies one persisted effect.
+- `npm.cmd --prefix web run typecheck` and `npm.cmd --prefix web run lint`
+  passed with the existing Fast Refresh warning. Five web tests failed
+  during concurrent browser execution. Running
+  `npm.cmd --prefix web run test -- --maxWorkers=3` alone passed 70/70.
 
 ## AI-assisted workflow configuration
 

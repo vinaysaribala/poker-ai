@@ -99,6 +99,22 @@ test('signed-in synthetic lifecycle creates, adds, ends and persists a game', as
         participants: [],
       }
       response = game
+    } else if (path.endsWith('/returns') && method === 'GET') {
+      const current = game as {
+        rowVersion: number
+        participants: Array<{ id: string }>
+      } | null
+      response = {
+        version: current?.rowVersion ?? 1,
+        canRecord: true,
+        totals: current?.participants.map(participant => ({
+          participantId: participant.id,
+          hasRecordedReturn: false,
+          points: 0,
+          buyInUnits: '0',
+          isApproximate: false,
+        })) ?? [],
+      }
     } else if (path.endsWith('/participants') && method === 'POST') {
       const body = request.postDataJSON() as { profileId: string; isHost: boolean; expectedVersion: number }
       const profile = profiles.find(item => item.id === body.profileId)!
@@ -214,6 +230,10 @@ test('scope switch cancels pending busy state and permits a new beta operation',
     }
     if (path.endsWith('/games') && request.method() === 'GET') {
       await route.fulfill({ json: [] })
+      return
+    }
+    if (path.endsWith('/returns') && request.method() === 'GET') {
+      await route.fulfill({ json: { version: 1, canRecord: true, totals: [] } })
       return
     }
     if (path.includes(alphaId) && path.endsWith('/games') && request.method() === 'POST') {

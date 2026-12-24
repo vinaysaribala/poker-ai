@@ -15,6 +15,7 @@ public sealed class FinancialEntryEntity
     public Guid ParticipantId { get; set; }
     public FinancialEntryType EntryType { get; set; }
     public decimal MinorUnitAmount { get; set; }
+    public bool HasHalfMinorUnit { get; set; }
     public long PointQuantity { get; set; }
     public string IdempotencyKey { get; set; } = "";
     public Guid? FinancialCommandId { get; set; }

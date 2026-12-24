@@ -15,6 +15,7 @@ public sealed class GameEntity
     public string TimeZoneId { get; set; } = "UTC";
     public GameState State { get; set; }
     public decimal BuyInAmount { get; set; }
+    public int? BuyInCapHalves { get; set; }
     public long PointsPerBuyIn { get; set; }
     public DateTimeOffset StartedAt { get; set; }
     public DateTimeOffset? EndedAt { get; set; }

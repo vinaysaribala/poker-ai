@@ -30,7 +30,7 @@ using Poker.Infrastructure.Persistence.Entities;
 
 namespace Poker.Api.IntegrationTests;
 
-public sealed class FinancialCommandEndToEndTests : IAsyncLifetime
+public sealed partial class FinancialCommandEndToEndTests : IAsyncLifetime
 {
     private const string Issuer = "https://issuer.txn01.synthetic.invalid";
     private const string Audience = "poker-api";
@@ -376,13 +376,13 @@ public sealed class FinancialCommandEndToEndTests : IAsyncLifetime
         return message;
     }
 
-    private static string CreateToken()
+    private static string CreateToken(string subject = OwnerSubject)
     {
         var now = DateTime.UtcNow;
         var token = new JwtSecurityToken(
             Issuer,
             Audience,
-            [new Claim("sub", OwnerSubject)],
+            [new Claim("sub", subject)],
             now.AddMinutes(-1),
             now.AddMinutes(5),
             new SigningCredentials(SigningKey, SecurityAlgorithms.HmacSha256));
@@ -395,6 +395,17 @@ public sealed class FinancialCommandEndToEndTests : IAsyncLifetime
         {
             app.Use(async (context, nextMiddleware) =>
             {
+                // Buffer one product response in the test host so no bytes reach the client.
+                if (context.Request.Headers.ContainsKey("X-Test-Lose-Response"))
+                {
+                    await using var buffer = new MemoryStream();
+                    context.Response.Body = buffer;
+                    await nextMiddleware(context);
+                    control.Committed.TrySetResult();
+                    await control.AbortResponse.Task.WaitAsync(context.RequestAborted);
+                    context.Abort();
+                    return;
+                }
                 if (context.Request.Path != TestPath || !HttpMethods.IsPost(context.Request.Method))
                 {
                     await nextMiddleware(context);

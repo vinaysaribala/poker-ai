@@ -2,32 +2,38 @@ using System.Data;
 using Microsoft.EntityFrameworkCore;
 using Poker.Application.Authorization;
 using Poker.Application.Games;
+using Poker.Application.Financial;
 using Poker.Domain.Authorization;
 using Poker.Infrastructure.Persistence.Entities;
 
 namespace Poker.Infrastructure.Persistence;
 
-public sealed class GameStore(PokerDbContext db, IGroupMembershipStore membershipStore) : IGameStore
+public sealed partial class GameStore(PokerDbContext db, IGroupMembershipStore membershipStore,
+    IFinancialCommandTransaction commands) : IGameStore, IBuyIns
 {
-    public async Task<IReadOnlyList<GameView>> ListAsync(ActorIdentity actor, Guid groupId, CancellationToken cancellationToken)
-    {
-        if (await membershipStore.GetAccessStateAsync(actor, groupId, cancellationToken) is null)
-            return [];
-        var games = await db.Games.AsNoTracking()
-            .Where(game => game.GroupId == groupId)
-            .OrderByDescending(game => game.StartedAt)
-            .ThenBy(game => game.Id)
-            .ToArrayAsync(cancellationToken);
-        return await ViewsAsync(games, cancellationToken);
-    }
+    public Task<IReadOnlyList<GameView>> ListAsync(ActorIdentity actor, Guid groupId, CancellationToken cancellationToken) =>
+        ReadGamesAsync(actor, groupId, null, cancellationToken);
 
-    public async Task<GameView?> GetAsync(ActorIdentity actor, Guid groupId, Guid gameId, CancellationToken cancellationToken)
+    public async Task<GameView?> GetAsync(ActorIdentity actor, Guid groupId, Guid gameId, CancellationToken cancellationToken) =>
+        (await ReadGamesAsync(actor, groupId, gameId, cancellationToken)).SingleOrDefault();
+
+    private async Task<IReadOnlyList<GameView>> ReadGamesAsync(
+        ActorIdentity actor, Guid groupId, Guid? gameId, CancellationToken ct)
     {
-        if (await membershipStore.GetAccessStateAsync(actor, groupId, cancellationToken) is null)
-            return null;
-        var game = await db.Games.AsNoTracking()
-            .SingleOrDefaultAsync(item => item.Id == gameId && item.GroupId == groupId, cancellationToken);
-        return game is null ? null : (await ViewsAsync([game], cancellationToken))[0];
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
+        var access = await membershipStore.GetAccessStateAsync(actor, groupId, ct);
+        if (access is null) return [];
+        var all = GroupAuthorizationPolicy.Evaluate(access.Role, GroupOperation.ReadGroupData,
+            access.PlayerEntryMode, access.OrganizerPermissions, true, access.IsArchived) == GroupAccessDecision.Allowed;
+        var query = db.Games.AsNoTracking().Where(game => game.GroupId == groupId);
+        if (gameId is not null) query = query.Where(game => game.Id == gameId);
+        if (!all)
+            query = query.Where(game => db.GameParticipants.Any(p =>
+                p.GameId == game.Id && p.Profile.AccountId == access.AccountId));
+        var games = await query.OrderByDescending(game => game.StartedAt).ThenBy(game => game.Id).ToArrayAsync(ct);
+        var views = await ViewsAsync(games, ct, all ? null : access.AccountId);
+        await transaction.CommitAsync(ct);
+        return views;
     }
 
     public async Task<GameResult<GameView>> CreateAsync(ActorIdentity actor, Guid groupId, CreateGameInput input, string correlationId, CancellationToken cancellationToken)
@@ -148,6 +154,11 @@ public sealed class GameStore(PokerDbContext db, IGroupMembershipStore membershi
                     return new(GameCommandStatus.Invalid, Errors: new Dictionary<string, string[]>
                     {
                         ["participants"] = ["At least two participants are required to finalize a game."],
+                    });
+                if (await db.FinancialEntries.AnyAsync(entry => entry.GameId == gameId, cancellationToken))
+                    return new(GameCommandStatus.Invalid, Errors: new Dictionary<string, string[]>
+                    {
+                        ["settlement"] = ["Games with financial entries require settlement before finalization."],
                     });
                 game.State = GameState.Finalized;
                 game.EndedAt = DateTimeOffset.UtcNow;
@@ -286,6 +297,9 @@ public sealed class GameStore(PokerDbContext db, IGroupMembershipStore membershi
         if (participant is null)
             return new(GameCommandStatus.NotFound);
 
+        if (await db.FinancialEntries.AnyAsync(entry => entry.ParticipantId == participantId, cancellationToken))
+            return new(GameCommandStatus.Conflict);
+
         db.GameParticipants.Remove(participant);
         game.RowVersion++;
         if (!RealtimeOutboxWriter.TryRecord(
@@ -356,7 +370,7 @@ public sealed class GameStore(PokerDbContext db, IGroupMembershipStore membershi
         return new(GameCommandStatus.Succeeded, (await ViewsAsync([game], cancellationToken))[0]);
     }
 
-    private async Task<IReadOnlyList<GameView>> ViewsAsync(IReadOnlyCollection<GameEntity> games, CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<GameView>> ViewsAsync(IReadOnlyCollection<GameEntity> games, CancellationToken cancellationToken, Guid? ownAccountId = null)
     {
         if (games.Count == 0)
             return [];
@@ -367,6 +381,7 @@ public sealed class GameStore(PokerDbContext db, IGroupMembershipStore membershi
                 participant => participant.ProfileId,
                 profile => profile.Id,
                 (participant, profile) => new { participant, profile })
+            .Where(item => ownAccountId == null || item.profile.AccountId == ownAccountId)
             .OrderBy(item => item.participant.GameId)
             .ThenBy(item => item.participant.JoinOrder)
             .ToArrayAsync(cancellationToken);

@@ -145,6 +145,11 @@ namespace Poker.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("GameId")
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("HasHalfMinorUnit")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<string>("IdempotencyKey")
                         .IsRequired()
                         .HasMaxLength(128)
@@ -177,6 +182,8 @@ namespace Poker.Infrastructure.Persistence.Migrations
                     b.ToTable("financial_entries", null, t =>
                         {
                             t.HasCheckConstraint("CK_financial_entries_minor_unit_amount", "\"MinorUnitAmount\" BETWEEN -9999999999999999 AND 9999999999999999 AND scale(\"MinorUnitAmount\") = 0");
+
+                            t.HasCheckConstraint("CK_financial_half_minor", "NOT \"HasHalfMinorUnit\" OR (\"EntryType\" = 0 AND \"MinorUnitAmount\" >= 0)");
                         });
                 });
 
@@ -191,6 +198,9 @@ namespace Poker.Infrastructure.Persistence.Migrations
 
                     b.Property<decimal>("BuyInAmount")
                         .HasColumnType("numeric");
+
+                    b.Property<int?>("BuyInCapHalves")
+                        .HasColumnType("integer");
 
                     b.Property<string>("CurrencyCode")
                         .IsRequired()
@@ -230,6 +240,8 @@ namespace Poker.Infrastructure.Persistence.Migrations
                     b.ToTable("games", null, t =>
                         {
                             t.HasCheckConstraint("CK_games_buy_in", "\"BuyInAmount\" >= 0.01 AND \"BuyInAmount\" <= 100000 AND scale(\"BuyInAmount\") <= 2");
+
+                            t.HasCheckConstraint("CK_games_buy_in_cap", "\"BuyInCapHalves\" BETWEEN 1 AND 200000");
 
                             t.HasCheckConstraint("CK_games_currency", "\"CurrencyCode\" IN ('USD', 'INR')");
 

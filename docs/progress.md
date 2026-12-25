@@ -11,8 +11,9 @@
   multi-instance scale-out and performance targets remain unverified.
 - TXN-01 is complete locally for the transaction foundation. LED-01 is
   component-ready for downstream work; final acceptance awaits T10 reversal/replay
-  evidence with LED-03 and hosted CI. LED-02 returns passed focused local tests;
-  its final T10 reversal/replay integration and hosted CI remain pending.
+  evidence with LED-03 and hosted CI. LED-02 is component-ready for LED-03;
+  final acceptance awaits T10 reversal/replay. Hosted CI passed on PR #16 and
+  must pass again for the final revision.
   SET-05 preview behavior remains unverified.
 - Approved decisions: D001–D147.
 - Business simulations: financial, expense distribution, rejoining/reversals, statistical reporting and payment optimization have been approved; outstanding simulation discrepancies: **0**.
@@ -725,6 +726,21 @@ See [buy-in learning notes](learning/LED-01-buy-ins.md).
   6/6 after the final edit.
 - **Outstanding:** T10 reversal/replay remains for LED-03 integration. Hosted
   CI and production behavior were not verified. No task completion is claimed.
+
+### LED-02 component-ready gate evidence
+
+- Independent revalidation passed the component gate for downstream LED-03
+  work: exact/inexact conversions, explicit-zero presence, D085 cumulative
+  limits, returns exceeding purchases/issuance, atomic persistence,
+  authorization, idempotency/concurrency and UI draft isolation are covered
+  by the focused and full local checks above.
+- The full backend suite passed 113/113 against disposable PostgreSQL 16;
+  web tests passed 76/76 and browser E2E passed 28/28. Hosted Repository
+  quality and Terraform plan-only checks passed on PR #16 before this
+  documentation-only sequencing update.
+- LED02-R03 is resolved by the [review follow-up](reviews/LED-02-review.md).
+  Final LED-02 acceptance remains pending T10 reversal/replay verification
+  with LED-03. No task completion is claimed.
 
 ### Approved LED-01 fixes, 2026-12-24
 

@@ -133,3 +133,40 @@ verified. T10 reversal/replay and hosted CI remain unverified.
 reversal/replay and hosted CI are also outstanding. Do not mark LED-02
 complete or merge as a fully accepted task until the sequencing finding is
 resolved and required evidence is recorded.
+
+## 2026-12-24 — Approved LED02-R03 correction and revalidation
+
+The user explicitly approved a roadmap-only correction for **LED02-R03**.
+The backlog now defines an independently reviewed LED-02 component-ready
+gate. Both PART-01 and LED-03 use that gate, allowing the transition plan and
+then reversal work to proceed without the indirect LED-02 → LED-03 → PART-01
+→ LED-02 dependency cycle. T10 reversal/replay remains mandatory final LED-02
+evidence. No acceptance criterion was removed or waived.
+
+### Revalidation
+
+- **LED02-R01 and LED02-R02 remain fixed** for the reported cases.
+- **LED02-R03 resolved.** The backlog, dependency graph and progress now
+  consistently distinguish LED-02 component readiness from final completion.
+  PART-01 and LED-03 are unblocked by the gate, subject to their other
+  prerequisites.
+  AC-LED-02 local evidence covers both approved excess-return examples,
+  explicit-zero versus missing returns, exact/inexact conversion, D085
+  cumulative limits, transactional writes, authorization, same-key replay,
+  concurrency and the UI draft cases. The new gate permits LED-03 work but
+  does not waive T10.
+- **T10 reversal/replay remains unverified** until LED-03 integration. LED-02
+  remains In progress and is not complete.
+
+### Checks and decision
+
+- Local checks remain: backend 113/113, web 76/76, E2E 28/28, typecheck,
+  lint, production build, contract check, docs check, scoped C# format and
+  `git diff --check` passed.
+- PR #16's Repository quality and Terraform plan-only checks passed for
+  revision `3e853ff`; the sequencing correction is documentation-only.
+  Hosted checks for the correction PR must also pass before final acceptance.
+
+**Ready with caveats for LED-03 dependent work; not ready for LED-02 closure.**
+The component-ready prerequisite is verified. Preserve T10 reversal/replay
+as mandatory final evidence.

@@ -46,13 +46,13 @@ M1 design can start after FND-01. M2 exit requires M0 and M1 evidence. Start AZ-
 | LED-01 | TXN-01, MNY-01 component-ready, UX-03 | Buy-ins and points. |
 | LED-02 | LED-01 component-ready | Exact return conversion. |
 | EXP-01 | TXN-01, MNY-01 component-ready, UX-03 | Expense record and payer. |
-| PART-01 | GAME-01, LED-02, EXP-01 | Transition and reversal plan only. REC-01 applies it. |
+| PART-01 | GAME-01, LED-02 component-ready, EXP-01 | Transition and reversal plan only. REC-01 applies it. LED-02 T10 remains required for LED-02 completion. |
 | ADJ-01 | LED-02, PART-01 | Manual adjustment. |
 | ADJ-02 | ADJ-01, LED-01 | Proportional preview. |
 | ADJ-03 | ADJ-01, ADJ-02 | Domain reversal and version invalidation. Verify downstream in M3. |
 | AUTH-05 | AUTH-03, GRP-01, REAL-01 | Resolve disputed profile claims. |
 | PRV-03 | AUTH-04, AUTH-05, REAL-01, GAME-01 | Delete accounts and archive ownerless groups. |
-| LED-03 | LED-01 component-ready, LED-02, PART-01 | Reversible transaction types. |
+| LED-03 | LED-01 component-ready, LED-02 component-ready, PART-01 | Reversible transaction types. |
 | EXP-02 | EXP-01, PART-01 | Distribution and remainder. |
 | SET-01 | LED-01, LED-02, EXP-02, ADJ-01 | Custom instruction model/validator. |
 | SET-02 | SET-01, EXP-02, ADJ-01 | Exact solver with D145 consolidated pair tie-break. |
@@ -96,6 +96,7 @@ M1 design can start after FND-01. M2 exit requires M0 and M1 evidence. Start AZ-
 ## Integration rules
 
 - TXN-01 and the independently reviewed MNY-01 component-ready gate precede entries. The gate requires AC-MNY-01 and the component checks listed in the backlog; it is not MNY-01 completion. REC-01 must still verify the USD/INR preview comparison before TC-MNY-01 and MNY-01 can be completed. PART-01 and ADJ-03 expose domain operations without depending on later reports. REC-01 composes these with SET-04 before SET-05.
+- LED-02's independently reviewed component-ready gate unblocks PART-01 and, after its other prerequisites, LED-03. This breaks the indirect LED-02 → LED-03 → PART-01 → LED-02 cycle without waiving any task acceptance criteria. LED-02 remains incomplete until T10 reversal/replay is verified with LED-03; hosted CI remains required for final LED-02 acceptance.
 - SET-02 and SET-03 may run in parallel after SET-01. Both feed SET-04. Test D145 in each mode.
 - PRV-02 and local T18 precede M3. Only after AZ-02 may PRV-05 replay hosted deletions. AZ-03 verifies recovery before PROD-01/02 and release.
 - After M9, Q18 governs scheduling and platform scope. Q14 gates offline, Q15 messaging, Q16 AI and voice, Q17 vision and training. Discovery can prepare decisions without authorizing implementation.

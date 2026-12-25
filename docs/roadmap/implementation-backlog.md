@@ -305,12 +305,13 @@ This backlog is a planning artifact, not authorization to start implementation. 
 - **Description / deliverables:** Implement return entries using whole points, exact ratio conversion, D085 safety limits and explicit zero. Never cap a return at individual purchases or group issuance.
 - **Components:** return command, conversion/result types, UI precision feedback.
 - **Dependencies:** LED-01 component-ready.
-- **Acceptance / tests:** AC-LED-02: accept 850 returned against 400 issued to Alice and 1,700 against 1,500 game-wide. Block settlement pending reconciliation. Reject negative, inexact, fractional or over-limit points atomically. TC-LED-02: exact/inexact ratio cases, duplicate/concurrent requests and `T10`, `T14`.
+- **Component-ready prerequisite gate:** AC-LED-02 and local checks for exact/inexact conversion, missing versus explicit zero, D085 limits and excess-return scenarios, atomic validation, authorization, idempotency/concurrency and UI draft isolation must pass independent review. This gate permits LED-03 to proceed; it does not complete LED-02 or verify T10 reversal/replay.
+- **Acceptance / tests:** AC-LED-02: accept 850 returned against 400 issued to Alice and 1,700 against 1,500 game-wide. Block settlement pending reconciliation. Reject negative, inexact, fractional or over-limit points atomically. TC-LED-02: exact/inexact ratio cases, duplicate/concurrent requests and `T10`, `T14`. T10 reversal/replay remains required for final acceptance.
 - **Effort / complexity:** 4–7 h / L.
 - **Security:** no client balance authority; idempotency and audit.
 - **Learning:** exact arithmetic, invariant-based unit testing.
 - **Azure:** $0 local.
-- **Status:** In progress — exact returns, explicit-zero presence, server validation, persistence and responsive precision UI are implemented and locally tested. Return entry starts blank, and participant changes clear unsubmitted drafts. T10 reversal/replay remains dependent on LED-03; hosted CI is pending.
+- **Status:** In progress — component-ready gate passed [independent revalidation](../reviews/LED-02-review.md). Exact returns, explicit-zero presence, server validation, persistence and responsive precision UI are locally tested. Final acceptance awaits T10 reversal/replay with LED-03; hosted CI passed on PR #16 and must pass for the final revision.
 - **Schema:** The existing `Return` financial-entry type supports this task; no database migration is required.
 - **Issue / branch:** `[LED-02] Implement exact returns`; `feat/led-02-returns`.
 - **DoD:** common DoD plus rounding/rejection cases reviewed.
@@ -358,7 +359,7 @@ This backlog is a planning artifact, not authorization to start implementation. 
 - **Feature / requirements / decisions:** Participant lifecycle; FR-19–FR-20; D011–D014, D084, D094–D100.
 - **Description / deliverables:** Define join, absence, rejoin and removal transitions and their reversal plan. REC-01 executes the complete operation after expense and adjustment logic exists.
 - **Components:** participation domain service, joining-order history, UI state/reason flow.
-- **Dependencies:** GAME-01, LED-02, EXP-01.
+- **Dependencies:** GAME-01, LED-02 component-ready, EXP-01. LED-02's T10 reversal/replay final-acceptance evidence remains required before LED-02 itself is complete.
 - **Acceptance / tests:** AC-PART-01: transition plan identifies all affected entries and draft cancellations. Verify atomic application at REC-01. TC-PART-01: late/early join, remove/rejoin, payer and `G02–G05`, `T12–T13`.
 - **Effort / complexity:** 5–8 h / L.
 - **Security:** role checks, audit reason, concurrent state protection.

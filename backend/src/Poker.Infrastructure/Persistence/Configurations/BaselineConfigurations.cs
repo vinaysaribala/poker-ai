@@ -131,6 +131,8 @@ public sealed class GameConfiguration : IEntityTypeConfiguration<GameEntity>
         builder.ToTable("games", table =>
         {
             table.HasCheckConstraint(
+                "CK_games_buy_in_cap", "\"BuyInCapHalves\" BETWEEN 1 AND 200000");
+            table.HasCheckConstraint(
                 "CK_games_currency",
                 "\"CurrencyCode\" IN ('USD', 'INR')");
             table.HasCheckConstraint(
@@ -194,6 +196,8 @@ public sealed class FinancialEntryConfiguration : IEntityTypeConfiguration<Finan
         builder.ToTable("financial_entries", table =>
         {
             table.HasCheckConstraint(
+                "CK_financial_half_minor", "NOT \"HasHalfMinorUnit\" OR (\"EntryType\" = 0 AND \"MinorUnitAmount\" >= 0)");
+            table.HasCheckConstraint(
                 "CK_financial_entries_minor_unit_amount",
                 "\"MinorUnitAmount\" BETWEEN -9999999999999999 AND 9999999999999999 "
                 + "AND scale(\"MinorUnitAmount\") = 0");
@@ -201,6 +205,7 @@ public sealed class FinancialEntryConfiguration : IEntityTypeConfiguration<Finan
 
         builder.HasKey(x => x.Id);
         builder.Property(x => x.MinorUnitAmount).HasColumnType("numeric");
+        builder.Property(x => x.HasHalfMinorUnit).HasDefaultValue(false);
         builder.Property(x => x.IdempotencyKey).HasMaxLength(128).IsRequired();
         builder.Property(x => x.CorrelationId).HasMaxLength(128).IsRequired();
         builder.Property(x => x.RecordedAt).HasColumnType("timestamp with time zone");

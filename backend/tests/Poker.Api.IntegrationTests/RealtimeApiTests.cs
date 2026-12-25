@@ -189,6 +189,28 @@ public sealed class RealtimeApiTests : IAsyncLifetime
         Assert.True(await ownerRealtime.InvokeAsync<bool>("SubscribeGame", _groupId, _gameId));
         await player.StartAsync();
         Assert.True(await player.InvokeAsync<bool>("SubscribeGroup", _groupId));
+        Assert.False(await player.InvokeAsync<bool>("SubscribeGame", _groupId, _gameId));
+        await using (var scope = _factory!.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PokerDbContext>();
+            var profile = new ProfileEntity
+            {
+                Id = Guid.NewGuid(),
+                GroupId = _groupId,
+                AccountId = _playerAccountId,
+                DisplayName = "Synthetic participant",
+                Version = 1,
+            };
+            db.AddRange(profile, new GameParticipantEntity
+            {
+                Id = Guid.NewGuid(),
+                GroupId = _groupId,
+                GameId = _gameId,
+                ProfileId = profile.Id,
+                JoinOrder = 1,
+            });
+            await db.SaveChangesAsync();
+        }
         Assert.True(await player.InvokeAsync<bool>("SubscribeGame", _groupId, _gameId));
 
         await using var foreign = CreateHubConnection(ForeignSubject);

@@ -265,6 +265,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/groups/{groupId}/games/{gameId}/buy-ins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReadGameBuyIns"];
+        put?: never;
+        post: operations["RecordGameBuyIn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/groups/{groupId}/games/{gameId}/buy-ins/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["ConfigureGameBuyIns"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/groups/{groupId}/games/{gameId}/returns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReadGameReturns"];
+        put?: never;
+        post: operations["RecordGameReturn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -280,6 +328,57 @@ export interface components {
             status: string;
             service: string;
             version: string;
+        };
+        BuyInLedger: {
+            /** Format: int64 */
+            version: number | string;
+            /** Format: int32 */
+            capHalves: null | number | string;
+            canConfigure: boolean;
+            canRecord: boolean;
+            totals: components["schemas"]["BuyInTotal"][];
+        };
+        BuyInReceipt: {
+            /** Format: uuid */
+            entryId: string;
+            /** Format: uuid */
+            participantId: string;
+            /** Format: int32 */
+            halves: number | string;
+            /** Format: int64 */
+            points: number | string;
+            amount: string;
+            currency: string;
+            /** Format: date-time */
+            recordedAt: string;
+            /** Format: int64 */
+            version: number | string;
+        };
+        BuyInRequest: {
+            /** Format: uuid */
+            participantId: string;
+            /** Format: int32 */
+            halves: number | string;
+            /** Format: int64 */
+            expectedVersion: number | string;
+        };
+        BuyInSettings: {
+            amount: string;
+            /** Format: int64 */
+            pointsPerBuyIn: number | string;
+            /** Format: int32 */
+            capHalves: null | number | string;
+            /** Format: int64 */
+            expectedVersion: number | string;
+        };
+        BuyInTotal: {
+            /** Format: uuid */
+            participantId: string;
+            /** Format: int64 */
+            halves: number | string;
+            /** Format: int64 */
+            points: number | string;
+            amount: string;
         };
         CreateGameRequest: {
             participantProfileIds: null | string[];
@@ -381,6 +480,44 @@ export interface components {
         OrganizerPermission: string;
         /** @enum {unknown} */
         PlayerEntryMode: "OrganizerOnly" | "ApprovalRequired" | "Direct";
+        ReturnLedger: {
+            /** Format: int64 */
+            version: number | string;
+            canRecord: boolean;
+            totals: components["schemas"]["ReturnTotal"][];
+        };
+        ReturnReceipt: {
+            /** Format: uuid */
+            entryId: string;
+            /** Format: uuid */
+            participantId: string;
+            /** Format: int64 */
+            points: number | string;
+            buyInUnits: string;
+            isApproximate: boolean;
+            /** Format: date-time */
+            recordedAt: string;
+            /** Format: int64 */
+            version: number | string;
+        };
+        ReturnRequest: {
+            /** Format: uuid */
+            participantId: string;
+            /** Format: int64 */
+            points: null | number | string;
+            buyInUnits: null | string;
+            /** Format: int64 */
+            expectedVersion: number | string;
+        };
+        ReturnTotal: {
+            /** Format: uuid */
+            participantId: string;
+            hasRecordedReturn: boolean;
+            /** Format: int64 */
+            points: number | string;
+            buyInUnits: string;
+            isApproximate: boolean;
+        };
         SaveGroupProfileRequest: {
             displayName: null | string;
             /** Format: int64 */
@@ -1403,6 +1540,276 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReadGameBuyIns: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: string;
+                gameId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BuyInLedger"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RecordGameBuyIn: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                groupId: string;
+                gameId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BuyInRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BuyInReceipt"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ConfigureGameBuyIns: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: string;
+                gameId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BuyInSettings"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GameView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReadGameReturns: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: string;
+                gameId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReturnLedger"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RecordGameReturn: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                groupId: string;
+                gameId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReturnRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReturnReceipt"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
             };
             /** @description Unauthorized */
             401: {

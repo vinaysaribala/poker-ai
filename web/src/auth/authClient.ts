@@ -10,6 +10,7 @@ import {
 import type { AuthConfig } from './authConfig'
 
 export type AuthSession = {
+  readonly accountKey?: string
   signedIn: boolean
   receivedRedirect: boolean
   syncing: boolean
@@ -222,6 +223,9 @@ async function initializeSession(
   }
 
   const session: AuthSession = {
+    get accountKey() {
+      return account ? JSON.stringify([account.homeAccountId, account.localAccountId, account.tenantId]) : undefined
+    },
     get signedIn() { return account !== null },
     get receivedRedirect() { return receivedRedirect },
     get syncing() { return syncing },

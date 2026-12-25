@@ -20,6 +20,16 @@ function parseDecimal(value: string): ExactDecimal | null {
   return { numerator: BigInt(digits), denominator }
 }
 
+// Only convert to a JS number after establishing a small, exact integer.
+export function buyInHalves(text: string, maxHalves: number): number | null {
+  const value = parseDecimal(text)
+  if (!value || value.numerator === 0n) return null
+  const doubled = value.numerator * 2n
+  if (doubled % value.denominator !== 0n) return null
+  const halves = doubled / value.denominator
+  return halves <= BigInt(maxHalves) ? Number(halves) : null
+}
+
 function validRatio(pointsPerBuyIn: number): boolean {
   return (
     Number.isSafeInteger(pointsPerBuyIn) &&

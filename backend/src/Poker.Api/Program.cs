@@ -133,10 +133,12 @@ builder.Services.AddScoped<IGroupMembershipService, GroupMembershipService>();
 builder.Services.AddScoped<IGroupStore, GroupStore>();
 builder.Services.AddScoped<IGroupService, GroupService>();
 builder.Services.AddScoped<IGameStore, GameStore>();
+builder.Services.AddScoped<IBuyIns, GameStore>();
 builder.Services.AddScoped<IGameService, GameService>();
 builder.Services.AddScoped<IFinancialCommandTransaction, FinancialCommandTransaction>();
 builder.Services.AddSingleton<IRealtimeSubscriptionCoordinator, RealtimeSubscriptionCoordinator>();
 builder.Services.AddHostedService<RealtimeOutboxDispatcher>();
+builder.Services.AddScoped<IReturns, GameStore>();
 builder.Services.AddDbContext<PokerDbContext>(options =>
 {
     options.UseNpgsql(builder.Configuration.GetConnectionString("PokerDatabase"));
@@ -269,6 +271,7 @@ var groups = app.MapGroup("/api/v1/groups")
 
 groups.MapGroupAdministration();
 groups.MapGameAdministration();
+groups.MapBuyIns();
 
 groups.MapGet("/{groupId:guid}/access", async Task<IResult> (
     Guid groupId,
@@ -402,6 +405,8 @@ groups.MapDelete("/{groupId:guid}/membership", async Task<IResult> (
     .Produces(StatusCodes.Status403Forbidden)
     .Produces(StatusCodes.Status404NotFound)
     .Produces(StatusCodes.Status409Conflict);
+
+groups.MapReturns();
 
 app.MapHub<GameRealtimeHub>("/hubs/realtime")
     .RequireAuthorization();

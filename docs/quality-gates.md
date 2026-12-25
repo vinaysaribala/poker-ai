@@ -124,6 +124,9 @@ dotnet test backend/Poker.slnx --configuration Release --no-build
 docker compose --env-file .env.example config --quiet
 ```
 
+The MNY-01 synthetic DTO interoperability tests also require Node.js on `PATH`;
+they pass .NET-produced JSON through JavaScript without a production DTO.
+
 API contract tests use in-process ASP.NET Core hosting. AUTH-02 also adds
 PostgreSQL-backed group authorization tests using disposable databases and
 synthetic identities; provide a local PostgreSQL connection through

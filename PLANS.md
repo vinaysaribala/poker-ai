@@ -21,7 +21,7 @@ This roadmap operationalizes the approved baseline; it does not change it. Decis
 1. Establish local development, repo quality gates, and responsive React prototypes.
 2. Build PostgreSQL/EF Core, .NET/OpenAPI, identity, group isolation, roles and invitations.
 3. Implement groups, profiles, immediate games and authorized online realtime updates.
-4. Establish TXN-01 and MNY-01 before implementing the ledger, purchases/returns, expenses, participation changes, reversals and reconciliation.
+4. Establish TXN-01 and MNY-01 component readiness before implementing the ledger, purchases/returns, expenses, participation changes, reversals and reconciliation. MNY-01 completion still requires its REC-01 preview evidence.
 5. Implement custom/automatic/hybrid settlement, exact/greedy optimization, REC-01 reconciliation, confirmation, history and revisions.
 6. Complete statistics, sharing, privacy, regression and local MVP validation including local restore (M3).
 7. Deploy approved isolated Azure staging (M4). Prove hosted deletion replay, recovery, security and performance before owner release (M9). Prepare Terraform and CI/CD earlier, but provision only after the cost/security/recovery gate.

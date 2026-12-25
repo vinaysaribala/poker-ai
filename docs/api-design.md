@@ -85,6 +85,44 @@ Do not expose an endpoint that accepts arbitrary client-calculated final balance
 | Membership and privacy | Separate invitation acceptance, profile claim, disputed reassignment, leave, ownership acceptance and deletion confirmation. Include frozen-game warnings before deletion. |
 | Sharing | Recheck consent at generation. Return only permitted content under [security rules](security-design.md). Never infer delivery. |
 
+## Game buy-ins (LED-01)
+
+Under `/api/v1/groups/{groupId}/games/{gameId}/buy-ins`, GET returns
+the permitted participant totals and game settings. Players see their own
+totals. Game lists and details show players only games they joined and
+their own participant rows. For nonparticipating players, both detail and
+ledger reads return 404. POST accepts `participantId`, integer `halves`, `expectedVersion` and
+an Idempotency-Key header. Retry an uncertain result with the same key and
+body, including the original version. Two halves equal one buy-in. The server
+calculates points and exact amount text. Direct player entry is self-only.
+
+PUT on the `/settings` suffix replaces amount text, even pointsPerBuyIn
+and nullable capHalves with expectedVersion before financial activity.
+The cap applies per participant across the game. A stale write requires a
+refresh. GroupChanged prompts a fresh authorized read.
+
+## Game returns (LED-02)
+
+Under `/api/v1/groups/{groupId}/games/{gameId}/returns`, GET returns the
+permitted participants' cumulative returned whole points, whether a return has
+been recorded, and their derived buy-in-unit display. Zero points with
+`hasRecordedReturn: false` means no return was recorded; an explicit zero return
+has `hasRecordedReturn: true`. Players see only their own participant row; a
+player who has not joined receives 404.
+
+POST accepts `participantId`, `expectedVersion`, an `Idempotency-Key` header,
+and exactly one of nonnegative integer `points` or decimal-string `buyInUnits`.
+Buy-in units must convert exactly to whole points under the game's positive
+even ratio. Zero is an explicit return, not a missing value. Enforce the D085
+per-player cumulative return limit, but do not cap returns at purchases or
+group issuance. Whole points remain authoritative; a repeating buy-in-unit
+equivalent is display-only and marked approximate.
+
+Accepted returns append an immutable ledger entry through the shared financial
+command transaction, advancing the game version and writing audit and realtime
+outbox records atomically. Retrying an uncertain result uses the same key,
+body and original version.
+
 ## Realtime contract
 
 Use an authenticated SignalR hub with game-scoped subscriptions. Candidate event envelope:

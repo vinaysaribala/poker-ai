@@ -64,6 +64,27 @@ function renderPage() {
 }
 
 describe('immediate game realtime races', () => {
+  it('removes other participants and inaccessible games on authorized refresh', async () => {
+    const own = { id: 'self', profileId: 'one', displayName: 'Alex', joinOrder: 1, isHost: false }
+    const other = { ...own, id: 'other', profileId: 'two', displayName: 'Blair', joinOrder: 2 }
+    let visible = [{ ...game, participants: [own, other] }]
+    vi.stubGlobal('fetch', vi.fn(async (path: string) => {
+      if (path.endsWith('/groups/')) return jsonResponse(groups)
+      if (path.endsWith('/games')) return jsonResponse(visible)
+      return new Response(null, { status: 403 })
+    }))
+    renderPage()
+    expect(await screen.findByText('Blair')).toBeVisible()
+    visible = [{ ...game, participants: [own] }]
+    await act(async () => { await callbacks.get('group-a')!.refresh() })
+    expect(screen.queryByText('Blair')).toBeNull()
+    expect(screen.getByText('Alex')).toBeVisible()
+    visible = []
+    await act(async () => { await callbacks.get('group-a')!.refresh() })
+    expect(screen.queryByText('Alex')).toBeNull()
+    expect(screen.queryByRole('table', { name: 'Immediate game participants' })).toBeNull()
+  })
+
   it('orders the initial load and realtime refresh without waiting for the hub', async () => {
     const firstGames = deferred<Response>()
     let gameRequests = 0

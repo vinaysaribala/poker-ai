@@ -266,15 +266,17 @@ This backlog is a planning artifact, not authorization to start implementation. 
 - **Security:** Enforce actor and group scope, minimize audit data and exercise denied operations.
 - **Learning:** Fingerprint, scope and version checks.
 - **Azure:** Local synthetic checks first. Provider use remains gated.
-- **Downstream integration verification:** The TXN-01 test-only endpoint does not implement a product financial command. LED-01 must verify its actual financial-command delivery, lost-response retry, database persistence and realtime client synchronization. SET-05 must verify preview invalidation after financial changes, stale confirmation rejection and preview regeneration. These downstream checks are outstanding, not passed.
+- **Downstream integration verification:** The TXN-01 test-only endpoint does not implement a product financial command. LED-01 verified product delivery, lost-response retry, persistence and SignalR synchronization locally (see [progress](../progress.md#led-01-implementation-evidence)). SET-05 must verify preview invalidation after financial changes, stale confirmation rejection and preview regeneration. SET-05 remains outstanding.
 - **DoD:** Common checks plus reproducible evidence for race child inserts and inject failures at each write and the end-to-end case below.
 
 ### MNY-01 — Allocate exact balances in minor units
 
+- **Status:** In progress — component-ready gate passed [independent revalidation](../reviews/MNY-01-review.md); final completion awaits TC-MNY-01 USD/INR preview evidence during REC-01.
 - **Feature / requirements / decisions:** FR-06, NFR-02, D005, D085–D090.
 - **Description / deliverables:** Share checked conversion and signed largest-remainder logic across settlement calculations. Keep expense and proportional point allocation policies distinct.
 - **Components:** Negative floors, ties and repeating ratios, exact storage and dto round trips.
 - **Dependencies:** DB-01, API-01.
+- **Component-ready prerequisite gate:** AC-MNY-01 and component checks, including independent known-total USD/INR calculations, exact storage and synthetic JavaScript DTO round trips, must pass and be independently reviewed. This gate permits dependent work but does not complete MNY-01 or waive TC-MNY-01.
 - **Acceptance / tests:** AC-MNY-01: T14 yields −1, 0, +1 cents. Ties follow original join order. Reject overflow atomically. Never round a point discrepancy away. TC-MNY-01: Compare USD and INR previews with known totals in REC-01.
 - **Effort / complexity:** 5–8 h / L.
 - **Security:** Enforce actor and group scope, minimize audit data and exercise denied operations.
@@ -286,13 +288,15 @@ This backlog is a planning artifact, not authorization to start implementation. 
 - **Feature / requirements / decisions:** Ledger; FR-05–FR-06; D001–D003, D081, D083, D085–D089.
 - **Description / deliverables:** Implement purchase records, whole-point authority, positive even ratio, permitted increment and configured caps/validation.
 - **Components:** ledger commands, point/currency value types, buy-in UI and audit record.
-- **Dependencies:** TXN-01, MNY-01, UX-03.
-- **Acceptance / tests:** AC-LED-01: only permitted purchases are accepted; no binary floating-point or silently rounded financial values. TC-LED-01: unit boundaries, DB precision, duplicate/concurrency and `T10`, `T14`.
+- **Dependencies:** TXN-01, MNY-01 component-ready, UX-03.
+- **Component-ready prerequisite gate:** AC-LED-01 purchase rules and local component checks for boundaries, exact storage, concurrency/idempotency, authorization, lost-response recovery and realtime refresh must pass independent review. This gate permits LED-02 and LED-03 to proceed; it does not complete LED-01 or verify T10 reversal/replay.
+- **Acceptance / tests:** AC-LED-01: only permitted purchases are accepted; no binary floating-point or silently rounded financial values. TC-LED-01: unit boundaries, DB precision, duplicate/concurrency and `T10`, `T14`. T10 reversal/replay and hosted CI evidence remain required for final acceptance.
 - **Effort / complexity:** 5–8 h / L.
 - **Security:** authorization, idempotency, append-only audit, server-side validation.
 - **Learning:** money/value objects, decimal arithmetic, transaction design.
 - **Azure:** $0 local.
-- **Outstanding integration verification:** Exercise live financial-command delivery, a lost-response retry, persisted database effects and realtime client synchronization. Retain the link to TC-TXN-01 and its one-effect, one-logical-event requirement; this verification has not passed.
+- **Status:** In progress — component-ready gate passed [independent revalidation](../reviews/LED-01-review.md). LED01-R01 through LED01-R05 are resolved for the reported cases. Final acceptance awaits T10 reversal/replay verification with LED-03 and hosted CI.
+- **TC-TXN-01 integration:** The product buy-in retry produced one durable effect and one logical event with a matching SignalR refresh. See [local evidence](../progress.md#led-01-implementation-evidence) and [learning notes](../learning/LED-01-buy-ins.md).
 - **Issue / branch:** `[LED-01] Implement buy-ins and point validation`; `feat/led-01-buyins`.
 - **DoD:** common DoD plus approved fixtures passing.
 
@@ -300,12 +304,14 @@ This backlog is a planning artifact, not authorization to start implementation. 
 - **Feature / requirements / decisions:** Ledger; FR-06; D004–D006, D081–D082, D084–D089.
 - **Description / deliverables:** Implement return entries using whole points, exact ratio conversion, D085 safety limits and explicit zero. Never cap a return at individual purchases or group issuance.
 - **Components:** return command, conversion/result types, UI precision feedback.
-- **Dependencies:** LED-01.
-- **Acceptance / tests:** AC-LED-02: accept 850 returned against 400 issued to Alice and 1,700 against 1,500 game-wide. Block settlement pending reconciliation. Reject negative, inexact, fractional or over-limit points atomically. TC-LED-02: exact/inexact ratio cases, competing requests and `T10`, `T14`.
+- **Dependencies:** LED-01 component-ready.
+- **Acceptance / tests:** AC-LED-02: accept 850 returned against 400 issued to Alice and 1,700 against 1,500 game-wide. Block settlement pending reconciliation. Reject negative, inexact, fractional or over-limit points atomically. TC-LED-02: exact/inexact ratio cases, duplicate/concurrent requests and `T10`, `T14`.
 - **Effort / complexity:** 4–7 h / L.
 - **Security:** no client balance authority; idempotency and audit.
 - **Learning:** exact arithmetic, invariant-based unit testing.
 - **Azure:** $0 local.
+- **Status:** In progress — exact returns, explicit-zero presence, server validation, persistence and responsive precision UI are implemented and locally tested. Return entry starts blank, and participant changes clear unsubmitted drafts. T10 reversal/replay remains dependent on LED-03; hosted CI is pending.
+- **Schema:** The existing `Return` financial-entry type supports this task; no database migration is required.
 - **Issue / branch:** `[LED-02] Implement exact returns`; `feat/led-02-returns`.
 - **DoD:** common DoD plus rounding/rejection cases reviewed.
 
@@ -313,7 +319,7 @@ This backlog is a planning artifact, not authorization to start implementation. 
 - **Feature / requirements / decisions:** Ledger; FR-06, FR-10; D003–D014, D036–D038, D081–D085, D094–D100.
 - **Description / deliverables:** Implement compensating reversals for financial and participant changes, with authoritative recalculation and historical audit.
 - **Components:** reversal service, event/history records, authorized correction flow.
-- **Dependencies:** LED-01, LED-02, PART-01.
+- **Dependencies:** LED-01 component-ready, LED-02, PART-01.
 - **Acceptance / tests:** AC-LED-03: reversal is atomic, reasoned, repeat-safe and preserves original history. TC-LED-03: rollback/compensation, concurrency and `G02–G05`, `T11–T13`.
 - **Effort / complexity:** 5–8 h / L.
 - **Security:** privileged action authorization, reason capture, tamper-resistant audit.
@@ -326,7 +332,7 @@ This backlog is a planning artifact, not authorization to start implementation. 
 - **Feature / requirements / decisions:** Expenses; FR-20; D015–D019, D087, D090–D093.
 - **Description / deliverables:** Record currency/amount/category/note/payer/participants under approved validation and payer inclusion semantics.
 - **Components:** expense API and editor, expense ledger record, audit.
-- **Dependencies:** TXN-01, MNY-01, UX-03.
+- **Dependencies:** TXN-01, MNY-01 component-ready, UX-03.
 - **Acceptance / tests:** AC-EXP-01: payer is represented exactly once in the expense allocation input; unsupported values are rejected. TC-EXP-01: payer included/excluded, currency precision and authorization; `T11`, `T14`.
 - **Effort / complexity:** 4–7 h / M.
 - **Security:** sensitive note minimization and authorized read/write.
@@ -457,8 +463,8 @@ This backlog is a planning artifact, not authorization to start implementation. 
 - **Feature / requirements / decisions:** FR-06, FR-09, FR-19–21, D090–D111, D131.
 - **Description / deliverables:** Compose participation transitions with reversals and preview invalidation. Apply D094–D099 atomically. Recheck permissions, version, participant minimum, returns, adjustments and final balances before confirmation.
 - **Components:** Reset versus revalidation rules, rollback a removal midway through expense redistribution.
-- **Dependencies:** LED-03, EXP-02, ADJ-03, PART-01, SET-04, MNY-01.
-- **Acceptance / tests:** AC-REC-01: Game 04 restores 640 including the new purchase. T12 retains unrelated adjustments. T13 rejects stale Auto Adjust. Missing returns, fewer than two players or nonzero discrepancy block settlement. TC-REC-01: Replay Games 01–04 through a fresh preview and separate adjustment confirmation.
+- **Dependencies:** LED-03, EXP-02, ADJ-03, PART-01, SET-04, MNY-01 component-ready.
+- **Acceptance / tests:** AC-REC-01: Game 04 restores 640 including the new purchase. T12 retains unrelated adjustments. T13 rejects stale Auto Adjust. Missing returns, fewer than two players or nonzero discrepancy block settlement. TC-REC-01: Replay Games 01–04 through a fresh preview and separate adjustment confirmation. TC-MNY-01: Compare USD and INR previews with known totals in REC-01.
 - **Effort / complexity:** 6–10 h / L.
 - **Security:** Enforce actor and group scope, minimize audit data and exercise denied operations.
 - **Learning:** Reset versus revalidation rules.
@@ -1014,7 +1020,7 @@ For code tasks, “unit” means isolated rule/component tests, “integration�
 | AUTH-04 | Eligibility matrix | Concurrent acceptance in PostgreSQL | Recover, decline, accept and check effective roles |
 | AUTH-05 | Claim state transitions | Audit and live revocation | Contest a claim, reject, then approve with verified evidence |
 | TXN-01 | Fingerprint, scope and version checks | Race child inserts and inject failures at each write | Retry after lost response and check one effect and one logical event |
-| MNY-01 | Negative floors, ties and repeating ratios | Exact storage and DTO round trips | Compare USD and INR previews with known totals in REC-01 |
+| MNY-01 | Negative floors, ties, repeating ratios and independent known-total USD/INR components | Exact storage and synthetic JavaScript DTO round trips | Compare USD and INR previews with known totals in REC-01 |
 | REC-01 | Reset versus revalidation rules | Rollback a removal midway through expense redistribution | Replay Games 01–04 through a fresh preview and separate adjustment confirmation |
 | PRV-03 | Scope and succession cases | Revoke live access and preserve ledger references | Delete owner with active and reopened games in T18 |
 | PRV-04 | Scope and expiry | Enforce read-only grant with audit | Handle an ownerless request and verify expiry |

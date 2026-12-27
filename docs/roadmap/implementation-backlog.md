@@ -254,6 +254,21 @@ This backlog is a planning artifact, not authorization to start implementation. 
 
 ## Phase C — Financial workflows and reporting
 
+### UX-04 — Organize the immediate game into accessible tabs
+- **Status:** Proposed for the local MVP. Implementation and scheduling require approval.
+- **Feature / requirements / decisions:** Web UI for FR-04–FR-06, FR-10 and FR-20. Follow the [responsive layout and accessibility guidance](../ui-ux-design.md).
+- **Description / deliverables:** Keep the selected group, game, status and game-level actions visible above one active panel. Open on Players (participant list and participation planning). Offer Buy-ins, Returns, Expenses and Reversals according to existing access and game state. Keep reversal history with Reversals.
+- **Components:** ImmediateGame, Material UI tabs and existing panels. On narrow screens use a compact labeled section selector if the tabs would overflow.
+- **Dependencies:** UX-02, UX-03, GAME-01, REAL-01. Reuse the available ledger panels without changing their acceptance gates.
+- **Acceptance / tests:** AC-UX-04: users can reach every permitted section directly without scrolling past other forms. Only the selected panel is visible and keyboard-reachable. Switching sections preserves unsaved input, validation and pending retries in the same game, sends no writes and shows current data on return. Changing account, group or game never exposes another context's drafts or data.
+- **Verification:** TC-UX-04: test labeled tabs, arrow keys, visible focus, selected state and fallback when a section becomes unavailable. Run Playwright at 360, 768 and 1280 CSS pixels with no page-level horizontal overflow. Switch away from a draft and back, reverse an expense and verify its removal on return, then switch games. Retain existing financial smoke assertions.
+- **Effort / complexity:** Proposed estimate 6–10 h / M.
+- **Security:** Preserve API authorization, confirmation steps, financial rules and retry keys.
+- **Learning:** Accessible navigation, React component lifetime and draft isolation.
+- **Azure:** $0 local.
+- **Issue / branch:** `[UX-04] Organize the immediate game into accessible tabs`; `feat/ux-04-game-tabs`.
+- **DoD:** Common DoD plus responsive screenshots and keyboard walkthrough evidence.
+
 ### TXN-01 — Establish the financial command transaction
 
 - **Status:** Complete locally — transaction foundation and synthetic end-to-end lost-response acceptance revalidated; hosted CI remains unverified.
@@ -978,6 +993,7 @@ For code tasks, “unit” means isolated rule/component tests, “integration�
 | UX-01 | Token/component rendering and accessibility rules | MUI component behavior at breakpoints | Keyboard/focus/contrast walkthrough |
 | UX-02 | Route and state rendering | Synthetic API/client state integration | Playwright responsive group/game prototype journey |
 | UX-03 | Input schema, precision and boundary tests | Synthetic contract at M1, live API rejection at M3 | User enters invalid then valid financial values |
+| UX-04 | Selection, focus and hidden panel behavior | Draft isolation, retries and refreshed ledger data | Navigate sections on phone, tablet and desktop without losing input |
 | DB-01 | Domain constraints/value mapping tests | PostgreSQL migration, constraints and concurrency | Apply and roll back a disposable schema, exercise group creation at M2 |
 | API-01 | Validation/error/serialization tests | OpenAPI and generated-client contract | Health and representative API smoke journey |
 | AUTH-01 | Claim/nonce/state mapping tests | Approved identity-provider test tenant | Email-code, Google and personal Microsoft sign-in/link/recovery walkthrough |

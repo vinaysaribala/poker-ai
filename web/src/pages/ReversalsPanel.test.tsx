@@ -37,12 +37,17 @@ describe('reversal panel', () => {
     let reversed = false
     const readExpenses = vi.fn(() => jsonResponse({
       version: reversed ? 3 : 2, canManage: false,
+      defaultContributorParticipantIds: [],
       expenses: reversed ? [{
         entryId: 'other', description: 'Snacks', payerParticipantId: 'person-1',
         contributorParticipantIds: ['person-1'], currencyCode: 'USD', amount: '5.00',
+        usesGameDefaults: false,
+        allocations: [{ participantId: 'person-1', minorUnits: 500, amount: '5.00' }],
       }] : [{
         entryId: 'food', description: 'Dinner', payerParticipantId: 'person-1',
         contributorParticipantIds: ['person-1'], currencyCode: 'USD', amount: '20.00',
+        usesGameDefaults: false,
+        allocations: [{ participantId: 'person-1', minorUnits: 2000, amount: '20.00' }],
       }],
     }))
     vi.stubGlobal('crypto', { randomUUID: () => 'expense-reversal-key' })

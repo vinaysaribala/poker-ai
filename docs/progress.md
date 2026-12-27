@@ -16,8 +16,11 @@
   must pass again for the final revision.
   SET-05 preview behavior remains unverified.
 - EXP-01 is component-ready for PART-01 and EXP-02, subject to their other
-  prerequisites. It remains in progress pending integrated T11/T14 evidence
-  and hosted CI. PART-01 is also component-ready, subject to the limitations below.
+  prerequisites. EXP-02 now provides local T11 allocation/default/override and
+  T14 expense-rounding evidence. EXP-01 remains in progress pending participant
+  removal application at REC-01 and hosted CI. EXP-02 is component-ready and
+  remains in progress pending its remaining acceptance evidence and hosted CI.
+  PART-01 is also component-ready, subject to the limitations below.
 - Approved decisions: D001–D147.
 - Business simulations: financial, expense distribution, rejoining/reversals, statistical reporting and payment optimization have been approved; outstanding simulation discrepancies: **0**.
 - Roadmap revised under the approved review package. CR-01–03, HR-01–08, MR-01–07 and LR-01–03 are addressed in planning. Implementation evidence is outstanding.
@@ -855,13 +858,14 @@ See [buy-in learning notes](learning/LED-01-buy-ins.md).
   component gate has also passed independent review. Final EXP-01 acceptance
   requires the outstanding integrated T11/T14 evidence and hosted CI.
 - **Behavior:** The server uses the game currency, validates an exact positive
-  amount under D085/D087, includes the payer once, and stores the explicit
-  contributors in joining order. The current editor records explicit
-  selections only; game defaults, share calculation, remainders, edits,
-  removals and reconciliation remain downstream. Optional free-text category
-  is limited to 64 characters; description and note are limited to 200 and
-  500 characters. The UI warns against sensitive notes and retains retry
-  details in browser storage until resolved.
+  amount under D085/D087, includes the payer once, and stores the contributor
+  shares in original joining order. At the EXP-01 checkpoint the editor recorded
+  explicit selections only; EXP-02 now adds game defaults, custom splits,
+  deterministic remainder allocation and persisted shares. Editing/removing
+  existing expenses and participant-transition application remain downstream.
+  Optional free-text category is limited to 64 characters; description and note
+  are limited to 200 and 500 characters. The UI warns against sensitive notes
+  and retains retry details in browser storage until resolved.
 - **Atomicity and security:** Expense writes use the existing authorization,
   game-version, idempotency, ledger, audit and realtime outbox transaction.
   The database migration protects contributor/game links and refuses a
@@ -877,14 +881,47 @@ See [buy-in learning notes](learning/LED-01-buy-ins.md).
   warnings. Tests used synthetic data and temporary databases on the existing
   local PostgreSQL service; no hosted behavior was tested.
 - **Acceptance detail:** AC-EXP-01 payer inclusion and invalid input are covered
-  locally, including a T11 input of 100 cents and three contributors. The
-  34/33/33 allocation, default and override changes, removal and T14 integrated
-  balance evidence remain unverified. EXP-02 must verify allocation,
-  defaults and overrides; PART-01 plans participant removal and REC-01
-  verifies reversal and reallocation. The independent revalidation reported
-  135/135 backend tests, 82/82 web unit tests and 2/2 mocked browser tests;
-  its separate roster probe also passed. See the
+  locally, including a T11 input of 100 cents and three contributors.
+  EXP-02 now verifies 34/33/33, default recalculation with custom overrides
+  preserved, and an expense-share-to-T14 settlement-rounding path. Participant
+  removal/rejoin application remains unverified until REC-01. The independent
+  revalidation reported 135/135 backend tests, 82/82 web unit tests and 2/2
+  mocked browser tests; its separate roster probe also passed. See the
   [learning note](learning/EXP-01-expense-recording.md).
+
+## EXP-02 implementation evidence
+
+- **Status:** Component-ready, in progress. EXP-01 and PART-01 met their
+  component gates. [Independent revalidation](reviews/EXP-02-review.md)
+  closed EXP02-R01 through R04. The organizer verified cross-tab clearing,
+  custom splits and removal after clearing defaults. Existing downstream
+  prerequisites remain unchanged.
+- **Behavior:** The domain service allocates integer minor units by original
+  joining order, includes the payer once, and rejects invalid identities or
+  amounts. The server persists each contributor's share and whether the expense
+  follows game defaults. New games start with empty defaults; an organizer may
+  save defaults or record a custom split. Default changes are versioned and
+  idempotent, recalculate default-linked expenses atomically, preserve custom
+  snapshots, record an audit fingerprint and advance the realtime version.
+  Client-supplied shares are not accepted. EXP-01 expenses are migrated as
+  explicit overrides with deterministic share backfill.
+- **Local checks:** The full backend suite passed 170/170 against isolated
+  temporary PostgreSQL databases. The focused EXP-02/API/migration filter passed
+  26/26, including the 100-cent T11 allocation, defaults-versus-override
+  recalculation, legacy idempotency fingerprint replay, and backfill from an
+  EXP-01 schema. The checked OpenAPI snapshot test passed 1/1. All web unit tests
+  passed 102/102. The expense editor passed 14/14. Playwright passed 32/32
+  before the final refresh fix and 4/4 targeted cases afterward. Web lint, typecheck,
+  production build, and the TypeScript contract check passed. The build retained
+  the existing large-bundle advisory. `git diff --check` passed.
+- **Acceptance boundaries:** AC-EXP-02 exact reconciliation, payer-once and
+  joining-order behavior are covered by property/boundary tests and API
+  persistence assertions. The expense allocation is exercised through T14's
+  signed rounding case. Full G02–G05 simulation parity, participant removal and
+  rejoin application remain unverified; REC-01 owns atomic participant
+  transitions. The local review excludes hosted CI. The new migration was exercised on
+  temporary test databases, not applied to the shared local database.
+- **Learning:** See [EXP-02 learning notes](learning/EXP-02-expense-allocation.md).
 
 ### PART-01 sequencing gate
 

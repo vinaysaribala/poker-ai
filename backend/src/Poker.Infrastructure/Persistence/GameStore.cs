@@ -303,6 +303,10 @@ public sealed partial class GameStore(PokerDbContext db, IGroupMembershipStore m
             || await db.ExpenseContributors.AnyAsync(
                 contributor => contributor.ParticipantId == participantId
                     && contributor.GameId == gameId,
+                cancellationToken)
+            || await db.GameExpenseDefaultContributors.AnyAsync(
+                contributor => contributor.ParticipantId == participantId
+                    && contributor.GameId == gameId,
                 cancellationToken))
             return new(GameCommandStatus.Conflict);
 

@@ -330,6 +330,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/groups/{groupId}/games/{gameId}/expenses/defaults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["UpdateGameExpenseDefaults"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/groups/{groupId}/games/{gameId}/returns": {
         parameters: {
             query?: never;
@@ -446,6 +462,25 @@ export interface components {
         EchoResponse: {
             message: string;
         };
+        ExpenseAllocationView: {
+            /** Format: uuid */
+            participantId: string;
+            /** Format: int64 */
+            minorUnits: number | string;
+            amount: string;
+        };
+        ExpenseDefaultsReceipt: {
+            /** Format: int64 */
+            version: number | string;
+            contributorParticipantIds: string[];
+            /** Format: int32 */
+            recalculatedExpenseCount: number | string;
+        };
+        ExpenseDefaultsRequest: {
+            contributorParticipantIds: null | string[];
+            /** Format: int64 */
+            expectedVersion: number | string;
+        };
         ExpenseItem: {
             /** Format: uuid */
             entryId: string;
@@ -457,6 +492,8 @@ export interface components {
             amount: string;
             currencyCode: string;
             contributorParticipantIds: string[];
+            usesGameDefaults: boolean;
+            allocations: components["schemas"]["ExpenseAllocationView"][];
             /** Format: date-time */
             recordedAt: string;
         };
@@ -464,6 +501,7 @@ export interface components {
             /** Format: int64 */
             version: number | string;
             canManage: boolean;
+            defaultContributorParticipantIds: string[];
             expenses: components["schemas"]["ExpenseItem"][];
         };
         ExpenseReceipt: {
@@ -493,6 +531,7 @@ export interface components {
             contributorParticipantIds: null | string[];
             /** Format: int64 */
             expectedVersion: number | string;
+            useGameDefaults?: null | boolean;
         };
         GameParticipantView: {
             /** Format: uuid */
@@ -2043,6 +2082,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ExpenseReceipt"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    UpdateGameExpenseDefaults: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                groupId: string;
+                gameId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExpenseDefaultsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseDefaultsReceipt"];
                 };
             };
             /** @description Bad Request */

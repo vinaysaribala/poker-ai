@@ -9,6 +9,7 @@ import { validateExpenseCents } from '../utils/financialPrecision'
 type Game = components['schemas']['GameView']
 type Ledger = components['schemas']['ExpenseLedger']
 type Receipt = components['schemas']['ExpenseReceipt']
+type DefaultsReceipt = components['schemas']['ExpenseDefaultsReceipt']
 type ExpenseRequest = components['schemas']['ExpenseRequest']
 type Pending = { key: string; body: ExpenseRequest }
 
@@ -31,6 +32,7 @@ function restoreExpense(scope: string): Pending | undefined {
       !('payerParticipantId' in body) || typeof body.payerParticipantId !== 'string' ||
       !('contributorParticipantIds' in body) || !Array.isArray(body.contributorParticipantIds) ||
       !body.contributorParticipantIds.every((id: unknown) => typeof id === 'string') ||
+      ('useGameDefaults' in body && typeof body.useGameDefaults !== 'boolean') ||
       !('expectedVersion' in body) || !Number.isSafeInteger(body.expectedVersion) ||
       typeof body.expectedVersion !== 'number' || body.expectedVersion <= 0) {
     throw new Error('Invalid saved expense')
@@ -42,6 +44,7 @@ function restoreExpense(scope: string): Pending | undefined {
       payerParticipantId: body.payerParticipantId,
       contributorParticipantIds: body.contributorParticipantIds,
       expectedVersion: body.expectedVersion,
+      useGameDefaults: 'useGameDefaults' in body && body.useGameDefaults === true,
     },
   }
 }
@@ -58,7 +61,8 @@ async function send<T>(session: AuthSession, url: string, method = 'GET', body?:
     body: body ? JSON.stringify(body) : undefined,
   })
   if (!response.ok) {
-    if (response.status === 409) throw new Rejected('Game changed. Refresh before recording this expense.')
+    if (response.status === 409)
+      throw new Rejected('Game changed. Refresh before saving defaults or recording an expense.')
     if (response.status === 400) {
       const problem = await response.json().catch(() => null)
       throw new Rejected(problem?.errors?.expense?.[0] ?? 'Check the expense values.')
@@ -87,6 +91,9 @@ export function ExpensesPanel({ game, session, onGame, onAvailabilityChange, rev
   const [reload, setReload] = useState(0)
   const [payer, setPayer] = useState('')
   const [contributors, setContributors] = useState<string[]>([])
+  const [defaultContributors, setDefaultContributors] = useState<string[]>([])
+  const [defaultContributorDraft, setDefaultContributorDraft] = useState<string[]>([])
+  const [useDefaults, setUseDefaults] = useState(false)
   const [amount, setAmount] = useState('')
   const [description, setDescription] = useState('')
   const [category, setCategory] = useState('')
@@ -121,6 +128,9 @@ export function ExpensesPanel({ game, session, onGame, onAvailabilityChange, rev
     void send<Ledger>(session, url).then(data => {
       if (!active) return
       setLedger(data)
+      setDefaultContributors(data.defaultContributorParticipantIds)
+      setDefaultContributorDraft(data.defaultContributorParticipantIds)
+      if (data.defaultContributorParticipantIds.length === 0) setUseDefaults(false)
       setUnavailable(false)
       setLoadingError('')
       onAvailabilityChange(true)
@@ -230,14 +240,59 @@ export function ExpensesPanel({ game, session, onGame, onAvailabilityChange, rev
       body: {
         amount: amount.trim(), description: description.trim(), category: category.trim() || null,
         note: note.trim() || null, payerParticipantId: selectedPayer,
-        contributorParticipantIds: contributors.filter(id => id !== selectedPayer),
+        contributorParticipantIds: useDefaults ? [] : contributors.filter(id => id !== selectedPayer),
         expectedVersion: version,
+        useGameDefaults: useDefaults,
       },
     })
   }
 
+  async function saveDefaults() {
+    if (!ledger || !ledger.canManage) return
+    const version = Number(game.rowVersion)
+    if (!Number.isSafeInteger(version) || version <= 0) {
+      setError('Refresh the game before saving expense defaults.')
+      return
+    }
+    setSaving(true)
+    setError('')
+    try {
+      const result = await send<DefaultsReceipt>(
+        session,
+        url + '/defaults',
+        'PUT',
+        {
+          contributorParticipantIds: defaultContributorDraft,
+          expectedVersion: version,
+        },
+        crypto.randomUUID(),
+      )
+      if (mounted.current) {
+        setDefaultContributors(result.contributorParticipantIds)
+        setDefaultContributorDraft(result.contributorParticipantIds)
+        setUseDefaults(result.contributorParticipantIds.length > 0)
+        setDraftVersion(Number(result.version))
+        setReload(value => value + 1)
+      }
+    } catch (failure) {
+      if (mounted.current)
+        setError(failure instanceof Rejected ? failure.message : 'Could not save expense defaults. Refresh and retry.')
+    } finally {
+      try {
+        const current = await send<Game>(session, gameUrl)
+        if (mounted.current) onGame(current)
+      } catch {
+        if (mounted.current) setLoadingError('Could not refresh the game. Reload before recording another expense.')
+      }
+      if (mounted.current) setSaving(false)
+    }
+  }
+
   function reviewUpdatedGame() {
     setContributors(previous => previous.filter(id => participantIds.has(id) && id !== selectedPayer))
+    setDefaultContributors(previous => previous.filter(id => participantIds.has(id)))
+    setDefaultContributorDraft(previous => previous.filter(id => participantIds.has(id)))
+    setUseDefaults(false)
     setDraftVersion(Number(game.rowVersion))
     setError('')
   }
@@ -281,6 +336,12 @@ export function ExpensesPanel({ game, session, onGame, onAvailabilityChange, rev
           return <Stack key={expense.entryId} spacing={0.5}>
             <Typography><strong>{expense.description}</strong> · {expense.currencyCode} {expense.amount} · Payer: {payerName ?? 'Unavailable participant'}</Typography>
             <Typography variant="body2">Contributors: {names.join(', ')}</Typography>
+            <Typography variant="body2">Shares: {expense.allocations.map(allocation => {
+              const name = game.participants.find(person => person.id === allocation.participantId)?.displayName
+                ?? 'Unavailable participant'
+              return `${name} ${expense.currencyCode} ${allocation.amount}`
+            }).join(', ')}</Typography>
+            <Typography variant="body2">{expense.usesGameDefaults ? 'Game defaults' : 'Custom split'}</Typography>
             {expense.category && <Typography variant="body2">Category: {expense.category}</Typography>}
             {expense.note && <Typography variant="body2">Note: {expense.note}</Typography>}
           </Stack>
@@ -293,16 +354,41 @@ export function ExpensesPanel({ game, session, onGame, onAvailabilityChange, rev
           </TextField>
           <FormGroup>
             <Typography variant="body2">Contributors (payer is always included)</Typography>
+            <FormControlLabel control={<Checkbox checked={useDefaults}
+              disabled={disabled || defaultContributors.length === 0}
+              onChange={event => {
+                setDraftVersion(previous => previous ?? Number(game.rowVersion))
+                setUseDefaults(event.target.checked)
+              }} />}
+            label={`Use game defaults${defaultContributors.length === 0 ? ' (not set)' : ''}`} />
             {game.participants.map(person => <FormControlLabel key={person.id}
-              control={<Checkbox checked={person.id === selectedPayer || contributors.includes(person.id)}
-                disabled={disabled || person.id === selectedPayer}
+              control={<Checkbox checked={person.id === selectedPayer || (useDefaults
+                ? defaultContributors.includes(person.id) : contributors.includes(person.id))}
+                disabled={disabled || useDefaults || person.id === selectedPayer}
                 onChange={event => {
                   setDraftVersion(previous => previous ?? Number(game.rowVersion))
+                  setUseDefaults(false)
                   setContributors(previous => event.target.checked
                     ? [...previous, person.id] : previous.filter(id => id !== person.id))
                 }} />}
               label={person.displayName} />)}
           </FormGroup>
+          {ledger.canManage && <FormGroup>
+            <Typography variant="body2">Game default contributors</Typography>
+            {game.participants.map(person => <FormControlLabel key={`default-${person.id}`}
+              control={<Checkbox checked={defaultContributorDraft.includes(person.id)}
+                disabled={disabled}
+                onChange={event => {
+                  setDraftVersion(previous => previous ?? Number(game.rowVersion))
+                  setDefaultContributorDraft(previous => event.target.checked
+                    ? [...previous, person.id] : previous.filter(id => id !== person.id))
+                }} />}
+              label={`Default ${person.displayName}`} />)}
+            <Button type="button" variant="outlined" disabled={disabled || draftOutdated}
+              onClick={() => void saveDefaults()}>
+              Save game defaults
+            </Button>
+          </FormGroup>}
           <TextField label="Expense amount" value={amount} disabled={disabled} required
             onChange={event => updateDraft(setAmount, event.target.value)}
             helperText={amount ? amountValidation.message : `Amount in ${game.currencyCode}`} />

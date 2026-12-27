@@ -87,7 +87,7 @@ describe('immediate game realtime races', () => {
         }],
       })
       if (path.endsWith('/expenses')) return jsonResponse({
-        version: 1, canManage: false, expenses: [],
+        version: 1, canManage: false, defaultContributorParticipantIds: [], expenses: [],
       })
       if (path.endsWith('/reversals')) return jsonResponse({
         version: 1, canReverse: false, entries: [], reversals: [],

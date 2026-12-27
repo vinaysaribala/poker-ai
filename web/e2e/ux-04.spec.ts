@@ -139,10 +139,12 @@ test('game sections preserve drafts, refresh expense reversals and isolate conte
       await route.fulfill({ json: {
         version: game?.rowVersion ?? 1,
         canManage: true,
+        defaultContributorParticipantIds: [],
         expenses: activeExpense && game?.id === firstGame.id ? [{
           entryId: 'expense-entry', description: 'Synthetic dinner', currencyCode: 'USD',
           amount: '5.00', payerParticipantId: 'alex-id', contributorParticipantIds: ['alex-id'],
-          category: null, note: null,
+          category: null, note: null, usesGameDefaults: false,
+          allocations: [{ participantId: 'alex-id', minorUnits: 500, amount: '5.00' }],
         }] : [],
       } })
       return
@@ -281,7 +283,7 @@ test('game sections preserve drafts, refresh expense reversals and isolate conte
     await selectSection('Expenses', viewport.width)
     await page.getByRole('combobox', { name: 'Expense payer' }).click()
     await page.getByRole('option', { name: 'Alex' }).click()
-    await page.getByRole('checkbox', { name: 'Alex' }).check()
+    await page.getByRole('checkbox', { name: 'Alex', exact: true }).check()
     await page.getByRole('textbox', { name: 'Expense amount' }).fill('5.00')
     await page.getByRole('textbox', { name: 'Expense description' }).fill('Synthetic pending dinner')
     expenseAccess = 'transient'

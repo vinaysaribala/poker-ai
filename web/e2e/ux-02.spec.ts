@@ -166,13 +166,13 @@ test('signed-in synthetic lifecycle creates, adds, ends and persists a game', as
   await page.getByRole('option', { name: 'Alex' }).click()
   await page.getByRole('checkbox', { name: 'Make this participant the host' }).check()
   await page.getByRole('button', { name: 'Add participant' }).click()
-  await expect(page.getByRole('cell', { name: 'Alex' })).toBeVisible()
+  await expect(page.getByRole('cell', { name: 'Alex', exact: true })).toBeVisible()
 
   await page.getByRole('combobox', { name: 'Profile' }).click()
   await expect(page.getByRole('option', { name: 'Alex' })).toHaveCount(0)
   await page.getByRole('option', { name: 'Sam' }).click({ force: true })
   await page.getByRole('button', { name: 'Add participant' }).click()
-  await expect(page.getByRole('cell', { name: 'Sam' })).toBeVisible()
+  await expect(page.getByRole('cell', { name: 'Sam', exact: true })).toBeVisible()
 
   await expect(page.getByRole('combobox', { name: 'Profile' })).toBeDisabled()
   await expect(page.getByText('All group profiles are already in this game')).toBeVisible()
@@ -183,7 +183,7 @@ test('signed-in synthetic lifecycle creates, adds, ends and persists a game', as
   await expect(page.getByRole('option', { name: 'Alex' })).toBeVisible()
   await page.getByRole('option', { name: 'Alex' }).click({ force: true })
   await page.getByRole('button', { name: 'Add participant' }).click()
-  await expect(page.getByRole('cell', { name: 'Alex' })).toBeVisible()
+  await expect(page.getByRole('cell', { name: 'Alex', exact: true })).toBeVisible()
 
   await page.getByRole('button', { name: 'End game' }).click()
   await expect(page.getByRole('dialog', { name: 'End this game?' })).toBeVisible()

@@ -65,7 +65,8 @@ describe('reversal panel', () => {
     function Panels() {
       const [version, setVersion] = useState(0)
       return <>
-        <ExpensesPanel game={game} session={session} onGame={vi.fn()} reversalVersion={version} />
+        <ExpensesPanel game={game} session={session} onGame={vi.fn()}
+          onAvailabilityChange={vi.fn()} reversalVersion={version} />
         <ReversalsPanel game={game} session={session} onGame={vi.fn()} onExpenseReversed={setVersion} />
       </>
     }

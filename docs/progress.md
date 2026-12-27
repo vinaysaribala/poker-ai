@@ -2,7 +2,7 @@
 
 ## Current status
 
-**Stage:** M0 exit evidence remains. FND-01–04, API-01, DB-01, UX-01–03, AUTH-01 and AUTH-02 task evidence is recorded complete. AUTH-02 passed local acceptance, independent revalidation with caveats and hosted PR checks; live provider metadata/JWKS remain unverified. Account/profile linking and later product operations remain unimplemented.
+**Stage:** M0 exit evidence remains. FND-01–04, API-01, DB-01, UX-01–03, AUTH-01 and AUTH-02 task evidence is recorded complete. UX-04 is complete locally after independent revalidation. AUTH-02 passed local acceptance, independent revalidation with caveats and hosted PR checks; live provider metadata/JWKS remain unverified. Account/profile linking and later product operations remain unimplemented.
 
 - GRP-01 is complete locally: automated checks, independent revalidation and
   the user-attested live organizer-to-player journey are recorded. Hosted CI
@@ -221,6 +221,48 @@ PR remains unmerged.
   rejection.
 - **Scope:** Synthetic data only. No backend authority, persistence, payment
   credentials or live financial mutation was added.
+
+## UX-04 implementation evidence
+
+- **Status:** Complete locally on 2026-12-27. [Independent revalidation](reviews/UX-04-review.md)
+  verified AC-UX-04 and TC-UX-04 and closed UX04-R01 through UX04-R04.
+  Hosted CI and physical devices were outside this local verification.
+- **Artifacts:** [ImmediateGame sections](../web/src/pages/ImmediateGame.tsx),
+  [focused component coverage](../web/src/pages/ImmediateGame.test.tsx),
+  [responsive browser acceptance](../web/e2e/ux-04.spec.ts), and
+  [UX-04 learning notes](learning/UX-04-game-tabs.md).
+- **Behavior:** The game summary and lifecycle actions remain visible above one
+  active Players, Buy-ins, Returns, Expenses or Reversals panel. Wide layouts
+  use labeled Material UI tabs with automatic arrow-key activation and visible
+  focus; narrow layouts use a labeled section selector. Player host and remove
+  actions use labeled icon buttons with tooltips. Hidden panels stay
+  mounted to preserve same-game drafts and retries, while the section selection
+  is scoped to account, group and game. Expenses is removed from both navigation
+  layouts when its endpoint returns 404; the active section falls back to
+  Players with focus restored, while the mounted panel retains its pending
+  retry.
+- **Validation:** `npm.cmd --prefix web run test` passed 96/96.
+  `npm.cmd --prefix web run typecheck` passed. `npm.cmd --prefix web run lint`
+  passed with existing warnings in `ReversalsPanel.tsx` and
+  `ImmediateGame.tsx:115`. `npm.cmd --prefix web run build` passed with the
+  nonblocking large-chunk advisory.
+- **Browser acceptance:** `npm.cmd --prefix web run test:e2e -- --workers=4 --reporter=list`
+  passed 32/32 across desktop and phone projects. UX-04 covers 360, 768 and
+  1280 CSS pixels, keyboard focus/selection, validation feedback and draft
+  retention, no navigation writes, expense removal after reversal, same-game
+  404 fallback with focus restoration and retained retry, account/group/game
+  isolation and page overflow. EXP-01 and LED-01 now select their panels before
+  interaction and after reload; UX-02 uses exact participant-cell names.
+  Responsive screenshots were emitted under the ignored `web/test-results/`
+  directory.
+- **Icon action follow-up:** Host and remove row actions use icon-only buttons
+  with participant-specific tooltips and accessible names. The focused
+  `ImmediateGame` suite passed 8/8 and typecheck/lint passed. A post-change
+  browser rerun passed 2/2 using a temporary isolated Vite config because an
+  existing development server on port 5173 blocked the standard webServer lock;
+  that process was left untouched.
+- **Limitations:** Hosted CI and physical-device behavior were not verified.
+  All acceptance data was synthetic; no financial API behavior was changed.
 
 ## AUTH-01 partial evidence
 

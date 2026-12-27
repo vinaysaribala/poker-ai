@@ -1,4 +1,15 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
+
+async function selectSection(page: Page, label: string) {
+  if ((page.viewportSize()?.width ?? 1280) < 600) {
+    const selector = page.getByRole('combobox', { name: 'Game section' })
+    await expect(selector).toBeVisible()
+    await selector.click()
+    await page.getByRole('option', { name: label, exact: true }).click()
+  } else {
+    await page.getByRole('tab', { name: label, exact: true }).click()
+  }
+}
 
 test('direct player without profiles can recover a purchase across game changes and tab closure', async ({ page, context }) => {
   let actor = 'synthetic-player'
@@ -72,6 +83,7 @@ test('direct player without profiles can recover a purchase across game changes 
     await route.fulfill({ json })
   })
   await page.goto('/games/immediate')
+  await selectSection(page, 'Buy-ins')
   const input = page.getByRole('textbox', { name: 'Buy-ins for Alex' })
   await expect(input).toHaveValue('1')
   await input.fill('0.25')
@@ -88,21 +100,25 @@ test('direct player without profiles can recover a purchase across game changes 
   await expect(retry).toHaveCount(0)
   await picker.click()
   await page.getByRole('option', { name: /USD/ }).click()
+  await selectSection(page, 'Buy-ins')
   await expect(retry).toBeVisible()
   actor = 'another-player'
   await page.reload()
+  await selectSection(page, 'Buy-ins')
   await expect(page.getByText('Player limit reached')).toBeVisible()
   await expect(retry).toHaveCount(0)
   await page.close()
   actor = 'synthetic-player'
   const reopened = await context.newPage()
   await reopened.goto('/games/immediate')
+  await selectSection(reopened, 'Buy-ins')
   const recovered = reopened.getByRole('button', { name: 'Retry same purchase' })
   await expect(recovered).toBeVisible()
   expect(attempts).toHaveLength(1)
   await recovered.click()
   await expect(reopened.getByText(/Buy-in access unavailable/)).toBeVisible()
   await reopened.reload()
+  await selectSection(reopened, 'Buy-ins')
   await recovered.click()
   await expect(reopened.getByText('Recorded 100 points · USD 5.005')).toBeVisible()
   expect(attempts).toHaveLength(3)
@@ -111,6 +127,7 @@ test('direct player without profiles can recover a purchase across game changes 
   expect(attempts[1]).toEqual(attempts[0])
   expect(JSON.parse(attempts[0].body)).toEqual({ participantId: person.id, halves: 1, expectedVersion: 1 })
   await reopened.reload()
+  await selectSection(reopened, 'Buy-ins')
   await expect(reopened.getByText('Player limit reached')).toBeVisible()
   await expect(recovered).toHaveCount(0)
   await expect(reopened.getByText(/0.5 buy-ins · 100 points · USD 5.005/)).toBeVisible()

@@ -255,13 +255,13 @@ This backlog is a planning artifact, not authorization to start implementation. 
 ## Phase C — Financial workflows and reporting
 
 ### UX-04 — Organize the immediate game into accessible tabs
-- **Status:** Proposed for the local MVP. Implementation and scheduling require approval.
+- **Status:** Complete locally on 2026-12-27. [Independent revalidation](../reviews/UX-04-review.md) verified AC-UX-04 and TC-UX-04 and closed all four findings. Hosted CI and physical devices were outside this local verification.
 - **Feature / requirements / decisions:** Web UI for FR-04–FR-06, FR-10 and FR-20. Follow the [responsive layout and accessibility guidance](../ui-ux-design.md).
 - **Description / deliverables:** Keep the selected group, game, status and game-level actions visible above one active panel. Open on Players (participant list and participation planning). Offer Buy-ins, Returns, Expenses and Reversals according to existing access and game state. Keep reversal history with Reversals.
 - **Components:** ImmediateGame, Material UI tabs and existing panels. On narrow screens use a compact labeled section selector if the tabs would overflow.
 - **Dependencies:** UX-02, UX-03, GAME-01, REAL-01. Reuse the available ledger panels without changing their acceptance gates.
 - **Acceptance / tests:** AC-UX-04: users can reach every permitted section directly without scrolling past other forms. Only the selected panel is visible and keyboard-reachable. Switching sections preserves unsaved input, validation and pending retries in the same game, sends no writes and shows current data on return. Changing account, group or game never exposes another context's drafts or data.
-- **Verification:** TC-UX-04: test labeled tabs, arrow keys, visible focus, selected state and fallback when a section becomes unavailable. Run Playwright at 360, 768 and 1280 CSS pixels with no page-level horizontal overflow. Switch away from a draft and back, reverse an expense and verify its removal on return, then switch games. Retain existing financial smoke assertions.
+- **Verification:** TC-UX-04: test labeled tabs, arrow keys, visible focus, selected state and fallback when a section becomes unavailable. Run Playwright at 360, 768 and 1280 CSS pixels with no page-level horizontal overflow. Switch away from a draft and validation message and back; preserve pending retries through a same-game 404, hide Expenses from both navigation layouts, return to Players with focus and retain the retry in the mounted panel. Reverse an expense and verify its removal on return, then switch games. Retain existing financial smoke assertions. The full local web E2E suite passed 32/32 after these regressions were added.
 - **Effort / complexity:** Proposed estimate 6–10 h / M.
 - **Security:** Preserve API authorization, confirmation steps, financial rules and retry keys.
 - **Learning:** Accessible navigation, React component lifetime and draft isolation.

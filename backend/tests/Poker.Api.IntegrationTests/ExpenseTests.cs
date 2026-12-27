@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
@@ -14,6 +16,107 @@ namespace Poker.Api.IntegrationTests;
 
 public class ExpenseRulesTests
 {
+    [Fact]
+    public void AllocatesMinorUnitRemaindersByOriginalJoinOrderAndIncludesPayerOnce()
+    {
+        var skipped = Guid.NewGuid();
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        var payer = Guid.NewGuid();
+        var allocation = ExpenseAllocation.Allocate(
+            100,
+            payer,
+            [payer, first, second],
+            [
+                new ExpenseParticipantOrder(payer, 4),
+                new ExpenseParticipantOrder(second, 3),
+                new ExpenseParticipantOrder(skipped, 1),
+                new ExpenseParticipantOrder(first, 2),
+            ]);
+
+        Assert.Equal(
+            new[] { new ExpenseShare(first, 34), new ExpenseShare(second, 33), new ExpenseShare(payer, 33) },
+            allocation);
+        Assert.Equal(100, allocation.Sum(item => item.MinorUnits));
+    }
+
+    [Fact]
+    public void SettlementRoundingIncludesExactExpenseAllocationBalances()
+    {
+        var payer = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        var third = Guid.NewGuid();
+        var shares = ExpenseAllocation.Allocate(
+            100,
+            payer,
+            [second, third],
+            [
+                new ExpenseParticipantOrder(payer, 1),
+                new ExpenseParticipantOrder(second, 2),
+                new ExpenseParticipantOrder(third, 3),
+            ]);
+        var shareByParticipant = shares.ToDictionary(item => item.ParticipantId, item => item.MinorUnits);
+        var expenseNet = new Dictionary<Guid, long>
+        {
+            [payer] = 100 - shareByParticipant[payer],
+            [second] = -shareByParticipant[second],
+            [third] = -shareByParticipant[third],
+        };
+
+        var balances = SettlementMoney.Allocate(
+            [
+                new SettlementBalanceInput(payer, 1, -13_500, expenseNet[payer]),
+                new SettlementBalanceInput(second, 2, 6_700, expenseNet[second]),
+                new SettlementBalanceInput(third, 3, 6_800, expenseNet[third]),
+            ],
+            0.01m,
+            2,
+            200);
+
+        Assert.Equal(new long[] { -1, 0, 1 }, balances.Select(item => item.MinorUnits));
+        Assert.Equal(0, balances.Sum(item => item.MinorUnits));
+    }
+
+    [Fact]
+    public void ExpenseAllocationReconcilesAcrossMinorUnitAndContributorBoundaries()
+    {
+        for (var contributorCount = 1; contributorCount <= 8; contributorCount++)
+        {
+            var participants = Enumerable.Range(1, contributorCount)
+                .Select(index => new ExpenseParticipantOrder(Guid.NewGuid(), index))
+                .ToArray();
+            for (long amount = 1; amount <= 257; amount++)
+            {
+                var allocation = ExpenseAllocation.Allocate(
+                    amount,
+                    participants[^1].ParticipantId,
+                    participants.Select(item => item.ParticipantId).ToArray(),
+                    participants);
+
+                Assert.Equal(amount, allocation.Sum(item => item.MinorUnits));
+                Assert.Equal(contributorCount, allocation.Count);
+                Assert.All(allocation, item => Assert.True(item.MinorUnits >= 0));
+                Assert.True(allocation.Max(item => item.MinorUnits) - allocation.Min(item => item.MinorUnits) <= 1);
+                var remainder = amount % contributorCount;
+                for (var index = 0; index < contributorCount; index++)
+                    Assert.Equal(index < remainder, allocation[index].MinorUnits > amount / contributorCount);
+            }
+        }
+    }
+
+    [Fact]
+    public void RejectsUnknownParticipantsAndInvalidAmounts()
+    {
+        var payer = Guid.NewGuid();
+        var other = Guid.NewGuid();
+        var order = new[] { new ExpenseParticipantOrder(payer, 1) };
+
+        Assert.Throws<ExpenseValidationException>(() =>
+            ExpenseAllocation.Allocate(0, payer, [], order));
+        Assert.Throws<ExpenseValidationException>(() =>
+            ExpenseAllocation.Allocate(10, payer, [other], order));
+    }
+
     [Theory]
     [InlineData("USD")]
     [InlineData("INR")]
@@ -83,10 +186,21 @@ public class ExpenseRulesTests
 public sealed partial class FinancialCommandEndToEndTests
 {
     private string ExpensePath => $"/api/v1/groups/{_groupId}/games/{_gameId}/expenses";
+    private string ExpenseDefaultsPath => ExpensePath + "/defaults";
 
     private HttpRequestMessage ExpenseMessage(string key, ExpenseRequest request)
     {
         var message = new HttpRequestMessage(HttpMethod.Post, ExpensePath)
+        {
+            Content = JsonContent.Create(request),
+        };
+        message.Headers.Add("Idempotency-Key", key);
+        return message;
+    }
+
+    private HttpRequestMessage ExpenseDefaultsMessage(string key, ExpenseDefaultsRequest request)
+    {
+        var message = new HttpRequestMessage(HttpMethod.Put, ExpenseDefaultsPath)
         {
             Content = JsonContent.Create(request),
         };
@@ -175,6 +289,87 @@ public sealed partial class FinancialCommandEndToEndTests
     }
 
     [Fact]
+    public async Task CannotRemoveParticipantUsedOnlyByExpenseDefaults()
+    {
+        var other = await AddExpenseParticipantAsync();
+        using var client = BuyInClient();
+        using var defaults = ExpenseDefaultsMessage(
+            "defaults-block-removal",
+            new ExpenseDefaultsRequest([other], 1));
+        using var defaultsResponse = await client.SendAsync(defaults);
+        defaultsResponse.EnsureSuccessStatusCode();
+        var receipt = await defaultsResponse.Content.ReadFromJsonAsync<ExpenseDefaultsReceipt>();
+        Assert.NotNull(receipt);
+        Assert.Equal(2, receipt.Version);
+
+        var removePath = $"/api/v1/groups/{_groupId}/games/{_gameId}/participants/{other}?expectedVersion={receipt.Version}";
+        using var remove = await client.DeleteAsync(removePath);
+        Assert.Equal(HttpStatusCode.Conflict, remove.StatusCode);
+
+        await using var scope = _factory!.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<PokerDbContext>();
+        Assert.True(await db.GameParticipants.AnyAsync(item => item.Id == other && item.GameId == _gameId));
+        Assert.True(await db.GameExpenseDefaultContributors.AnyAsync(
+            item => item.ParticipantId == other && item.GameId == _gameId));
+        Assert.Equal(receipt.Version, await db.Games.Where(item => item.Id == _gameId)
+            .Select(item => item.RowVersion).SingleAsync());
+    }
+
+    [Fact]
+    public async Task ReplaysExistingCustomExpenseIdempotencyFingerprint()
+    {
+        const string key = "legacy-expense-command";
+        var request = ExpenseInput(1);
+        var fingerprintBytes = JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            CommandType = "game.expense.v1",
+            Operation = Poker.Domain.Authorization.GroupOperation.ManageExpenses,
+            ExpectedVersion = 1L,
+            Request = new
+            {
+                request.Amount,
+                request.Description,
+                request.Category,
+                request.Note,
+                request.PayerParticipantId,
+                request.ContributorParticipantIds,
+                request.ExpectedVersion,
+            },
+        });
+        var receipt = new ExpenseReceipt(Guid.NewGuid(), "60.00", "USD", 2);
+        await using (var seedScope = _factory!.Services.CreateAsyncScope())
+        {
+            var seedDb = seedScope.ServiceProvider.GetRequiredService<PokerDbContext>();
+            seedDb.FinancialCommands.Add(new FinancialCommandEntity
+            {
+                Id = Guid.NewGuid(),
+                GroupId = _groupId,
+                GameId = _gameId,
+                ActorAccountId = _ownerId,
+                IdempotencyKey = key,
+                Fingerprint = Convert.ToHexString(SHA256.HashData(fingerprintBytes)),
+                ResultJson = JsonSerializer.Serialize(receipt),
+                ResultVersion = receipt.Version,
+                CreatedAt = DateTimeOffset.UtcNow,
+            });
+            await seedDb.SaveChangesAsync();
+        }
+
+        using var client = BuyInClient();
+        using var response = await client.SendAsync(ExpenseMessage(key, request));
+        response.EnsureSuccessStatusCode();
+        Assert.Equal(receipt, await response.Content.ReadFromJsonAsync<ExpenseReceipt>());
+
+        await using var verifyScope = _factory!.Services.CreateAsyncScope();
+        var verifyDb = verifyScope.ServiceProvider.GetRequiredService<PokerDbContext>();
+        Assert.Empty(await verifyDb.FinancialEntries.ToArrayAsync());
+        Assert.Equal(1, await verifyDb.FinancialCommands.CountAsync());
+        Assert.Empty(await verifyDb.AuditEvents.ToArrayAsync());
+        Assert.Equal(1, await verifyDb.Games.Where(game => game.Id == _gameId)
+            .Select(game => game.RowVersion).SingleAsync());
+    }
+
+    [Fact]
     public async Task T11InputPersistsOneHundredCentsAndThreeUniqueContributors()
     {
         var second = await AddExpenseParticipantAsync();
@@ -192,6 +387,152 @@ public sealed partial class FinancialCommandEndToEndTests
         await using var scope = _factory!.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<PokerDbContext>();
         Assert.Equal(100m, (await db.FinancialEntries.AsNoTracking().SingleAsync()).MinorUnitAmount);
+    }
+
+    [Fact]
+    public async Task DefaultsRecalculateDefaultSharesAndPreserveCustomSnapshots()
+    {
+        var second = await AddExpenseParticipantAsync();
+        var third = await AddExpenseParticipantAsync(3);
+        using var client = BuyInClient();
+        var proposalId = Guid.NewGuid();
+        await using (var seedScope = _factory!.Services.CreateAsyncScope())
+        {
+            var seedDb = seedScope.ServiceProvider.GetRequiredService<PokerDbContext>();
+            seedDb.SettlementProposals.Add(new SettlementProposalEntity
+            {
+                Id = proposalId,
+                GameId = _gameId,
+                SourceGameVersion = 1,
+                Status = SettlementProposalStatus.Draft,
+            });
+            var instructionId = Guid.NewGuid();
+            seedDb.SettlementInstructions.Add(new SettlementInstructionEntity
+            {
+                Id = instructionId,
+                ProposalId = proposalId,
+                GameId = _gameId,
+                PayerParticipantId = _participantId,
+                RecipientParticipantId = second,
+            });
+            seedDb.SettlementAllocations.Add(new SettlementAllocationEntity
+            {
+                Id = Guid.NewGuid(),
+                InstructionId = instructionId,
+                GameId = _gameId,
+                MinorUnitAmount = 5,
+                Origin = SettlementAllocationOrigin.Custom,
+            });
+            await seedDb.SaveChangesAsync();
+        }
+
+        using var initialDefaults = ExpenseDefaultsMessage(
+            "expense-defaults-initial",
+            new ExpenseDefaultsRequest([second], 1));
+        using var initialDefaultsResponse = await client.SendAsync(initialDefaults);
+        initialDefaultsResponse.EnsureSuccessStatusCode();
+
+        using var staleDefaults = ExpenseDefaultsMessage(
+            "expense-defaults-stale",
+            new ExpenseDefaultsRequest([third], 1));
+        using var staleDefaultsResponse = await client.SendAsync(staleDefaults);
+        Assert.Equal(HttpStatusCode.Conflict, staleDefaultsResponse.StatusCode);
+
+        using var defaultExpense = ExpenseMessage(
+            "expense-uses-defaults",
+            ExpenseInput(2) with { ContributorParticipantIds = [], UseGameDefaults = true, Amount = "1.00" });
+        using var defaultExpenseResponse = await client.SendAsync(defaultExpense);
+        defaultExpenseResponse.EnsureSuccessStatusCode();
+
+        using var customExpense = ExpenseMessage(
+            "expense-custom-override",
+            ExpenseInput(3, second) with { Amount = "1.00" });
+        using var customExpenseResponse = await client.SendAsync(customExpense);
+        customExpenseResponse.EnsureSuccessStatusCode();
+
+        var updatedDefaultRequest = new ExpenseDefaultsRequest([third, second], 4);
+        using var updatedDefaults = ExpenseDefaultsMessage("expense-defaults-update", updatedDefaultRequest);
+        using var updatedDefaultsResponse = await client.SendAsync(updatedDefaults);
+        updatedDefaultsResponse.EnsureSuccessStatusCode();
+        var updatedDefaultsReceipt =
+            await updatedDefaultsResponse.Content.ReadFromJsonAsync<ExpenseDefaultsReceipt>();
+        Assert.NotNull(updatedDefaultsReceipt);
+        Assert.Equal(5, updatedDefaultsReceipt.Version);
+        Assert.Equal(1, updatedDefaultsReceipt.RecalculatedExpenseCount);
+        Assert.Equal(new[] { second, third }, updatedDefaultsReceipt.ContributorParticipantIds);
+
+        using var retry = ExpenseDefaultsMessage("expense-defaults-update", updatedDefaultRequest);
+        using var retryResponse = await client.SendAsync(retry);
+        retryResponse.EnsureSuccessStatusCode();
+        var retryReceipt = await retryResponse.Content.ReadFromJsonAsync<ExpenseDefaultsReceipt>();
+        Assert.NotNull(retryReceipt);
+        Assert.Equal(updatedDefaultsReceipt.Version, retryReceipt.Version);
+        Assert.Equal(
+            updatedDefaultsReceipt.ContributorParticipantIds,
+            retryReceipt.ContributorParticipantIds);
+        Assert.Equal(updatedDefaultsReceipt.RecalculatedExpenseCount, retryReceipt.RecalculatedExpenseCount);
+
+        var ledger = await client.GetFromJsonAsync<ExpenseLedger>(ExpensePath);
+        Assert.NotNull(ledger);
+        Assert.Equal(5, ledger.Version);
+        Assert.Equal(new[] { second, third }, ledger.DefaultContributorParticipantIds);
+        var defaultItem = Assert.Single(ledger.Expenses, item => item.UsesGameDefaults);
+        Assert.Equal(
+            new[]
+            {
+                new ExpenseAllocationView(_participantId, 34, "0.34"),
+                new ExpenseAllocationView(second, 33, "0.33"),
+                new ExpenseAllocationView(third, 33, "0.33"),
+            },
+            defaultItem.Allocations);
+        var customItem = Assert.Single(ledger.Expenses, item => !item.UsesGameDefaults);
+        Assert.Equal(
+            new[]
+            {
+                new ExpenseAllocationView(_participantId, 50, "0.50"),
+                new ExpenseAllocationView(second, 50, "0.50"),
+            },
+            customItem.Allocations);
+
+        using var clearDefaults = ExpenseDefaultsMessage(
+            "expense-defaults-clear-blocked",
+            new ExpenseDefaultsRequest([], 5));
+        using var clearDefaultsResponse = await client.SendAsync(clearDefaults);
+        Assert.Equal(HttpStatusCode.BadRequest, clearDefaultsResponse.StatusCode);
+
+        await using var scope = _factory!.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<PokerDbContext>();
+        Assert.Equal(5, await db.Games.Where(game => game.Id == _gameId)
+            .Select(game => game.RowVersion).SingleAsync());
+        Assert.Equal(4, await db.FinancialCommands.CountAsync());
+        Assert.Equal(4, await db.AuditEvents.CountAsync());
+        Assert.Equal(4, await db.RealtimeOutbox.CountAsync());
+        Assert.Equal(200, await db.ExpenseContributors.SumAsync(item => item.ShareMinorUnits));
+        var staleDraft = await db.SettlementProposals.SingleAsync(item => item.Id == proposalId);
+        Assert.Equal(SettlementProposalStatus.Draft, staleDraft.Status);
+        Assert.Equal(1, staleDraft.SourceGameVersion);
+        Assert.Equal(5m, await db.SettlementAllocations
+            .Where(item => item.GameId == _gameId)
+            .SumAsync(item => item.MinorUnitAmount));
+    }
+
+    [Fact]
+    public async Task CannotRecordWithEmptyGameDefaults()
+    {
+        using var client = BuyInClient();
+        using var request = ExpenseMessage(
+            "expense-empty-defaults",
+            ExpenseInput(1) with { ContributorParticipantIds = [], UseGameDefaults = true });
+        using var response = await client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+
+        await using var scope = _factory!.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<PokerDbContext>();
+        Assert.Empty(await db.FinancialEntries.ToArrayAsync());
+        Assert.Empty(await db.FinancialCommands.ToArrayAsync());
+        Assert.Empty(await db.AuditEvents.ToArrayAsync());
+        Assert.Equal(1, await db.Games.Where(game => game.Id == _gameId)
+            .Select(game => game.RowVersion).SingleAsync());
     }
 
     [Fact]
@@ -316,6 +657,10 @@ public sealed partial class FinancialCommandEndToEndTests
         Assert.False(ledger!.CanManage);
         using var request = ExpenseMessage("organizer-expense", ExpenseInput(1));
         Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(request)).StatusCode);
+        using var defaultsRequest = ExpenseDefaultsMessage(
+            "organizer-expense-defaults",
+            new ExpenseDefaultsRequest([], 1));
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(defaultsRequest)).StatusCode);
     }
 
     [Fact]
@@ -392,5 +737,52 @@ public sealed partial class FinancialCommandEndToEndTests
         Assert.True(downgrade is PostgresException || downgrade.InnerException is PostgresException);
         Assert.Single(await db.FinancialEntries.AsNoTracking().Select(entry => entry.Id).ToArrayAsync());
         Assert.Single(await db.ExpenseContributors.AsNoTracking().ToArrayAsync());
+    }
+
+    [Fact]
+    public async Task Exp02MigrationBackfillsExistingSplitsAsCustomMinorUnitSnapshots()
+    {
+        var second = await AddExpenseParticipantAsync();
+        var third = await AddExpenseParticipantAsync(3);
+        var entryId = Guid.NewGuid();
+
+        await using var scope = _factory!.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<PokerDbContext>();
+        await db.Database.MigrateAsync("20261225142046_Exp01ExpenseRecording");
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO financial_entries
+                ("Id", "GameId", "ParticipantId", "EntryType", "MinorUnitAmount",
+                 "HasHalfMinorUnit", "PointQuantity", "ExpenseDescription",
+                 "IdempotencyKey", "CorrelationId", "ActorAccountId", "RecordedAt")
+            VALUES
+                ({entryId}, {_gameId}, {_participantId}, 2, 100,
+                 FALSE, 0, 'Synthetic migration expense',
+                 'exp02-migration-backfill', 'exp02-migration-backfill', {_ownerId}, {DateTimeOffset.UtcNow})
+            """);
+        foreach (var participantId in new[] { _participantId, second, third })
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO expense_contributors ("FinancialEntryId", "ParticipantId", "GameId")
+                VALUES ({entryId}, {participantId}, {_gameId})
+                """);
+        }
+
+        await db.Database.MigrateAsync();
+
+        var entry = await db.FinancialEntries.AsNoTracking().SingleAsync(item => item.Id == entryId);
+        Assert.False(entry.UsesGameDefaultContributors);
+        var shares = await db.ExpenseContributors.AsNoTracking()
+            .Where(item => item.FinancialEntryId == entryId)
+            .OrderBy(item => item.Participant.JoinOrder)
+            .Select(item => new ExpenseShare(item.ParticipantId, item.ShareMinorUnits))
+            .ToArrayAsync();
+        Assert.Equal(
+            new[]
+            {
+                new ExpenseShare(_participantId, 34),
+                new ExpenseShare(second, 33),
+                new ExpenseShare(third, 33),
+            },
+            shares);
     }
 }

@@ -216,6 +216,9 @@ public sealed class FinancialEntryConfiguration : IEntityTypeConfiguration<Finan
                 + "AND length(trim(\"ExpenseDescription\")) BETWEEN 1 AND 200) "
                 + "OR (\"EntryType\" <> 2 AND \"ExpenseDescription\" IS NULL "
                 + "AND \"ExpenseCategory\" IS NULL AND \"ExpenseNote\" IS NULL)");
+            table.HasCheckConstraint(
+                "CK_financial_expense_default_contributors",
+                "\"EntryType\" = 2 OR NOT \"UsesGameDefaultContributors\"");
         });
 
         builder.HasKey(x => x.Id);
@@ -226,6 +229,7 @@ public sealed class FinancialEntryConfiguration : IEntityTypeConfiguration<Finan
         builder.Property(x => x.ExpenseDescription).HasMaxLength(200);
         builder.Property(x => x.ExpenseCategory).HasMaxLength(64);
         builder.Property(x => x.ExpenseNote).HasMaxLength(500);
+        builder.Property(x => x.UsesGameDefaultContributors).HasDefaultValue(false);
         builder.Property(x => x.HasHalfMinorUnit).HasDefaultValue(false);
         builder.Property(x => x.IdempotencyKey).HasMaxLength(128).IsRequired();
         builder.Property(x => x.CorrelationId).HasMaxLength(128).IsRequired();
@@ -259,15 +263,33 @@ public sealed class ExpenseContributorConfiguration : IEntityTypeConfiguration<E
 {
     public void Configure(EntityTypeBuilder<ExpenseContributorEntity> builder)
     {
-        builder.ToTable("expense_contributors");
+        builder.ToTable("expense_contributors", table => table.HasCheckConstraint(
+            "CK_expense_contributors_share_minor_units", "\"ShareMinorUnits\" >= 0"));
         builder.HasKey(x => new { x.FinancialEntryId, x.ParticipantId });
         builder.HasIndex(x => new { x.GameId, x.ParticipantId });
+        builder.Property(x => x.ShareMinorUnits).HasColumnType("bigint");
         builder.HasOne(x => x.FinancialEntry)
             .WithMany(x => x.ExpenseContributors)
             .HasForeignKey(x => new { x.FinancialEntryId, x.GameId })
             .HasPrincipalKey(x => new { x.Id, x.GameId })
             .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(x => x.Participant)
+            .WithMany()
+            .HasForeignKey(x => new { x.ParticipantId, x.GameId })
+            .HasPrincipalKey(x => new { x.Id, x.GameId })
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public sealed class GameExpenseDefaultContributorConfiguration
+    : IEntityTypeConfiguration<GameExpenseDefaultContributorEntity>
+{
+    public void Configure(EntityTypeBuilder<GameExpenseDefaultContributorEntity> builder)
+    {
+        builder.ToTable("game_expense_default_contributors");
+        builder.HasKey(x => new { x.GameId, x.ParticipantId });
+        builder.HasIndex(x => new { x.ParticipantId, x.GameId });
+        builder.HasOne<GameParticipantEntity>()
             .WithMany()
             .HasForeignKey(x => new { x.ParticipantId, x.GameId })
             .HasPrincipalKey(x => new { x.Id, x.GameId })

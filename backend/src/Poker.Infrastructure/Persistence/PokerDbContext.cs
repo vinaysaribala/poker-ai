@@ -14,6 +14,8 @@ public sealed class PokerDbContext(DbContextOptions<PokerDbContext> options)
     public DbSet<GameParticipantEntity> GameParticipants => Set<GameParticipantEntity>();
     public DbSet<FinancialEntryEntity> FinancialEntries => Set<FinancialEntryEntity>();
     public DbSet<ExpenseContributorEntity> ExpenseContributors => Set<ExpenseContributorEntity>();
+    public DbSet<GameExpenseDefaultContributorEntity> GameExpenseDefaultContributors =>
+        Set<GameExpenseDefaultContributorEntity>();
     public DbSet<FinancialReversalEntity> FinancialReversals => Set<FinancialReversalEntity>();
     public DbSet<ReturnAdjustmentLinkEntity> ReturnAdjustmentLinks => Set<ReturnAdjustmentLinkEntity>();
     public DbSet<SettlementProposalEntity> SettlementProposals => Set<SettlementProposalEntity>();

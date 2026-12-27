@@ -10,6 +10,8 @@ namespace Poker.Infrastructure.Persistence;
 
 public sealed class FinancialCommandTransaction(PokerDbContext db) : IFinancialCommandTransaction
 {
+    private const string ExpenseDefaultsCommandType = "game.expense-defaults.v1";
+
     public async Task<FinancialCommandResult<TResult>> ExecuteAsync<TRequest, TResult>(
         FinancialCommandScope scope,
         TRequest request,
@@ -58,8 +60,27 @@ public sealed class FinancialCommandTransaction(PokerDbContext db) : IFinancialC
         {
             throw new ArgumentException("Invalid financial command scope.", nameof(scope));
         }
+        if (scope.CommandType == ExpenseDefaultsCommandType
+            && scope.Operation != GroupOperation.ManageExpenses)
+        {
+            throw new ArgumentException("Expense defaults require expense-management authorization.", nameof(scope));
+        }
+        object fingerprintRequest = request;
+        if (request is ExpenseRequest { UseGameDefaults: not true } expenseRequest)
+        {
+            fingerprintRequest = new
+            {
+                expenseRequest.Amount,
+                expenseRequest.Description,
+                expenseRequest.Category,
+                expenseRequest.Note,
+                expenseRequest.PayerParticipantId,
+                expenseRequest.ContributorParticipantIds,
+                expenseRequest.ExpectedVersion,
+            };
+        }
         var fingerprintBytes = JsonSerializer.SerializeToUtf8Bytes(
-            new { scope.CommandType, scope.Operation, scope.ExpectedVersion, Request = request });
+            new { scope.CommandType, scope.Operation, scope.ExpectedVersion, Request = fingerprintRequest });
         var fingerprint = Convert.ToHexString(SHA256.HashData(fingerprintBytes));
 
         await using var transaction = await db.Database.BeginTransactionAsync(
@@ -197,6 +218,7 @@ public sealed class FinancialCommandTransaction(PokerDbContext db) : IFinancialC
         if (resultJson.Length > 32768)
             throw new InvalidOperationException("Financial command result exceeds the storage limit.");
 
+        var isExpenseDefaultsCommand = scope.CommandType == ExpenseDefaultsCommandType;
         var stagedChanges = db.ChangeTracker.Entries()
             .Where(entry => entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
             .ToArray();
@@ -204,7 +226,11 @@ public sealed class FinancialCommandTransaction(PokerDbContext db) : IFinancialC
             entry.Entity switch
             {
                 FinancialEntryEntity => entry.State != EntityState.Added,
-                ExpenseContributorEntity => entry.State != EntityState.Added,
+                ExpenseContributorEntity => isExpenseDefaultsCommand
+                    ? entry.State is not (EntityState.Added or EntityState.Modified or EntityState.Deleted)
+                    : entry.State != EntityState.Added,
+                GameExpenseDefaultContributorEntity => !isExpenseDefaultsCommand
+                    || entry.State is not (EntityState.Added or EntityState.Deleted),
                 FinancialReversalEntity => scope.Operation != GroupOperation.ReverseTransactions
                     || entry.State != EntityState.Added,
                 GameEntity => true,
@@ -215,26 +241,56 @@ public sealed class FinancialCommandTransaction(PokerDbContext db) : IFinancialC
                 _ => true,
             }))
         {
-            throw new InvalidOperationException(
-                "A financial command may only append ledger entries, reversal links and expense contributors.");
+            throw new InvalidOperationException("Financial command changes exceed the authorized operation scope.");
         }
         var entries = db.ChangeTracker.Entries<FinancialEntryEntity>()
             .Where(entry => entry.State == EntityState.Added).ToArray();
         var contributors = db.ChangeTracker.Entries<ExpenseContributorEntity>()
-            .Where(entry => entry.State == EntityState.Added)
+            .Where(entry => entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
             .Select(entry => entry.Entity)
             .ToArray();
-        if (entries.Length == 0)
+        if (entries.Length == 0 && !isExpenseDefaultsCommand)
             throw new InvalidOperationException("A financial command must append at least one ledger entry.");
+        if (isExpenseDefaultsCommand && entries.Length != 0)
+            throw new InvalidOperationException("An expense-default command may not append financial entries.");
         var entriesById = entries.ToDictionary(entry => entry.Entity.Id, entry => entry.Entity);
-        if (contributors.Any(contributor =>
-            !entriesById.TryGetValue(contributor.FinancialEntryId, out var expense)
-            || expense.EntryType != FinancialEntryType.Expense
-            || contributor.GameId != scope.GameId
-            || contributor.ParticipantId == Guid.Empty))
+        if (!isExpenseDefaultsCommand && contributors.Any(contributor =>
+                !entriesById.TryGetValue(contributor.FinancialEntryId, out var expense)
+                || expense.EntryType != FinancialEntryType.Expense
+                || contributor.GameId != scope.GameId
+                || contributor.ParticipantId == Guid.Empty))
         {
             throw new InvalidOperationException(
                 "Expense contributors must belong to a new expense in the authorized command.");
+        }
+        if (isExpenseDefaultsCommand)
+        {
+            var contributorEntryIds = contributors
+                .Select(contributor => contributor.FinancialEntryId)
+                .Distinct()
+                .ToArray();
+            var validContributorEntryIds = contributorEntryIds.Length == 0
+                ? Array.Empty<Guid>()
+                : await db.FinancialEntries.AsNoTracking()
+                    .Where(entry => contributorEntryIds.Contains(entry.Id)
+                        && entry.GameId == scope.GameId
+                        && entry.EntryType == FinancialEntryType.Expense
+                        && entry.UsesGameDefaultContributors)
+                    .Select(entry => entry.Id)
+                    .ToArrayAsync(cancellationToken);
+            if (contributors.Any(contributor =>
+                    contributor.GameId != scope.GameId || contributor.ParticipantId == Guid.Empty)
+                || validContributorEntryIds.Length != contributorEntryIds.Length)
+            {
+                throw new InvalidOperationException(
+                    "Expense-default changes may only update allocations of default-linked expenses.");
+            }
+            if (db.ChangeTracker.Entries<GameExpenseDefaultContributorEntity>()
+                .Where(entry => entry.State is EntityState.Added or EntityState.Deleted)
+                .Any(entry => entry.Entity.GameId != scope.GameId || entry.Entity.ParticipantId == Guid.Empty))
+            {
+                throw new InvalidOperationException("Expense defaults are outside the authorized game.");
+            }
         }
         foreach (var entry in entries)
         {
@@ -254,17 +310,24 @@ public sealed class FinancialCommandTransaction(PokerDbContext db) : IFinancialC
                 throw new InvalidOperationException("A financial entry does not match the authorized operation.");
             var entryContributors = contributors
                 .Where(contributor => contributor.FinancialEntryId == entry.Entity.Id)
+                .ToArray();
+            var contributorIds = entryContributors
                 .Select(contributor => contributor.ParticipantId)
                 .ToArray();
             if (entry.Entity.EntryType == FinancialEntryType.Expense
-                && (entryContributors.Length == 0
-                    || entryContributors.Distinct().Count() != entryContributors.Length
-                    || !entryContributors.Contains(entry.Entity.ParticipantId)))
+                && (contributorIds.Length == 0
+                    || contributorIds.Distinct().Count() != contributorIds.Length
+                    || contributorIds.Count(id => id == entry.Entity.ParticipantId) != 1
+                    || entryContributors.Any(contributor => contributor.ShareMinorUnits < 0)
+                    || entryContributors.Aggregate(
+                        0L,
+                        (total, contributor) => checked(total + contributor.ShareMinorUnits))
+                        != entry.Entity.MinorUnitAmount))
             {
                 throw new InvalidOperationException(
-                    "An expense must include its payer exactly once among its contributors.");
+                    "Expense shares must reconcile exactly and include the payer exactly once.");
             }
-            if (entry.Entity.EntryType != FinancialEntryType.Expense && entryContributors.Length > 0)
+            if (entry.Entity.EntryType != FinancialEntryType.Expense && contributorIds.Length > 0)
                 throw new InvalidOperationException("Only expense entries may have contributors.");
             entry.Entity.FinancialCommandId = command.Id;
             entry.Entity.IdempotencyKey = scope.IdempotencyKey;

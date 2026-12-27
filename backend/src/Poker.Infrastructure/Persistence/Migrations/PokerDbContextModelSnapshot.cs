@@ -81,6 +81,9 @@ namespace Poker.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("GameId")
                         .HasColumnType("uuid");
 
+                    b.Property<long>("ShareMinorUnits")
+                        .HasColumnType("bigint");
+
                     b.HasKey("FinancialEntryId", "ParticipantId");
 
                     b.HasIndex("FinancialEntryId", "GameId");
@@ -89,7 +92,10 @@ namespace Poker.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("ParticipantId", "GameId");
 
-                    b.ToTable("expense_contributors", (string)null);
+                    b.ToTable("expense_contributors", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_expense_contributors_share_minor_units", "\"ShareMinorUnits\" >= 0");
+                        });
                 });
 
             modelBuilder.Entity("Poker.Infrastructure.Persistence.Entities.FinancialCommandEntity", b =>
@@ -207,6 +213,11 @@ namespace Poker.Infrastructure.Persistence.Migrations
                     b.Property<int?>("ReturnPurpose")
                         .HasColumnType("integer");
 
+                    b.Property<bool>("UsesGameDefaultContributors")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.HasKey("Id");
 
                     b.HasIndex("ActorAccountId", "IdempotencyKey")
@@ -224,6 +235,8 @@ namespace Poker.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_financial_adjustment_linkage", "\"AdjustmentLinkage\" IS NULL OR (\"EntryType\" = 3 AND \"AdjustmentLinkage\" IN (1, 2))");
 
                             t.HasCheckConstraint("CK_financial_entries_minor_unit_amount", "\"MinorUnitAmount\" BETWEEN -9999999999999999 AND 9999999999999999 AND scale(\"MinorUnitAmount\") = 0");
+
+                            t.HasCheckConstraint("CK_financial_expense_default_contributors", "\"EntryType\" = 2 OR NOT \"UsesGameDefaultContributors\"");
 
                             t.HasCheckConstraint("CK_financial_expense_fields", "(\"EntryType\" = 2 AND \"MinorUnitAmount\" BETWEEN 1 AND 100000000 AND \"PointQuantity\" = 0 AND \"ExpenseDescription\" IS NOT NULL AND length(trim(\"ExpenseDescription\")) BETWEEN 1 AND 200) OR (\"EntryType\" <> 2 AND \"ExpenseDescription\" IS NULL AND \"ExpenseCategory\" IS NULL AND \"ExpenseNote\" IS NULL)");
 
@@ -335,6 +348,21 @@ namespace Poker.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_games_points", "\"PointsPerBuyIn\" > 0 AND \"PointsPerBuyIn\" <= 1000000 AND (\"PointsPerBuyIn\" % 2) = 0");
                         });
+                });
+
+            modelBuilder.Entity("Poker.Infrastructure.Persistence.Entities.GameExpenseDefaultContributorEntity", b =>
+                {
+                    b.Property<Guid>("GameId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ParticipantId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("GameId", "ParticipantId");
+
+                    b.HasIndex("ParticipantId", "GameId");
+
+                    b.ToTable("game_expense_default_contributors", (string)null);
                 });
 
             modelBuilder.Entity("Poker.Infrastructure.Persistence.Entities.GameParticipantEntity", b =>
@@ -841,6 +869,16 @@ namespace Poker.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Group");
+                });
+
+            modelBuilder.Entity("Poker.Infrastructure.Persistence.Entities.GameExpenseDefaultContributorEntity", b =>
+                {
+                    b.HasOne("Poker.Infrastructure.Persistence.Entities.GameParticipantEntity", null)
+                        .WithMany()
+                        .HasForeignKey("ParticipantId", "GameId")
+                        .HasPrincipalKey("Id", "GameId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Poker.Infrastructure.Persistence.Entities.GameParticipantEntity", b =>

@@ -42,6 +42,7 @@ test('records an expense and recovers an uncertain response with the same comman
     pointsPerBuyIn: 200, participants,
   }
   const attempts: Array<{ key: string; body: string }> = []
+  let defaultContributorParticipantIds: string[] = []
   await context.route('**/api/v1/groups/**', async route => {
     const request = route.request()
     const path = new URL(request.url()).pathname
@@ -55,21 +56,40 @@ test('records an expense and recovers an uncertain response with the same comman
     if (path.endsWith('/returns')) return route.fulfill({ json: {
       version: game.rowVersion, canRecord: false, totals: [],
     } })
+    if (path.endsWith('/expenses/defaults') && request.method() === 'PUT') {
+      defaultContributorParticipantIds =
+        JSON.parse(request.postData()!).contributorParticipantIds
+      game.rowVersion += 1
+      return route.fulfill({ json: {
+        version: game.rowVersion, contributorParticipantIds: defaultContributorParticipantIds,
+        recalculatedExpenseCount: 0,
+      } })
+    }
     if (path.endsWith('/expenses')) {
       if (request.method() === 'POST') {
-        attempts.push({ key: request.headers()['idempotency-key'], body: request.postData()! })
-        game.rowVersion = 2
+        const key = request.headers()['idempotency-key']
+        const body = request.postData()!
+        attempts.push({ key, body })
+        if (!attempts.slice(0, -1).some(attempt => attempt.key === key))
+          game.rowVersion += 1
         if (attempts.length === 1) return route.abort()
         return route.fulfill({ json: {
-          entryId: 'expense', amount: '60.00', currencyCode: 'INR', version: 2,
+          entryId: 'expense', amount: '60.00', currencyCode: 'INR', version: game.rowVersion,
         } })
       }
       const expenses = attempts.length ? [{
         entryId: 'expense', payerParticipantId: 'payer', description: 'Synthetic snacks',
         category: 'Food', note: null, amount: '60.00', currencyCode: 'INR',
         contributorParticipantIds: ['payer', 'other'], recordedAt: '2026-01-01T00:00:00Z',
+        usesGameDefaults: false,
+        allocations: [
+          { participantId: 'payer', minorUnits: 3000, amount: '30.00' },
+          { participantId: 'other', minorUnits: 3000, amount: '30.00' },
+        ],
       }] : []
-      return route.fulfill({ json: { version: game.rowVersion, canManage: true, expenses } })
+      return route.fulfill({ json: {
+        version: game.rowVersion, canManage: true, defaultContributorParticipantIds, expenses,
+      } })
     }
     const json = path.endsWith('/groups/') ? [group] : path.endsWith('/games') ? [game] : game
     return route.fulfill({ json })
@@ -79,8 +99,8 @@ test('records an expense and recovers an uncertain response with the same comman
   await selectSection(page, 'Expenses')
   await page.getByRole('combobox', { name: 'Expense payer' }).click()
   await page.getByRole('option', { name: 'Alex' }).click()
-  await expect(page.getByRole('checkbox', { name: 'Alex' })).toBeChecked()
-  await page.getByRole('checkbox', { name: 'Blair' }).check()
+  await expect(page.getByRole('checkbox', { name: 'Alex', exact: true })).toBeChecked()
+  await page.getByRole('checkbox', { name: 'Blair', exact: true }).check()
   await page.getByRole('textbox', { name: 'Expense amount' }).fill('60.001')
   await page.getByRole('textbox', { name: 'Expense description' }).fill('Synthetic snacks')
   await expect(page.getByRole('button', { name: 'Record expense' })).toBeDisabled()
@@ -98,10 +118,18 @@ test('records an expense and recovers an uncertain response with the same comman
   expect(JSON.parse(attempts[0].body)).toEqual({
     amount: '60.00', description: 'Synthetic snacks', category: 'Food', note: null,
     payerParticipantId: 'payer', contributorParticipantIds: ['other'], expectedVersion: 1,
+    useGameDefaults: false,
   })
   await expect(page.getByText('Contributors: Alex, Blair')).toBeVisible()
+  await expect(page.getByText('Shares: Alex INR 30.00, Blair INR 30.00')).toBeVisible()
+  await page.getByRole('checkbox', { name: 'Default Alex' }).check()
+  await page.getByRole('button', { name: 'Save game defaults' }).click()
+  await expect(page.getByRole('checkbox', { name: 'Use game defaults' })).toBeChecked()
+  await expect(page.getByText('Custom split')).toBeVisible()
+  await expect(page.getByText('Shares: Alex INR 30.00, Blair INR 30.00')).toBeVisible()
   await page.reload()
   await selectSection(page, 'Expenses')
   await expect(page.getByRole('button', { name: 'Retry same expense' })).toHaveCount(0)
   await expect(page.getByText('Contributors: Alex, Blair')).toBeVisible()
+  await expect(page.getByText('Custom split')).toBeVisible()
 })

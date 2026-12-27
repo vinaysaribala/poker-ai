@@ -370,12 +370,13 @@ This backlog is a planning artifact, not authorization to start implementation. 
 - **Components:** expense allocation domain service, split editor, persisted allocation snapshot.
 - **Dependencies:** EXP-01 component-ready, PART-01 component-ready.
 - **Acceptance / tests:** AC-EXP-02: shares sum exactly to expense; payer counted once; remainder assignment follows approved joining order. TC-EXP-02: property and boundary tests, reversal/rejoin, `G02–G05`, `T11`, `T14`.
-- **EXP-01 final evidence:** Verify T11 allocation and default/override behavior and integrated T14 expense balances; T11 participant removal also requires the PART-01 plan and its application at REC-01. Record the results against TC-EXP-01; they remain unverified until demonstrated.
+- **EXP-01 final evidence:** EXP-02 locally verifies T11 allocation and default/override behavior plus an integrated expense-share T14 rounding path. T11 participant removal/rejoin application still requires REC-01; hosted CI also remains outstanding.
 - **Effort / complexity:** 6–10 h / L.
 - **Security:** do not permit client-supplied allocation to bypass server recalculation/validation.
 - **Learning:** deterministic allocation, integer remainder handling, property-based tests.
 - **Azure:** $0 local.
 - **Issue / branch:** `[EXP-02] Implement expense allocation rules`; `feat/exp-02-expense-allocation`.
+- **Status:** Component-ready, in progress. [Independent revalidation](../reviews/EXP-02-review.md) closed all four findings. [Local evidence](../progress.md#exp-02-implementation-evidence) covers allocation, defaults, overrides and rounding. Final acceptance requires G02–G05 comparisons, integrated participant removal and rejoin at REC-01, and hosted CI.
 - **DoD:** common DoD plus simulation comparisons.
 
 ### PART-01 — Implement removal, late join, rejoin and reversal behavior

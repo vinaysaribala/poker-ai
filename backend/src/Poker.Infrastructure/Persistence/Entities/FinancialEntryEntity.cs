@@ -35,6 +35,7 @@ public sealed class FinancialEntryEntity
     public string? ExpenseDescription { get; set; }
     public string? ExpenseCategory { get; set; }
     public string? ExpenseNote { get; set; }
+    public bool UsesGameDefaultContributors { get; set; }
     public string IdempotencyKey { get; set; } = "";
     public Guid? FinancialCommandId { get; set; }
     public string CorrelationId { get; set; } = "";

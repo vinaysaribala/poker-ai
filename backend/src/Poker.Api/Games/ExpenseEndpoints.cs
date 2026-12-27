@@ -83,5 +83,45 @@ public static class ExpenseEndpoints
         .Produces(403)
         .Produces(404)
         .Produces(409);
+
+        routes.MapPut("/defaults", async Task<IResult> (
+            Guid groupId,
+            Guid gameId,
+            ExpenseDefaultsRequest request,
+            [FromHeader(Name = "Idempotency-Key")] string key,
+            HttpContext context,
+            IExpenses service,
+            CancellationToken cancellationToken) =>
+        {
+            var actor = ActorIdentityResolver.Resolve(context.User);
+            if (actor is null)
+                return TypedResults.Unauthorized();
+            var correlation = context.Response.Headers["X-Correlation-ID"].ToString();
+            if (string.IsNullOrWhiteSpace(correlation) || correlation.Length > 128)
+                correlation = context.TraceIdentifier;
+
+            var result = await service.UpdateDefaultContributorsAsync(
+                actor,
+                groupId,
+                gameId,
+                request,
+                key,
+                correlation,
+                cancellationToken);
+            return result.Status switch
+            {
+                FinancialCommandStatus.Succeeded => TypedResults.Ok(result.Value!),
+                FinancialCommandStatus.NotFound => TypedResults.NotFound(),
+                FinancialCommandStatus.Forbidden => TypedResults.Forbid(),
+                _ => TypedResults.Conflict(),
+            };
+        })
+        .WithName("UpdateGameExpenseDefaults")
+        .Produces<ExpenseDefaultsReceipt>()
+        .ProducesValidationProblem()
+        .Produces(401)
+        .Produces(403)
+        .Produces(404)
+        .Produces(409);
     }
 }

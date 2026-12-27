@@ -34,6 +34,9 @@ test('records an expense and recovers an uncertain response with the same comman
   await context.route('**/api/v1/groups/**', async route => {
     const request = route.request()
     const path = new URL(request.url()).pathname
+    if (path.endsWith('/reversals') && request.method() === 'GET') {
+      return route.fulfill({ json: { version: game.rowVersion, canReverse: false, entries: [], reversals: [] } })
+    }
     if (path.endsWith('/profiles')) return route.fulfill({ json: [] })
     if (path.endsWith('/buy-ins')) return route.fulfill({ json: {
       version: game.rowVersion, canRecord: false, canConfigure: false, totals: [], capHalves: null,

@@ -346,6 +346,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/groups/{groupId}/games/{gameId}/reversals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReadGameReversals"];
+        put?: never;
+        post: operations["ReverseFinancialEntry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -632,6 +648,54 @@ export interface components {
             points: number | string;
             buyInUnits: string;
             isApproximate: boolean;
+        };
+        ReversalLedger: {
+            /** Format: int64 */
+            version: number | string;
+            canReverse: boolean;
+            entries: components["schemas"]["ReversibleEntry"][];
+            reversals: components["schemas"]["ReversalRecord"][];
+        };
+        ReversalReceipt: {
+            /** Format: uuid */
+            originalEntryId: string;
+            reversalEntryIds: string[];
+            reason: string;
+            /** Format: int64 */
+            version: number | string;
+        };
+        ReversalRecord: {
+            /** Format: uuid */
+            originalEntryId: string;
+            /** Format: uuid */
+            reversalEntryId: string;
+            originalEntryType: string;
+            reason: string;
+            /** Format: date-time */
+            recordedAt: string;
+        };
+        ReversalRequest: {
+            /** Format: uuid */
+            participantId: string;
+            /** Format: uuid */
+            originalEntryId: string;
+            /** Format: int64 */
+            expectedVersion: number | string;
+            reason: string;
+        };
+        ReversibleEntry: {
+            /** Format: uuid */
+            entryId: string;
+            /** Format: uuid */
+            participantId: string;
+            entryType: string;
+            /** Format: int64 */
+            pointQuantity: number | string;
+            /** Format: double */
+            minorUnitAmount: number | string;
+            hasHalfMinorUnit: boolean;
+            /** Format: date-time */
+            recordedAt: string;
         };
         SaveGroupProfileRequest: {
             displayName: null | string;
@@ -2082,6 +2146,109 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReturnReceipt"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReadGameReversals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: string;
+                gameId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReversalLedger"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReverseFinancialEntry: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                groupId: string;
+                gameId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReversalRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReversalReceipt"];
                 };
             };
             /** @description Bad Request */

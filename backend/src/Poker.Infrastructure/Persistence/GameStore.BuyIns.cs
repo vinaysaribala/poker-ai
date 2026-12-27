@@ -14,7 +14,25 @@ public sealed partial class GameStore
     private async Task<bool> SettingsLockedAsync(Guid gameId, CancellationToken ct)
     {
         var target = gameId.ToString("N");
-        return await db.FinancialEntries.AnyAsync(e => e.GameId == gameId, ct)
+
+        var reversedIds = await db.FinancialReversals.AsNoTracking()
+            .Where(reversal => reversal.GameId == gameId)
+            .Select(reversal => reversal.OriginalEntryId)
+            .ToArrayAsync(ct);
+        var activeFinancialEntry = await db.FinancialEntries.AnyAsync(
+            entry => entry.GameId == gameId
+                && entry.EntryType != FinancialEntryType.Reversal
+                && !reversedIds.Contains(entry.Id),
+            ct);
+        var activeInstructions = await db.SettlementInstructions
+            .Join(db.SettlementProposals,
+                instruction => instruction.ProposalId,
+                proposal => proposal.Id,
+                (instruction, proposal) => new { instruction.GameId, proposal.Status })
+            .AnyAsync(item => item.GameId == gameId
+                && item.Status != SettlementProposalStatus.Cancelled,
+                ct);
+        return activeFinancialEntry || activeInstructions
             || await db.AuditEvents.AnyAsync(e => e.Target == target && e.Operation == "game.end", ct);
     }
 
@@ -38,9 +56,13 @@ public sealed partial class GameStore
             .Where(p => p.GameId == gameId && (all || p.Profile.AccountId == access.AccountId))
             .Select(p => p.Id).ToArrayAsync(ct);
         if (!all && participants.Length == 0) return null;
+        var reversedIds = await db.FinancialReversals.AsNoTracking()
+            .Where(reversal => reversal.GameId == gameId)
+            .Select(reversal => reversal.OriginalEntryId)
+            .ToArrayAsync(ct);
         var issued = await db.FinancialEntries.AsNoTracking()
             .Where(e => e.GameId == gameId && e.EntryType == FinancialEntryType.BuyIn
-                && participants.Contains(e.ParticipantId))
+                && participants.Contains(e.ParticipantId) && !reversedIds.Contains(e.Id))
             .GroupBy(e => e.ParticipantId)
             .Select(g => new { Id = g.Key, Points = g.Sum(e => e.PointQuantity) })
             .ToDictionaryAsync(x => x.Id, x => x.Points, ct);
@@ -108,8 +130,14 @@ public sealed partial class GameStore
             {
                 // TXN-01 has acquired the version and group lock before we read capacity.
                 var game = await db.Games.AsNoTracking().SingleAsync(g => g.Id == gameId, token);
+                var reversedIds = await db.FinancialReversals.AsNoTracking()
+                    .Where(reversal => reversal.GameId == gameId)
+                    .Select(reversal => reversal.OriginalEntryId)
+                    .ToArrayAsync(token);
                 var issued = await db.FinancialEntries.Where(e => e.GameId == gameId
-                    && e.ParticipantId == request.ParticipantId && e.EntryType == FinancialEntryType.BuyIn)
+                    && e.ParticipantId == request.ParticipantId
+                    && e.EntryType == FinancialEntryType.BuyIn
+                    && !reversedIds.Contains(e.Id))
                     .SumAsync(e => e.PointQuantity, token);
                 var purchase = BuyInRules.Calculate(request.Halves, SettlementMoney.ToMinorUnits(game.BuyInAmount, 2),
                     game.PointsPerBuyIn, issued, game.BuyInCapHalves);

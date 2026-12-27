@@ -256,7 +256,7 @@ public sealed class FinancialCommandTransactionTests : IAsyncLifetime
         await using var secondDb = CreateContext();
 
         Task<FinancialCommandResult<SyntheticResult>> RunAsync(PokerDbContext db) =>
-            new FinancialCommandTransaction(db).ExecuteAsync(
+            new FinancialCommandTransaction(db).ExecuteAsync<SyntheticRequest, SyntheticResult>(
                 scope, request, (_, _) => Task.FromResult(true),
                 (accountId, version, cancellationToken) =>
                 {
@@ -498,8 +498,8 @@ public sealed class FinancialCommandTransactionTests : IAsyncLifetime
         var applyCount = 0;
 
         await using var db = CreateContext();
-        var failure = await Assert.ThrowsAsync<NotSupportedException>(() =>
-            new FinancialCommandTransaction(db).ExecuteAsync(
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            new FinancialCommandTransaction(db).ExecuteAsync<SyntheticRequest, SyntheticResult>(
                 scope, request, (_, _) => Task.FromResult(true),
                 (accountId, version, cancellationToken) =>
                 {
@@ -508,12 +508,174 @@ public sealed class FinancialCommandTransactionTests : IAsyncLifetime
                         participant.Id, accountId, version, "unrelated", request, cancellationToken);
                 }, CancellationToken.None));
 
-        Assert.Contains("original-entry linkage", failure.Message);
-        Assert.Equal(0, applyCount);
+        Assert.Contains("does not match", failure.Message);
+        Assert.Equal(1, applyCount);
         setup.ChangeTracker.Clear();
         Assert.Equal(scope.ExpectedVersion, (await setup.Games.SingleAsync()).RowVersion);
         Assert.Equal(initialGroupVersion, (await setup.Groups.SingleAsync()).RealtimeVersion);
         Assert.Empty(await setup.FinancialEntries.ToArrayAsync());
+        Assert.Empty(await setup.FinancialCommands.ToArrayAsync());
+        Assert.Empty(await setup.AuditEvents.ToArrayAsync());
+        Assert.Empty(await setup.RealtimeOutbox.ToArrayAsync());
+    }
+
+    [Fact]
+    public async Task ReversalRejectsCombinedProposalProvenanceEditAndRollsBack()
+    {
+        await using var setup = CreateContext();
+        var owner = await SeedAccountAsync(setup);
+        var group = await SeedGroupAsync(setup, owner);
+        var (game, participant) = await SeedGameAsync(setup, group, owner);
+        var original = new FinancialEntryEntity
+        {
+            Id = Guid.NewGuid(),
+            GameId = game.Id,
+            ParticipantId = participant.Id,
+            ActorAccountId = owner.Id,
+            EntryType = FinancialEntryType.BuyIn,
+            PointQuantity = 200,
+            MinorUnitAmount = 10m,
+            RecordedAt = DateTimeOffset.UtcNow,
+            CorrelationId = "reversal-rollback",
+        };
+        var proposal = new SettlementProposalEntity
+        {
+            Id = Guid.NewGuid(),
+            GameId = game.Id,
+            SourceGameVersion = 1,
+            Status = SettlementProposalStatus.Draft,
+        };
+        setup.AddRange(original, proposal);
+        await setup.SaveChangesAsync();
+
+        var scope = new FinancialCommandScope(
+            new ActorIdentity(owner.Issuer, owner.Subject),
+            group.Id,
+            game.Id,
+            GroupOperation.ReverseTransactions,
+            "game.financial-reversal.v1",
+            "reversal-combined-edit",
+            game.RowVersion,
+            "reversal-combined-edit");
+
+        await using var db = CreateContext();
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            new FinancialCommandTransaction(db).ExecuteAsync(
+                scope,
+                new SyntheticRequest("combined-provenance-edit", 200),
+                (_, _) => Task.FromResult(true),
+                (accountId, _, cancellationToken) =>
+                {
+                    var marker = new FinancialEntryEntity
+                    {
+                        Id = Guid.NewGuid(),
+                        GameId = game.Id,
+                        ParticipantId = participant.Id,
+                        ActorAccountId = accountId,
+                        EntryType = FinancialEntryType.Reversal,
+                        MinorUnitAmount = 0,
+                        PointQuantity = 0,
+                        RecordedAt = DateTimeOffset.UtcNow,
+                        CorrelationId = "reversal-combined-edit",
+                    };
+                    db.FinancialEntries.Add(marker);
+                    db.FinancialReversals.Add(new FinancialReversalEntity
+                    {
+                        GameId = game.Id,
+                        ParticipantId = participant.Id,
+                        OriginalEntryId = original.Id,
+                        OriginalEntryType = FinancialEntryType.BuyIn,
+                        ReversalEntryId = marker.Id,
+                        ReversalEntryType = FinancialEntryType.Reversal,
+                        Reason = "Synthetic combined edit",
+                    });
+                    var trackedProposal = db.SettlementProposals.Single(
+                        item => item.Id == proposal.Id);
+                    trackedProposal.Status = SettlementProposalStatus.Cancelled;
+                    trackedProposal.SourceGameVersion = 99;
+                    return Task.FromResult(new SyntheticResult(marker.Id, "combined-edit"));
+                },
+                CancellationToken.None));
+
+        Assert.Contains("provenance", failure.Message);
+        setup.ChangeTracker.Clear();
+        var storedProposal = await setup.SettlementProposals.SingleAsync(
+            item => item.Id == proposal.Id);
+        Assert.Equal(SettlementProposalStatus.Draft, storedProposal.Status);
+        Assert.Equal(1, storedProposal.SourceGameVersion);
+        Assert.Empty(await setup.FinancialReversals.ToArrayAsync());
+        Assert.Single(await setup.FinancialEntries.ToArrayAsync());
+        Assert.Empty(await setup.FinancialCommands.ToArrayAsync());
+        Assert.Empty(await setup.AuditEvents.ToArrayAsync());
+        Assert.Empty(await setup.RealtimeOutbox.ToArrayAsync());
+    }
+
+    [Fact]
+    public async Task ReversalPostStagingFailureRollsBackLedgerAuditAndOutbox()
+    {
+        await using var setup = CreateContext();
+        var owner = await SeedAccountAsync(setup);
+        var group = await SeedGroupAsync(setup, owner);
+        var (game, participant) = await SeedGameAsync(setup, group, owner);
+        var original = new FinancialEntryEntity
+        {
+            Id = Guid.NewGuid(),
+            GameId = game.Id,
+            ParticipantId = participant.Id,
+            ActorAccountId = owner.Id,
+            EntryType = FinancialEntryType.BuyIn,
+            PointQuantity = 200,
+            MinorUnitAmount = 10m,
+            RecordedAt = DateTimeOffset.UtcNow,
+            CorrelationId = "rollback-original",
+        };
+        setup.FinancialEntries.Add(original);
+        await setup.SaveChangesAsync();
+        var scope = new FinancialCommandScope(
+            new ActorIdentity(owner.Issuer, owner.Subject),
+            group.Id, game.Id, GroupOperation.ReverseTransactions,
+            "game.financial-reversal.v1", "reversal-post-staging-failure",
+            game.RowVersion, "reversal-post-staging-failure");
+
+        await using var db = CreateContext();
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+             new FinancialCommandTransaction(db).ExecuteAsync<SyntheticRequest, SyntheticResult>(
+                scope,
+                new SyntheticRequest("post-staging-failure", 200),
+                (_, _) => Task.FromResult(true),
+                (accountId, _, _) =>
+                {
+                    var marker = new FinancialEntryEntity
+                    {
+                        Id = Guid.NewGuid(),
+                        GameId = game.Id,
+                        ParticipantId = participant.Id,
+                        ActorAccountId = accountId,
+                        EntryType = FinancialEntryType.Reversal,
+                        MinorUnitAmount = 0,
+                        PointQuantity = 0,
+                        RecordedAt = DateTimeOffset.UtcNow,
+                        CorrelationId = "rollback-marker",
+                    };
+                    db.FinancialEntries.Add(marker);
+                    db.FinancialReversals.Add(new FinancialReversalEntity
+                    {
+                        GameId = game.Id,
+                        ParticipantId = participant.Id,
+                        OriginalEntryId = original.Id,
+                        OriginalEntryType = FinancialEntryType.BuyIn,
+                        ReversalEntryId = marker.Id,
+                        ReversalEntryType = FinancialEntryType.Reversal,
+                        Reason = "Synthetic rollback",
+                    });
+                    throw new InvalidOperationException("Post-staging synthetic failure.");
+                },
+                CancellationToken.None));
+
+        setup.ChangeTracker.Clear();
+        Assert.Equal(1, (await setup.Games.SingleAsync(item => item.Id == game.Id)).RowVersion);
+        Assert.Single(await setup.FinancialEntries.ToArrayAsync());
+        Assert.Empty(await setup.FinancialReversals.ToArrayAsync());
         Assert.Empty(await setup.FinancialCommands.ToArrayAsync());
         Assert.Empty(await setup.AuditEvents.ToArrayAsync());
         Assert.Empty(await setup.RealtimeOutbox.ToArrayAsync());

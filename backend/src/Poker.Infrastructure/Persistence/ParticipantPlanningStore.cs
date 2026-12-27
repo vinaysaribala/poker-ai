@@ -61,12 +61,35 @@ public sealed partial class GameStore : IParticipantPlanning
         else if (target is null || request.ProfileId is not null)
             return Invalid("Select a participant in this game.");
 
-        var entries = await db.FinancialEntries.AsNoTracking()
-            .Where(entry => entry.GameId == gameId).ToArrayAsync(cancellationToken);
         var reversals = await db.FinancialReversals.AsNoTracking()
             .Where(entry => entry.GameId == gameId).ToArrayAsync(cancellationToken);
-        if (reversals.Length != 0 || entries.Any(entry => entry.EntryType == FinancialEntryType.Reversal))
-            return Invalid("Reversal history cannot yet be validated by participant planning.");
+        var entries = await db.FinancialEntries.AsNoTracking()
+            .Where(entry => entry.GameId == gameId).ToArrayAsync(cancellationToken);
+        var orphanMarkers = entries
+            .Where(entry => entry.EntryType == FinancialEntryType.Reversal)
+            .Select(entry => entry.Id)
+            .Except(reversals.Select(reversal => reversal.ReversalEntryId))
+            .ToArray();
+        if (orphanMarkers.Length != 0)
+            return Invalid("Reversal history contains an orphan reversal marker.");
+        foreach (var reversal in reversals)
+        {
+            var original = await db.FinancialEntries.AsNoTracking().SingleOrDefaultAsync(
+                entry => entry.Id == reversal.OriginalEntryId
+                    && entry.GameId == reversal.GameId
+                    && entry.ParticipantId == reversal.ParticipantId
+                    && entry.EntryType == reversal.OriginalEntryType,
+                cancellationToken);
+            var marker = await db.FinancialEntries.AsNoTracking().SingleOrDefaultAsync(
+                entry => entry.Id == reversal.ReversalEntryId
+                    && entry.GameId == reversal.GameId
+                    && entry.ParticipantId == reversal.ParticipantId
+                    && entry.EntryType == FinancialEntryType.Reversal,
+                cancellationToken);
+            if (original is null || marker is null)
+                return Invalid("Reversal history contains an incomplete original or marker.");
+        }
+        var reversedIds = reversals.Select(reversal => reversal.OriginalEntryId).ToHashSet();
         var links = await db.ReturnAdjustmentLinks.AsNoTracking()
             .Where(link => link.GameId == gameId).ToArrayAsync(cancellationToken);
         var contributors = await db.ExpenseContributors.AsNoTracking()
@@ -99,7 +122,7 @@ public sealed partial class GameStore : IParticipantPlanning
             };
             input.Add(new PlanningEntry(
                 entry.Id, entry.ParticipantId, type, entry.PointQuantity, entry.MinorUnitAmount,
-                purpose, linkage, false,
+                purpose, linkage, reversedIds.Contains(entry.Id),
                 links.Where(link => link.AdjustmentEntryId == entry.Id)
                     .Select(link => link.ReturnEntryId).Order().ToArray(),
                 contributors.Where(item => item.FinancialEntryId == entry.Id)

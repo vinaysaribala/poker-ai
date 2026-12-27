@@ -184,6 +184,13 @@ This backlog is a planning artifact, not authorization to start implementation. 
 - **Azure:** provider-dependent; do not onboard Azure Communication Services Email for a new production dependency without reassessing its retirement notice (see cost roadmap).
 - **Issue / branch:** `[AUTH-03] Implement secure invitations`; `feat/auth-03-invitations`.
 - **DoD:** common DoD plus end-to-end invite/claim proof and provider fallback.
+- **Implementation status:** In progress. The explicitly approved local-only slice
+  provides synthetic captured-email and link invitations, account-bound email proof,
+  membership approval and explicitly verified accountless-profile claims. See
+  [AUTH-03 evidence](../progress.md#auth-03-local-only-implementation-evidence).
+  Production provider selection/delivery/fallback, D147 sign-in-method linking,
+  QR presentation, retention enforcement and live provider end-to-end evidence remain
+  outstanding; this is not AUTH-03 completion.
 
 ### AUTH-04 — Prove recovery and ownership controls
 

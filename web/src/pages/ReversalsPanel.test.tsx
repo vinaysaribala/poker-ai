@@ -33,6 +33,32 @@ function jsonResponse(data: unknown, status = 200) {
 beforeEach(() => vi.clearAllMocks())
 
 describe('reversal panel', () => {
+  it('hides unavailable history on 404, reports server errors and recovers read-only history', async () => {
+    const availability = vi.fn()
+    const props = { session, onGame: vi.fn(), onAvailabilityChange: availability }
+    const ledger = { canReverse: false, entries: [], reversals: [{
+      originalEntryType: 'Expense', originalEntryId: 'a', reversalEntryId: 'b', reason: 'Correction',
+    }] }
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(jsonResponse(ledger))
+      .mockResolvedValueOnce(jsonResponse({}, 404))
+      .mockResolvedValueOnce(jsonResponse({}, 503))
+      .mockResolvedValueOnce(jsonResponse(ledger)))
+    const panel = (rowVersion: number) => <ReversalsPanel {...props} game={{ ...game, rowVersion }} />
+    const view = render(panel(2))
+    expect(await screen.findByText(/Correction/)).toBeVisible()
+    view.rerender(panel(3))
+    await waitFor(() => expect(availability).toHaveBeenLastCalledWith(false))
+    expect(screen.queryByText(/Correction/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/could not be loaded/)).not.toBeInTheDocument()
+    view.rerender(panel(4))
+    expect(await screen.findByText(/could not be loaded/)).toBeVisible()
+    expect(availability).toHaveBeenLastCalledWith(true)
+    view.rerender(panel(5))
+    expect(await screen.findByText(/Correction/)).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Reverse entry' })).not.toBeInTheDocument()
+  })
+
   it('reloads expenses immediately even when the game refresh fails', async () => {
     let reversed = false
     const readExpenses = vi.fn(() => jsonResponse({

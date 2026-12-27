@@ -45,6 +45,54 @@ remain proposed. In an ownerless archived group, members retain authorized reads
 but cannot change group data. An active non-owner may still leave; this revokes
 only that member's access and does not alter group records.
 
+## AUTH-03 local-only invitation routes
+
+This approved partial implementation requires Development plus
+`Invitations:EnableLocalCapture=true`; otherwise the authorized routes return 503,
+including in Production. It is not a production provider or a D147 method-linking
+API. See [local setup](local-development.md#auth-03-local-invitation-capture).
+
+- `GET/POST /api/v1/groups/{groupId}/invitations` lists management state or creates
+  a single-use invitation. `GET/DELETE` on `/{invitationId}` reads non-secret
+  metadata or revokes the invitation, blocking pending acceptance.
+- `PUT /api/v1/groups/{groupId}/invitations/policy` sets
+  `requireEmailApproval` for the owner only. Supply the group's current
+  `expectedVersion`; a stale version returns 409. Success returns the new
+  `settingsVersion` so the settings editor can preserve its unsaved draft.
+- `POST /api/v1/invitations/accept` explicitly accepts `{ token, claimProfile }`.
+  A link becomes consumed and pending approval. An addressed invitation requires
+  separate email proof bound to that signed-in account; accepting a forwarded
+  invitation alone grants nothing.
+- `POST /api/v1/invitations/verify` accepts `{ requestId, token }` for that
+  separate synthetic mailbox proof. Default verified-email membership is
+  automatic only after this explicit step, unless policy or a profile claim
+  requires approval.
+- `POST /api/v1/groups/{groupId}/invitations/requests/{requestId}/decision`
+  accepts `{ approve, identityVerified, profileId, profileVersion }`. An
+  approved profile claim requires explicit verification and the profile ID
+  and version read from the pending request. A changed profile returns 409;
+  review and confirm the refreshed profile again. Membership-only decisions
+  do not require a profile ID or version. An existing link is never replaced.
+
+Management requires current `ManageMembers` authorization in an active group;
+acceptance/proof require a validated issuer/subject identity, not existing
+membership. Unknown, expired, revoked or consumed invitation secrets return the
+same 404. Conflict/replay, forbidden, validation, throttling and disabled routes
+return 409, 403, 400, 429 and 503 respectively. Responses use `no-store`.
+All invitation routes share 20 requests per actor per minute. Server creation
+and challenge limits are documented in local setup.
+
+Creation returns a link secret once, or `token: null` for synthetic email queued
+for capture. Lists and reads never return secrets or addresses. Only `.invalid`
+addresses are accepted. Approval/profile/membership/audit/realtime changes are
+transactional, and reactivated members receive Player rights rather than their
+old organizer delegation. Sign-in-method linking has no enabled endpoint.
+
+The [HTTP examples](../backend/src/Poker.Api/invitations.http) and
+[generated contract](../contracts/openapi/poker-api-v1.json) cover these local
+routes. Provider delivery/fallback, QR and live identity/linking proof remain
+outstanding; AUTH-03 stays in progress.
+
 ## GRP-01 group administration
 
 Authenticated users can list and create groups at `/api/v1/groups/`; active

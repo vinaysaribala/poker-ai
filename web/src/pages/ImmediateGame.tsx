@@ -147,10 +147,8 @@ export function ImmediateGame({ groupName }: ImmediateGameProps) {
     context: string
     section: GameSection
   }>()
-  const [expenseAvailability, setExpenseAvailability] = useState<{
-    context: string
-    available: boolean
-  }>()
+  const [hiddenExpensesContext, setHiddenExpensesContext] = useState<string>()
+  const [hiddenReversalsContext, setHiddenReversalsContext] = useState<string>()
   const [participantId, setParticipantId] = useState('')
   const [makeHost, setMakeHost] = useState(false)
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -435,10 +433,11 @@ export function ImmediateGame({ groupName }: ImmediateGameProps) {
   const sectionContext = selectedGame && session
     ? JSON.stringify([session.accountKey, selectedGroupId, selectedGame.id])
     : ''
-  const expensesAvailable = expenseAvailability?.context !== sectionContext ||
-    expenseAvailability.available
+  const expensesAvailable = hiddenExpensesContext !== sectionContext
+  const reversalsAvailable = hiddenReversalsContext !== sectionContext
   const availableSections = gameSections.filter(section =>
-    section.id !== 'expenses' || expensesAvailable)
+    (section.id !== 'expenses' || expensesAvailable) &&
+    (section.id !== 'reversals' || reversalsAvailable))
   const requestedSection = sectionSelection?.context === sectionContext
     ? sectionSelection.section
     : 'players'
@@ -460,13 +459,11 @@ export function ImmediateGame({ groupName }: ImmediateGameProps) {
     setSectionSelection({ context: sectionContext, section })
   }
 
-  const updateExpenseAvailability = useCallback((available: boolean) => {
-    setExpenseAvailability(previous =>
-      previous?.context === sectionContext && previous.available === available
-        ? previous
-        : { context: sectionContext, available })
+  const updateAvailability = useCallback((section: 'expenses' | 'reversals', available: boolean) => {
+    const setHidden = section === 'expenses' ? setHiddenExpensesContext : setHiddenReversalsContext
+    setHidden(available ? undefined : sectionContext)
     if (!available && activeSectionRef.current.context === sectionContext &&
-        activeSectionRef.current.section === 'expenses') {
+        activeSectionRef.current.section === section) {
       activeSectionRef.current = { context: sectionContext, section: 'players' }
       setSectionSelection({ context: sectionContext, section: 'players' })
       const compactSelector = document.getElementById('game-section-selector')
@@ -474,6 +471,11 @@ export function ImmediateGame({ groupName }: ImmediateGameProps) {
       else document.getElementById('game-tab-players')?.focus()
     }
   }, [sectionContext])
+
+  const updateExpenseAvailability = useCallback((available: boolean) =>
+    updateAvailability('expenses', available), [updateAvailability])
+  const updateReversalAvailability = useCallback((available: boolean) =>
+    updateAvailability('reversals', available), [updateAvailability])
 
   return (
     <Stack spacing={3}>
@@ -751,10 +753,11 @@ export function ImmediateGame({ groupName }: ImmediateGameProps) {
                 role="tabpanel"
                 id="game-panel-reversals"
                 aria-labelledby={compactSections ? 'game-section-selector' : 'game-tab-reversals'}
-                hidden={activeSection !== 'reversals'}
+                hidden={activeSection !== 'reversals' || !reversalsAvailable}
                 tabIndex={activeSection === 'reversals' ? 0 : -1}
               >
                 <ReversalsPanel
+                  onAvailabilityChange={updateReversalAvailability}
                   key={JSON.stringify(['reversals', session.accountKey, selectedGame.groupId, selectedGame.id])}
                   onExpenseReversed={version => setExpenseReversal({ gameId: selectedGame.id, version })}
                   game={selectedGame}

@@ -5,6 +5,7 @@ import type { components } from '../../../contracts/generated/poker-api-v1'
 import { getAuthSession, type AuthSession } from '../auth/authClient'
 import { readAuthConfig } from '../auth/authConfig'
 import { StatusAlert } from '../components/StatusAlert'
+import { InvitationManager } from './InvitationManager'
 
 type Group = components['schemas']['GroupSettings']
 type Profile = components['schemas']['GroupProfile']
@@ -73,6 +74,7 @@ export function GroupSettingsPage() {
   const [groupsAvailable, setGroupsAvailable] = useState(false)
   const [selectedId, setSelectedId] = useState('')
   const [group, setGroup] = useState<Group | null>(null)
+  const groupSnapshot = useRef<Group | null>(null)
   const [access, setAccess] = useState<Access | null>(null)
   const [profiles, setProfiles] = useState<Profile[]>([])
   const [form, setForm] = useState<Form | null>(null)
@@ -80,6 +82,8 @@ export function GroupSettingsPage() {
   const [newZone, setNewZone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone || '')
   const [profileName, setProfileName] = useState('')
   const [editingProfile, setEditingProfile] = useState('')
+
+  useEffect(() => { groupSnapshot.current = group }, [group])
 
   useEffect(() => {
     let active = true
@@ -220,6 +224,17 @@ export function GroupSettingsPage() {
 
   const canEdit = !!access?.allowedOperations.includes('ChangeGroupSettings') && !group?.isArchived
   const canManageProfiles = !!access && access.role !== 'Player' && !group?.isArchived
+  function policyUpdated(groupId: string, expectedVersion: Group['settingsVersion'], updatedVersion: Group['settingsVersion']) {
+    const current = groupSnapshot.current
+    if (!current || current.id !== groupId || current.settingsVersion !== expectedVersion) {
+      setError('Group settings changed while the invitation policy was saved. Reload before saving settings.')
+      return
+    }
+    const updated = { ...current, settingsVersion: updatedVersion }
+    groupSnapshot.current = updated
+    setGroup(updated)
+    setGroups(previous => previous.map(item => item.id === groupId ? updated : item))
+  }
 
   return (
     <Stack spacing={3}>
@@ -305,6 +320,11 @@ export function GroupSettingsPage() {
               </Stack>
             </Paper>
           )}
+          {group?.id === selectedId && access?.allowedOperations.includes('ManageMembers') && !group?.isArchived &&
+            <InvitationManager key={`${session.accountKey}:${group.id}`} groupId={group.id}
+              session={session} profiles={profiles} isOwner={access.role === 'Owner'}
+              settingsVersion={group.settingsVersion}
+              onPolicyUpdated={(expected, updated) => policyUpdated(group.id, expected, updated)} />}
         </>
       )}
     </Stack>

@@ -83,6 +83,10 @@ test('signed-in synthetic lifecycle creates, adds, ends and persists a game', as
     let response: unknown = []
     if (path.endsWith('/api/v1/groups/') && method === 'GET') response = [group]
     else if (path.endsWith('/profiles') && method === 'GET') response = profiles
+    else if (path.endsWith('/reversals') && method === 'GET') {
+      const current = game as { rowVersion: number } | null
+      response = { version: current?.rowVersion ?? 1, canReverse: false, entries: [], reversals: [] }
+    }
     else if (path.endsWith('/games') && method === 'GET') response = game ? [game] : []
     else if (path.endsWith('/games') && method === 'POST') {
       game = {
@@ -231,6 +235,9 @@ test('scope switch cancels pending busy state and permits a new beta operation',
     if (path.endsWith('/games') && request.method() === 'GET') {
       await route.fulfill({ json: [] })
       return
+    }
+    if (path.endsWith('/reversals') && request.method() === 'GET') {
+      return route.fulfill({ json: { version: 1, canReverse: false, entries: [], reversals: [] } })
     }
     if (path.endsWith('/returns') && request.method() === 'GET') {
       await route.fulfill({ json: { version: 1, canRecord: true, totals: [] } })

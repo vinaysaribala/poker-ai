@@ -33,6 +33,9 @@ test('direct player without profiles can recover a purchase across game changes 
   await context.route('**/api/v1/groups/**', async route => {
     const request = route.request()
     const path = new URL(request.url()).pathname
+    if (path.endsWith('/reversals') && request.method() === 'GET') {
+      return route.fulfill({ json: { version: game.rowVersion, canReverse: false, entries: [], reversals: [] } })
+    }
     if (path.endsWith('/profiles')) {
       deniedProfiles = true
       return route.fulfill({ status: 403 })

@@ -270,7 +270,7 @@ public sealed partial class FinancialCommandEndToEndTests
     }
 
     [Fact]
-    public async Task ReversalHistoryAndInvalidReturnPurposeFailWithoutChanges()
+    public async Task ReversalHistoryIsRejectedWhenInconsistentAndInvalidReturnPurposeFailsWithoutChanges()
     {
         using var client = BuyInClient();
         using var invalidReturn = ReturnMessage("invalid-purpose",

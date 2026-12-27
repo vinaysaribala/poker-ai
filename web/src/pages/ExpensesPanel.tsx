@@ -71,11 +71,13 @@ async function send<T>(session: AuthSession, url: string, method = 'GET', body?:
   return response.json()
 }
 
-export function ExpensesPanel({ game, session, onGame }: {
+export function ExpensesPanel({ game, session, onGame, reversalVersion = 0 }: {
   game: Game; session: AuthSession; onGame: (game: Game) => void
+  reversalVersion?: number
 }) {
   const gameUrl = '/api/v1/groups/' + game.groupId + '/games/' + game.id
   const url = gameUrl + '/expenses'
+  const requiredVersion = Math.max(Number(game.rowVersion), reversalVersion)
   const actor = session.accountKey
   const scope = 'poker.pending-expense:' + JSON.stringify([actor, game.groupId, game.id])
   const [ledger, setLedger] = useState<Ledger>()
@@ -94,7 +96,7 @@ export function ExpensesPanel({ game, session, onGame }: {
   })
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
+  const [recorded, setRecorded] = useState<Receipt>()
   const mounted = useRef(false)
   const sending = useRef(false)
 
@@ -133,13 +135,13 @@ export function ExpensesPanel({ game, session, onGame }: {
       }
     })
     return () => { active = false }
-  }, [session, url, game.rowVersion, reload])
+  }, [session, url, requiredVersion, reload])
 
   function submit(command: Pending) {
     if (sending.current) return
     sending.current = true
     setSaving(true)
-    setNotice('')
+    setRecorded(undefined)
     setError('')
     void (async () => {
       try {
@@ -185,7 +187,7 @@ export function ExpensesPanel({ game, session, onGame }: {
           setNote('')
           setContributors([])
           setDraftVersion(null)
-          setNotice(`Recorded ${receipt.currencyCode} ${receipt.amount}.`)
+          setRecorded(receipt)
         }
       } catch (failure) {
         if (mounted.current)
@@ -245,7 +247,8 @@ export function ExpensesPanel({ game, session, onGame }: {
   const selectedPayer = participantIds.has(payer) ? payer : ''
   const draftOutdated = draftVersion !== null && draftVersion !== Number(game.rowVersion)
   if (unavailable && pending === undefined && !error) return null
-  const ready = ledger && ledger.version === game.rowVersion
+  const ready = ledger && Number(ledger.version) === requiredVersion
+  const gameCurrent = Number(game.rowVersion) === requiredVersion
   const disabled = saving || pending !== undefined
   const amountValidation = validateExpenseCents(amount)
 
@@ -253,7 +256,8 @@ export function ExpensesPanel({ game, session, onGame }: {
     <Stack spacing={1.5} sx={{ mt: 2 }}>
       <Typography component="h4" variant="h6">Expenses</Typography>
       {error && <Alert severity="error">{error}</Alert>}
-      {notice && <Alert severity="success">{notice}</Alert>}
+      {recorded && Number(recorded.version) >= requiredVersion &&
+        <Alert severity="success">Recorded {recorded.currencyCode} {recorded.amount}.</Alert>}
       {draftOutdated && <Alert severity="warning" action={
         <Button onClick={reviewUpdatedGame}>Review updated contributors</Button>
       }>The game changed while you were editing. Accepting removes contributors no longer in the game; review the updated payer and contributor choices before recording.</Alert>}
@@ -277,7 +281,8 @@ export function ExpensesPanel({ game, session, onGame }: {
             {expense.note && <Typography variant="body2">Note: {expense.note}</Typography>}
           </Stack>
         })}
-        {ledger.canManage && game.participants.length > 0 && <Stack component="form" spacing={1.5} onSubmit={record}>
+        {!gameCurrent && <Alert severity="warning">Refresh the game before recording another expense.</Alert>}
+        {gameCurrent && ledger.canManage && game.participants.length > 0 && <Stack component="form" spacing={1.5} onSubmit={record}>
           <TextField select label="Expense payer" value={selectedPayer} disabled={disabled}
             onChange={event => updateDraft(setPayer, event.target.value)} required>
             {game.participants.map(person => <MenuItem key={person.id} value={person.id}>{person.displayName}</MenuItem>)}

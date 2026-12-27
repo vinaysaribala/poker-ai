@@ -87,9 +87,6 @@ public sealed class FinancialCommandTransaction(PokerDbContext db) : IFinancialC
             membership.OrganizerPermissions, true, group.IsArchived) != GroupAccessDecision.Allowed)
             return new(FinancialCommandStatus.Forbidden);
 
-        if (scope.Operation == GroupOperation.ReverseTransactions)
-            throw new NotSupportedException("Financial reversals require validated original-entry linkage.");
-
         var gameExists = await db.Games.AsNoTracking().AnyAsync(
             game => game.Id == scope.GameId && game.GroupId == scope.GroupId,
             cancellationToken);
@@ -147,14 +144,28 @@ public sealed class FinancialCommandTransaction(PokerDbContext db) : IFinancialC
 
         if (group.RealtimeVersion == long.MaxValue)
             return new(FinancialCommandStatus.Conflict);
-        var updated = await db.Games
-            .Where(game => game.Id == scope.GameId && game.GroupId == scope.GroupId
+        int updated;
+        if (scope.Operation == GroupOperation.ReverseTransactions)
+        {
+            updated = await db.Games.AsNoTracking().Where(game =>
+                game.Id == scope.GameId
+                && game.GroupId == scope.GroupId
                 && game.State == GameState.Active
-                && game.RowVersion == scope.ExpectedVersion)
-            .ExecuteUpdateAsync(setters => setters.SetProperty(
-                game => game.RowVersion, game => game.RowVersion + 1), cancellationToken);
-        if (updated != 1)
-            return new(FinancialCommandStatus.Conflict);
+                && game.RowVersion == scope.ExpectedVersion).CountAsync(cancellationToken);
+            if (updated != 1)
+                return new(FinancialCommandStatus.Conflict);
+        }
+        else
+        {
+            updated = await db.Games
+                .Where(game => game.Id == scope.GameId && game.GroupId == scope.GroupId
+                    && game.State == GameState.Active
+                    && game.RowVersion == scope.ExpectedVersion)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(
+                    game => game.RowVersion, game => game.RowVersion + 1), cancellationToken);
+            if (updated != 1)
+                return new(FinancialCommandStatus.Conflict);
+        }
 
         var version = scope.ExpectedVersion + 1;
         var command = new FinancialCommandEntity
@@ -194,11 +205,18 @@ public sealed class FinancialCommandTransaction(PokerDbContext db) : IFinancialC
             {
                 FinancialEntryEntity => entry.State != EntityState.Added,
                 ExpenseContributorEntity => entry.State != EntityState.Added,
+                FinancialReversalEntity => scope.Operation != GroupOperation.ReverseTransactions
+                    || entry.State != EntityState.Added,
+                GameEntity => true,
+                SettlementProposalEntity proposal => scope.Operation != GroupOperation.ReverseTransactions
+                    || entry.State != EntityState.Modified
+                    || proposal.GameId != scope.GameId
+                    || proposal.Status != SettlementProposalStatus.Cancelled,
                 _ => true,
             }))
         {
             throw new InvalidOperationException(
-                "A financial command may only append ledger entries and expense contributors.");
+                "A financial command may only append ledger entries, reversal links and expense contributors.");
         }
         var entries = db.ChangeTracker.Entries<FinancialEntryEntity>()
             .Where(entry => entry.State == EntityState.Added).ToArray();
@@ -229,6 +247,7 @@ public sealed class FinancialCommandTransaction(PokerDbContext db) : IFinancialC
                     FinancialEntryType.BuyIn or FinancialEntryType.Return,
                 GroupOperation.ManageExpenses => entry.Entity.EntryType == FinancialEntryType.Expense,
                 GroupOperation.MakeFinancialAdjustments => entry.Entity.EntryType == FinancialEntryType.Adjustment,
+                GroupOperation.ReverseTransactions => entry.Entity.EntryType == FinancialEntryType.Reversal,
                 _ => false,
             };
             if (!matchesOperation)
@@ -250,6 +269,65 @@ public sealed class FinancialCommandTransaction(PokerDbContext db) : IFinancialC
             entry.Entity.FinancialCommandId = command.Id;
             entry.Entity.IdempotencyKey = scope.IdempotencyKey;
         }
+        if (scope.Operation == GroupOperation.ReverseTransactions)
+        {
+            var reversalLinks = db.ChangeTracker.Entries<FinancialReversalEntity>()
+                .Where(entry => entry.State == EntityState.Added)
+                .Select(entry => entry.Entity)
+                .ToArray();
+            var markerIds = entries
+                .Where(entry => entry.Entity.EntryType == FinancialEntryType.Reversal)
+                .Select(entry => entry.Entity.Id)
+                .ToHashSet();
+            if (reversalLinks.Length != markerIds.Count
+                || reversalLinks.Select(link => link.ReversalEntryId).Distinct().Count() != markerIds.Count
+                || reversalLinks.Any(link => !markerIds.Contains(link.ReversalEntryId)))
+                throw new InvalidOperationException("Every reversal marker must have one original-entry link.");
+            if (reversalLinks.Length == 0)
+                throw new InvalidOperationException("A reversal command must link original and reversal entries.");
+            var reversalEntriesById = entries
+                .Where(entry => entry.Entity.EntryType == FinancialEntryType.Reversal)
+                .ToDictionary(entry => entry.Entity.Id);
+            foreach (var link in reversalLinks)
+            {
+                if (link.GameId != scope.GameId
+                    || !reversalEntriesById.TryGetValue(link.ReversalEntryId, out var reversalEntry)
+                    || reversalEntry.Entity.ParticipantId != link.ParticipantId
+                    || reversalEntry.Entity.EntryType != FinancialEntryType.Reversal
+                    || reversalEntry.Entity.MinorUnitAmount != 0
+                    || reversalEntry.Entity.PointQuantity != 0
+                    || link.OriginalEntryType is not (FinancialEntryType.BuyIn
+                        or FinancialEntryType.Return
+                        or FinancialEntryType.Expense
+                        or FinancialEntryType.Adjustment)
+                    || link.ReversalEntryType != FinancialEntryType.Reversal
+                    || string.IsNullOrWhiteSpace(link.Reason)
+                    || link.Reason.Trim().Length > 500)
+                    throw new InvalidOperationException("A reversal link is invalid.");
+                var originalExists = await db.FinancialEntries.AsNoTracking().AnyAsync(
+                    entry => entry.Id == link.OriginalEntryId
+                        && entry.GameId == scope.GameId
+                        && entry.ParticipantId == link.ParticipantId
+                        && entry.EntryType == link.OriginalEntryType,
+                    cancellationToken);
+                if (!originalExists)
+                    throw new InvalidOperationException("A reversal link has no matching original entry.");
+            }
+            var proposals = db.ChangeTracker.Entries<SettlementProposalEntity>()
+                .Where(entry => entry.State == EntityState.Modified)
+                .Select(entry => entry.Entity)
+                .ToArray();
+            foreach (var proposal in proposals)
+            {
+                var originalStatus = db.Entry(proposal).Property(item => item.Status).OriginalValue;
+                var originalSourceVersion =
+                    db.Entry(proposal).Property(item => item.SourceGameVersion).OriginalValue;
+                if (proposal.SourceGameVersion != originalSourceVersion)
+                    throw new InvalidOperationException("Reversal may not rewrite settlement proposal provenance.");
+                if (originalStatus != SettlementProposalStatus.Draft)
+                    throw new InvalidOperationException("Only draft settlement previews may be cancelled.");
+            }
+        }
         if (membership.Role == GroupRole.Player && entries.Length > 0)
         {
             var participantIds = entries.Select(entry => entry.Entity.ParticipantId).Distinct().ToArray();
@@ -262,6 +340,19 @@ public sealed class FinancialCommandTransaction(PokerDbContext db) : IFinancialC
                                     select participant.Id).CountAsync(cancellationToken);
             if (ownedCount != participantIds.Length)
                 return new(FinancialCommandStatus.Forbidden);
+        }
+        if (scope.Operation == GroupOperation.ReverseTransactions)
+        {
+            var reversalUpdated = await db.Games
+                .Where(game => game.Id == scope.GameId
+                    && game.GroupId == scope.GroupId
+                    && game.State == GameState.Active
+                    && game.RowVersion == scope.ExpectedVersion)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(
+                    game => game.RowVersion, game => game.RowVersion + 1),
+                    cancellationToken);
+            if (reversalUpdated != 1)
+                throw new InvalidOperationException("The reversal game version was not updated.");
         }
         await db.SaveChangesAsync(cancellationToken);
 

@@ -326,6 +326,11 @@ This backlog is a planning artifact, not authorization to start implementation. 
 - **Security:** privileged action authorization, reason capture, tamper-resistant audit.
 - **Learning:** event history vs event sourcing, compensating transactions.
 - **Azure:** $0 local.
+- **Status:** In progress. [Local review and tests](../reviews/LED-03-review.md)
+  cover buy-ins, returns, adjustments, expenses, D100 unlock, history,
+  concurrency, replay and rollback. Organizer browser checks passed including
+  the R08 retest. Linked-player browser authorization, integrated G02–G05
+  and T10–T13 scenarios and hosted CI remain outstanding.
 - **Issue / branch:** `[LED-03] Implement financial reversals`; `feat/led-03-reversals`.
 - **DoD:** common DoD plus reversal/replay proof.
 

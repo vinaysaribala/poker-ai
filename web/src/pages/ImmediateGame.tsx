@@ -22,6 +22,7 @@ import { BuyInPanel } from './BuyInPanel'
 import { ReturnsPanel } from './ReturnsPanel'
 import { ExpensesPanel } from './ExpensesPanel'
 import { ParticipantPlansPanel } from './ParticipantPlansPanel'
+import { ReversalsPanel } from './ReversalsPanel'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { StatusAlert } from '../components/StatusAlert'
 import { connectRealtime, type RealtimeConnection } from '../realtime/realtimeClient'
@@ -119,6 +120,7 @@ export function ImmediateGame({ groupName }: ImmediateGameProps) {
   const [selectedGroupId, setSelectedGroupId] = useState('')
   const [profiles, setProfiles] = useState<Profile[]>([])
   const [games, setGames] = useState<Game[]>([])
+  const [expenseReversal, setExpenseReversal] = useState<{ gameId: string; version: number }>()
   const [selectedGameId, setSelectedGameId] = useState('')
   const [participantId, setParticipantId] = useState('')
   const [makeHost, setMakeHost] = useState(false)
@@ -462,6 +464,15 @@ export function ImmediateGame({ groupName }: ImmediateGameProps) {
                   game.rowVersion <= updated.rowVersion ? updated : game))
             }} />}
           {session && <ExpensesPanel key={JSON.stringify(['expenses', session.accountKey, selectedGame.groupId, selectedGame.id])} game={selectedGame} session={session}
+            reversalVersion={expenseReversal?.gameId === selectedGame.id ? expenseReversal.version : undefined}
+            onGame={updated => {
+              if (updated.groupId === selectedGroupId)
+                setGames(previous => previous.map(game => game.id === updated.id &&
+                  game.rowVersion <= updated.rowVersion ? updated : game))
+            }} />}
+          {session && <ReversalsPanel key={JSON.stringify(['reversals', session.accountKey, selectedGame.groupId, selectedGame.id])}
+            onExpenseReversed={version => setExpenseReversal({ gameId: selectedGame.id, version })}
+            game={selectedGame} session={session}
             onGame={updated => {
               if (updated.groupId === selectedGroupId)
                 setGames(previous => previous.map(game => game.id === updated.id &&

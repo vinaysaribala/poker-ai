@@ -91,6 +91,18 @@ describe('expense editor', () => {
     expect(localStorage.length).toBe(0)
   })
 
+  it('clears the recorded confirmation when a reversal arrives before the game refresh', async () => {
+    const view = render(<ExpensesPanel game={game} session={session} onGame={vi.fn()} />)
+    const user = await fillExpense()
+    await user.click(screen.getByRole('button', { name: 'Record expense' }))
+    expect(await screen.findByText('Recorded USD 60.00.')).toBeVisible()
+    ledgerVersion = 3
+    view.rerender(<ExpensesPanel game={{ ...game, rowVersion: 2 }} session={session}
+      onGame={vi.fn()} reversalVersion={3} />)
+    expect(screen.queryByText('Recorded USD 60.00.')).not.toBeInTheDocument()
+    await screen.findByText('Refresh the game before recording another expense.')
+  })
+
   it('retains the original command across remount after a lost response and retries it unchanged', async () => {
     loseFirstResponse = true
     const view = render(<ExpensesPanel game={game} session={session} onGame={vi.fn()} />)

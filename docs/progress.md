@@ -745,6 +745,33 @@ See [buy-in learning notes](learning/LED-01-buy-ins.md).
   Final LED-02 acceptance remains pending T10 reversal/replay verification
   with LED-03. No task completion is claimed.
 
+## LED-03 local reversal acceptance
+
+- On 2026-12-27 the organizer reported 10 passing browser checks, including
+  reason validation, purchase reversal and repurchase, persistence, missing
+  return restoration, expense reversal and a two-tab attempt. The second
+  account could not access the game. Linked-player authorization remains
+  unverified in the browser pending AUTH-03.
+- Learning: compensation preserves the original entry but requires readers
+  to exclude reversed entries. A fresh ledger can still show a stale success
+  message. Check the receipt version and ledger contents separately.
+
+- LED03-R08 (2026-12-27) — The organizer observed a stale expense after
+  reversal until browser reload. The expense panel now refreshes from the
+  confirmed reversal version independently of the game refresh. New expense
+  entry waits for matching game data. A later game version also clears the
+  stale recording confirmation. Focused web tests passed 18/18 and
+  typecheck passed. The organizer confirmed in the browser that the expense
+  and recording confirmation disappeared without a reload after reversal.
+
+- Accepted with caveats: the local purchase reversal path passes compensation,
+  reason capture, immutable history, same-key replay, concurrency and rollback
+  guard evidence. Automated return, linked/unrelated adjustment, expense,
+  T10 cap reuse and D100 settings evidence now passes locally. The full backend
+  suite passed 161/161 and the web suite passed 94/94 on 2026-12-27.
+- LED-03 remains open. Remaining acceptance evidence includes full G02–G05
+  and T10–T13 simulation integration, hosted CI and linked-player browser acceptance.
+
 ### Approved LED-01 fixes, 2026-12-24
 
 - LED01-R01. A two-participant game with a purchase rejects end with a

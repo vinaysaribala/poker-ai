@@ -46,10 +46,15 @@ public sealed partial class GameStore : IReturns
             return null;
 
         var participantIds = participants.Select(item => item.Id).ToArray();
+        var reversedIds = await db.FinancialReversals.AsNoTracking()
+            .Where(reversal => reversal.GameId == gameId)
+            .Select(reversal => reversal.OriginalEntryId)
+            .ToArrayAsync(cancellationToken);
         var returnedPoints = await db.FinancialEntries.AsNoTracking()
             .Where(entry => entry.GameId == gameId
                 && entry.EntryType == FinancialEntryType.Return
-                && participantIds.Contains(entry.ParticipantId))
+                && participantIds.Contains(entry.ParticipantId)
+                && !reversedIds.Contains(entry.Id))
             .GroupBy(entry => entry.ParticipantId)
             .Select(group => new { ParticipantId = group.Key, Points = group.Sum(entry => entry.PointQuantity) })
             .ToDictionaryAsync(item => item.ParticipantId, item => item.Points, cancellationToken);
@@ -134,10 +139,15 @@ public sealed partial class GameStore : IReturns
                     throw new ReturnValidationException("Select a valid return purpose.");
                 var game = await db.Games.AsNoTracking().SingleAsync(
                     item => item.Id == gameId && item.GroupId == groupId, token);
+                var reversedIds = await db.FinancialReversals.AsNoTracking()
+                    .Where(reversal => reversal.GameId == gameId)
+                    .Select(reversal => reversal.OriginalEntryId)
+                    .ToArrayAsync(token);
                 var previouslyReturned = await db.FinancialEntries
                     .Where(entry => entry.GameId == gameId
                         && entry.ParticipantId == request.ParticipantId
-                        && entry.EntryType == FinancialEntryType.Return)
+                        && entry.EntryType == FinancialEntryType.Return
+                        && !reversedIds.Contains(entry.Id))
                     .SumAsync(entry => entry.PointQuantity, token);
                 var conversion = ReturnRules.Resolve(
                     request.Points,

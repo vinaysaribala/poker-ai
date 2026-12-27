@@ -39,8 +39,14 @@ public sealed partial class GameStore
         if (!Allowed(GroupOperation.ReadGroupData))
             return null;
 
+        var reversedIds = await db.FinancialReversals.AsNoTracking()
+            .Where(reversal => reversal.GameId == gameId)
+            .Select(reversal => reversal.OriginalEntryId)
+            .ToArrayAsync(cancellationToken);
         var entries = await db.FinancialEntries.AsNoTracking()
-            .Where(entry => entry.GameId == gameId && entry.EntryType == FinancialEntryType.Expense)
+            .Where(entry => entry.GameId == gameId
+                && entry.EntryType == FinancialEntryType.Expense
+                && !reversedIds.Contains(entry.Id))
             .OrderBy(entry => entry.RecordedAt)
             .ThenBy(entry => entry.Id)
             .Select(entry => new

@@ -647,17 +647,25 @@ public sealed class FinancialCommandTransactionTests : IAsyncLifetime
                 {
                     var marker = new FinancialEntryEntity
                     {
-                        Id = Guid.NewGuid(), GameId = game.Id, ParticipantId = participant.Id,
-                        ActorAccountId = accountId, EntryType = FinancialEntryType.Reversal,
-                        MinorUnitAmount = 0, PointQuantity = 0,
-                        RecordedAt = DateTimeOffset.UtcNow, CorrelationId = "rollback-marker",
+                        Id = Guid.NewGuid(),
+                        GameId = game.Id,
+                        ParticipantId = participant.Id,
+                        ActorAccountId = accountId,
+                        EntryType = FinancialEntryType.Reversal,
+                        MinorUnitAmount = 0,
+                        PointQuantity = 0,
+                        RecordedAt = DateTimeOffset.UtcNow,
+                        CorrelationId = "rollback-marker",
                     };
                     db.FinancialEntries.Add(marker);
                     db.FinancialReversals.Add(new FinancialReversalEntity
                     {
-                        GameId = game.Id, ParticipantId = participant.Id,
-                        OriginalEntryId = original.Id, OriginalEntryType = FinancialEntryType.BuyIn,
-                        ReversalEntryId = marker.Id, ReversalEntryType = FinancialEntryType.Reversal,
+                        GameId = game.Id,
+                        ParticipantId = participant.Id,
+                        OriginalEntryId = original.Id,
+                        OriginalEntryType = FinancialEntryType.BuyIn,
+                        ReversalEntryId = marker.Id,
+                        ReversalEntryType = FinancialEntryType.Reversal,
                         Reason = "Synthetic rollback",
                     });
                     throw new InvalidOperationException("Post-staging synthetic failure.");

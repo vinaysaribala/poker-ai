@@ -192,32 +192,48 @@ public sealed partial class FinancialCommandEndToEndTests
         var db = scope.ServiceProvider.GetRequiredService<PokerDbContext>();
         var returnEntry = new FinancialEntryEntity
         {
-            Id = Guid.NewGuid(), GameId = _gameId, ParticipantId = _participantId,
-            ActorAccountId = _ownerId, EntryType = FinancialEntryType.Return,
-            PointQuantity = 200, ReturnPurpose = ReturnPurpose.Other,
+            Id = Guid.NewGuid(),
+            GameId = _gameId,
+            ParticipantId = _participantId,
+            ActorAccountId = _ownerId,
+            EntryType = FinancialEntryType.Return,
+            PointQuantity = 200,
+            ReturnPurpose = ReturnPurpose.Other,
             IdempotencyKey = "linked-return-entry",
-            RecordedAt = DateTimeOffset.UtcNow, CorrelationId = "linked-test",
+            RecordedAt = DateTimeOffset.UtcNow,
+            CorrelationId = "linked-test",
         };
         var linkedAdjustment = new FinancialEntryEntity
         {
-            Id = Guid.NewGuid(), GameId = _gameId, ParticipantId = _participantId,
-            ActorAccountId = _ownerId, EntryType = FinancialEntryType.Adjustment,
-            PointQuantity = -10, AdjustmentLinkage = AdjustmentLinkage.ReturnLinked,
+            Id = Guid.NewGuid(),
+            GameId = _gameId,
+            ParticipantId = _participantId,
+            ActorAccountId = _ownerId,
+            EntryType = FinancialEntryType.Adjustment,
+            PointQuantity = -10,
+            AdjustmentLinkage = AdjustmentLinkage.ReturnLinked,
             IdempotencyKey = "linked-adjustment-entry",
-            RecordedAt = DateTimeOffset.UtcNow, CorrelationId = "linked-test",
+            RecordedAt = DateTimeOffset.UtcNow,
+            CorrelationId = "linked-test",
         };
         var unrelatedAdjustment = new FinancialEntryEntity
         {
-            Id = Guid.NewGuid(), GameId = _gameId, ParticipantId = _participantId,
-            ActorAccountId = _ownerId, EntryType = FinancialEntryType.Adjustment,
-            PointQuantity = 5, AdjustmentLinkage = AdjustmentLinkage.Independent,
+            Id = Guid.NewGuid(),
+            GameId = _gameId,
+            ParticipantId = _participantId,
+            ActorAccountId = _ownerId,
+            EntryType = FinancialEntryType.Adjustment,
+            PointQuantity = 5,
+            AdjustmentLinkage = AdjustmentLinkage.Independent,
             IdempotencyKey = "unrelated-adjustment-entry",
-            RecordedAt = DateTimeOffset.UtcNow, CorrelationId = "unrelated-test",
+            RecordedAt = DateTimeOffset.UtcNow,
+            CorrelationId = "unrelated-test",
         };
         db.FinancialEntries.AddRange(returnEntry, linkedAdjustment, unrelatedAdjustment);
         db.ReturnAdjustmentLinks.Add(new ReturnAdjustmentLinkEntity
         {
-            GameId = _gameId, ReturnEntryId = returnEntry.Id,
+            GameId = _gameId,
+            ReturnEntryId = returnEntry.Id,
             ReturnEntryType = FinancialEntryType.Return,
             AdjustmentEntryId = linkedAdjustment.Id,
             AdjustmentEntryType = FinancialEntryType.Adjustment,
@@ -252,19 +268,29 @@ public sealed partial class FinancialCommandEndToEndTests
         var db = scope.ServiceProvider.GetRequiredService<PokerDbContext>();
         var adjustment = new FinancialEntryEntity
         {
-            Id = Guid.NewGuid(), GameId = _gameId, ParticipantId = _participantId,
-            ActorAccountId = _ownerId, EntryType = FinancialEntryType.Adjustment,
-            PointQuantity = -20, AdjustmentLinkage = AdjustmentLinkage.Independent,
+            Id = Guid.NewGuid(),
+            GameId = _gameId,
+            ParticipantId = _participantId,
+            ActorAccountId = _ownerId,
+            EntryType = FinancialEntryType.Adjustment,
+            PointQuantity = -20,
+            AdjustmentLinkage = AdjustmentLinkage.Independent,
             IdempotencyKey = "direct-adjustment-entry",
-            RecordedAt = DateTimeOffset.UtcNow, CorrelationId = "direct-adjustment",
+            RecordedAt = DateTimeOffset.UtcNow,
+            CorrelationId = "direct-adjustment",
         };
         var unrelated = new FinancialEntryEntity
         {
-            Id = Guid.NewGuid(), GameId = _gameId, ParticipantId = _participantId,
-            ActorAccountId = _ownerId, EntryType = FinancialEntryType.Adjustment,
-            PointQuantity = 5, AdjustmentLinkage = AdjustmentLinkage.Independent,
+            Id = Guid.NewGuid(),
+            GameId = _gameId,
+            ParticipantId = _participantId,
+            ActorAccountId = _ownerId,
+            EntryType = FinancialEntryType.Adjustment,
+            PointQuantity = 5,
+            AdjustmentLinkage = AdjustmentLinkage.Independent,
             IdempotencyKey = "direct-unrelated-adjustment-entry",
-            RecordedAt = DateTimeOffset.UtcNow, CorrelationId = "unrelated-adjustment",
+            RecordedAt = DateTimeOffset.UtcNow,
+            CorrelationId = "unrelated-adjustment",
         };
         db.FinancialEntries.AddRange(adjustment, unrelated);
         await db.SaveChangesAsync();

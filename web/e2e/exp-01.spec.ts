@@ -1,0 +1,90 @@
+import { expect, test } from '@playwright/test'
+
+test('records an expense and recovers an uncertain response with the same command', async ({ page, context }) => {
+  await context.route('**/src/auth/authConfig.ts*', route => route.fulfill({
+    contentType: 'text/javascript',
+    body: `export function readAuthConfig() {
+      return { valid: true, config: { apiScope: 'synthetic-scope' } };
+    }`,
+  }))
+  await context.route('**/src/auth/authClient.ts*', route => route.fulfill({
+    contentType: 'text/javascript',
+    body: `export async function getAuthSession() {
+      return { signedIn: true, syncing: false, accountKey: 'synthetic-owner',
+        getAccessToken: async () => 'synthetic-token',
+        subscribe: (listener) => { listener(); return () => {}; } };
+    }`,
+  }))
+  await context.route('**/src/realtime/realtimeClient.ts*', route => route.fulfill({
+    contentType: 'text/javascript',
+    body: 'export async function connectRealtime() { return {setGame: async()=>{}, stop: async()=>{}} }',
+  }))
+
+  const group = { id: 'group', name: 'Synthetic table' }
+  const participants = [
+    { id: 'payer', profileId: 'p1', displayName: 'Alex', joinOrder: 1, isHost: true },
+    { id: 'other', profileId: 'p2', displayName: 'Blair', joinOrder: 2, isHost: false },
+  ]
+  const game = {
+    id: 'game', groupId: group.id, state: 'Active', rowVersion: 1, currencyCode: 'INR',
+    timeZoneId: 'UTC', startedAt: '2026-01-01T00:00:00Z', buyInAmount: 10,
+    pointsPerBuyIn: 200, participants,
+  }
+  const attempts: Array<{ key: string; body: string }> = []
+  await context.route('**/api/v1/groups/**', async route => {
+    const request = route.request()
+    const path = new URL(request.url()).pathname
+    if (path.endsWith('/profiles')) return route.fulfill({ json: [] })
+    if (path.endsWith('/buy-ins')) return route.fulfill({ json: {
+      version: game.rowVersion, canRecord: false, canConfigure: false, totals: [], capHalves: null,
+    } })
+    if (path.endsWith('/returns')) return route.fulfill({ json: {
+      version: game.rowVersion, canRecord: false, totals: [],
+    } })
+    if (path.endsWith('/expenses')) {
+      if (request.method() === 'POST') {
+        attempts.push({ key: request.headers()['idempotency-key'], body: request.postData()! })
+        game.rowVersion = 2
+        if (attempts.length === 1) return route.abort()
+        return route.fulfill({ json: {
+          entryId: 'expense', amount: '60.00', currencyCode: 'INR', version: 2,
+        } })
+      }
+      const expenses = attempts.length ? [{
+        entryId: 'expense', payerParticipantId: 'payer', description: 'Synthetic snacks',
+        category: 'Food', note: null, amount: '60.00', currencyCode: 'INR',
+        contributorParticipantIds: ['payer', 'other'], recordedAt: '2026-01-01T00:00:00Z',
+      }] : []
+      return route.fulfill({ json: { version: game.rowVersion, canManage: true, expenses } })
+    }
+    const json = path.endsWith('/groups/') ? [group] : path.endsWith('/games') ? [game] : game
+    return route.fulfill({ json })
+  })
+
+  await page.goto('/games/immediate')
+  await page.getByRole('combobox', { name: 'Expense payer' }).click()
+  await page.getByRole('option', { name: 'Alex' }).click()
+  await expect(page.getByRole('checkbox', { name: 'Alex' })).toBeChecked()
+  await page.getByRole('checkbox', { name: 'Blair' }).check()
+  await page.getByRole('textbox', { name: 'Expense amount' }).fill('60.001')
+  await page.getByRole('textbox', { name: 'Expense description' }).fill('Synthetic snacks')
+  await expect(page.getByRole('button', { name: 'Record expense' })).toBeDisabled()
+  await page.getByRole('textbox', { name: 'Expense amount' }).fill('60.00')
+  await page.getByRole('textbox', { name: 'Expense category' }).fill('Food')
+  await page.getByRole('button', { name: 'Record expense' }).click()
+
+  await expect(page.getByRole('button', { name: 'Retry same expense' })).toBeVisible()
+  await page.reload()
+  await page.getByRole('button', { name: 'Retry same expense' }).click()
+  await expect(page.getByText('Recorded INR 60.00.')).toBeVisible()
+  expect(attempts).toHaveLength(2)
+  expect(attempts[1]).toEqual(attempts[0])
+  expect(JSON.parse(attempts[0].body)).toEqual({
+    amount: '60.00', description: 'Synthetic snacks', category: 'Food', note: null,
+    payerParticipantId: 'payer', contributorParticipantIds: ['other'], expectedVersion: 1,
+  })
+  await expect(page.getByText('Contributors: Alex, Blair')).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Retry same expense' })).toHaveCount(0)
+  await expect(page.getByText('Contributors: Alex, Blair')).toBeVisible()
+})

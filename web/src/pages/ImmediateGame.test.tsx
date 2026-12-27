@@ -75,6 +75,7 @@ describe('immediate game realtime races', () => {
     }))
     renderPage()
     expect(await screen.findByText('Blair')).toBeVisible()
+    expect(screen.getByRole('heading', { name: 'Participant transition preview' })).toBeVisible()
     visible = [{ ...game, participants: [own] }]
     await act(async () => { await callbacks.get('group-a')!.refresh() })
     expect(screen.queryByText('Blair')).toBeNull()

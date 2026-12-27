@@ -170,12 +170,14 @@ public sealed class GameParticipantConfiguration : IEntityTypeConfiguration<Game
 {
     public void Configure(EntityTypeBuilder<GameParticipantEntity> builder)
     {
-        builder.ToTable("game_participants");
+        builder.ToTable("game_participants", table => table.HasCheckConstraint(
+            "CK_game_participants_lifecycle_state", "\"LifecycleState\" IN (0, 1, 2, 3)"));
         builder.HasKey(x => x.Id);
         builder.HasIndex(x => new { x.GameId, x.ProfileId }).IsUnique();
         builder.HasIndex(x => new { x.GameId, x.JoinOrder }).IsUnique();
         builder.HasAlternateKey(x => new { x.Id, x.GameId });
         builder.Property(x => x.JoinOrder).HasColumnType("integer");
+        builder.Property(x => x.LifecycleState).HasDefaultValue(ParticipantLifecycleState.Unknown);
         builder.HasOne(x => x.Game)
             .WithMany()
             .HasForeignKey(x => new { x.GameId, x.GroupId })
@@ -198,13 +200,32 @@ public sealed class FinancialEntryConfiguration : IEntityTypeConfiguration<Finan
             table.HasCheckConstraint(
                 "CK_financial_half_minor", "NOT \"HasHalfMinorUnit\" OR (\"EntryType\" = 0 AND \"MinorUnitAmount\" >= 0)");
             table.HasCheckConstraint(
+                "CK_financial_return_purpose",
+                "\"ReturnPurpose\" IS NULL OR (\"EntryType\" = 1 AND \"ReturnPurpose\" IN (1, 2))");
+            table.HasCheckConstraint(
+                "CK_financial_adjustment_linkage",
+                "\"AdjustmentLinkage\" IS NULL OR (\"EntryType\" = 3 AND \"AdjustmentLinkage\" IN (1, 2))");
+            table.HasCheckConstraint(
                 "CK_financial_entries_minor_unit_amount",
                 "\"MinorUnitAmount\" BETWEEN -9999999999999999 AND 9999999999999999 "
                 + "AND scale(\"MinorUnitAmount\") = 0");
+            table.HasCheckConstraint(
+                "CK_financial_expense_fields",
+                "(\"EntryType\" = 2 AND \"MinorUnitAmount\" BETWEEN 1 AND 100000000 "
+                + "AND \"PointQuantity\" = 0 AND \"ExpenseDescription\" IS NOT NULL "
+                + "AND length(trim(\"ExpenseDescription\")) BETWEEN 1 AND 200) "
+                + "OR (\"EntryType\" <> 2 AND \"ExpenseDescription\" IS NULL "
+                + "AND \"ExpenseCategory\" IS NULL AND \"ExpenseNote\" IS NULL)");
         });
 
         builder.HasKey(x => x.Id);
+        builder.HasAlternateKey(x => new { x.Id, x.GameId });
+        builder.HasAlternateKey(x => new { x.Id, x.GameId, x.EntryType });
+        builder.HasAlternateKey(x => new { x.Id, x.GameId, x.ParticipantId, x.EntryType });
         builder.Property(x => x.MinorUnitAmount).HasColumnType("numeric");
+        builder.Property(x => x.ExpenseDescription).HasMaxLength(200);
+        builder.Property(x => x.ExpenseCategory).HasMaxLength(64);
+        builder.Property(x => x.ExpenseNote).HasMaxLength(500);
         builder.Property(x => x.HasHalfMinorUnit).HasDefaultValue(false);
         builder.Property(x => x.IdempotencyKey).HasMaxLength(128).IsRequired();
         builder.Property(x => x.CorrelationId).HasMaxLength(128).IsRequired();
@@ -230,6 +251,26 @@ public sealed class FinancialEntryConfiguration : IEntityTypeConfiguration<Finan
         builder.HasOne(x => x.ActorAccount)
             .WithMany()
             .HasForeignKey(x => x.ActorAccountId)
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public sealed class ExpenseContributorConfiguration : IEntityTypeConfiguration<ExpenseContributorEntity>
+{
+    public void Configure(EntityTypeBuilder<ExpenseContributorEntity> builder)
+    {
+        builder.ToTable("expense_contributors");
+        builder.HasKey(x => new { x.FinancialEntryId, x.ParticipantId });
+        builder.HasIndex(x => new { x.GameId, x.ParticipantId });
+        builder.HasOne(x => x.FinancialEntry)
+            .WithMany(x => x.ExpenseContributors)
+            .HasForeignKey(x => new { x.FinancialEntryId, x.GameId })
+            .HasPrincipalKey(x => new { x.Id, x.GameId })
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(x => x.Participant)
+            .WithMany()
+            .HasForeignKey(x => new { x.ParticipantId, x.GameId })
+            .HasPrincipalKey(x => new { x.Id, x.GameId })
             .OnDelete(DeleteBehavior.Restrict);
     }
 }

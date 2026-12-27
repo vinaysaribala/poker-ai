@@ -219,6 +219,16 @@ public sealed class GameLifecycleApiTests : IAsyncLifetime
         Assert.Equal(10m, created.GetProperty("buyInAmount").GetDecimal());
         Assert.Equal(2, created.GetProperty("participants").GetArrayLength());
 
+        await using (var provenanceScope = _factory.Services.CreateAsyncScope())
+        {
+            var provenanceDb = provenanceScope.ServiceProvider.GetRequiredService<PokerDbContext>();
+            var states = await provenanceDb.GameParticipants.AsNoTracking()
+                .Where(item => item.GameId == gameId)
+                .Select(item => item.LifecycleState).ToArrayAsync();
+            Assert.Equal(2, states.Length);
+            Assert.All(states, state => Assert.Equal(ParticipantLifecycleState.Active, state));
+        }
+
         var duplicateStart = await ownerClient.PostAsJsonAsync(
             $"/api/v1/groups/{_groupId}/games/{gameId}/transitions",
             new { operation = "start", expectedVersion = version });

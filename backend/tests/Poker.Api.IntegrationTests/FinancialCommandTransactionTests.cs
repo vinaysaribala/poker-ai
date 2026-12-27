@@ -120,6 +120,50 @@ public sealed class FinancialCommandTransactionTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ExpenseWithoutPayerContributorRollsBackTheFinancialCommand()
+    {
+        await using var setup = CreateContext();
+        var actor = await SeedAccountAsync(setup);
+        var group = await SeedGroupAsync(setup, actor);
+        var (game, participant) = await SeedGameAsync(setup, group, actor);
+        var scope = Scope(actor, group, game) with { Operation = GroupOperation.ManageExpenses };
+        await using var commandDb = CreateContext();
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            new FinancialCommandTransaction(commandDb).ExecuteAsync(
+                scope,
+                new SyntheticRequest("missing-expense-payer", 100),
+                (_, _) => Task.FromResult(true),
+                (accountId, _, _) =>
+                {
+                    var entry = new FinancialEntryEntity
+                    {
+                        Id = Guid.NewGuid(),
+                        GameId = game.Id,
+                        ParticipantId = participant.Id,
+                        EntryType = FinancialEntryType.Expense,
+                        MinorUnitAmount = 100,
+                        ExpenseDescription = "Synthetic expense",
+                        ActorAccountId = accountId,
+                        CorrelationId = scope.CorrelationId,
+                        RecordedAt = DateTimeOffset.UtcNow,
+                    };
+                    commandDb.FinancialEntries.Add(entry);
+                    return Task.FromResult(new SyntheticResult(entry.Id, "invalid"));
+                },
+                CancellationToken.None));
+
+        Assert.Contains("payer exactly once", error.Message);
+        setup.ChangeTracker.Clear();
+        Assert.Equal(game.RowVersion, (await setup.Games.SingleAsync()).RowVersion);
+        Assert.Empty(await setup.FinancialEntries.ToArrayAsync());
+        Assert.Empty(await setup.ExpenseContributors.ToArrayAsync());
+        Assert.Empty(await setup.FinancialCommands.ToArrayAsync());
+        Assert.Empty(await setup.AuditEvents.ToArrayAsync());
+        Assert.Empty(await setup.RealtimeOutbox.ToArrayAsync());
+    }
+
+    [Fact]
     public async Task IdenticalLostResponseReplayReturnsStoredResultAndChangedPayloadConflicts()
     {
         await using var setup = CreateContext();

@@ -320,7 +320,7 @@ This backlog is a planning artifact, not authorization to start implementation. 
 - **Feature / requirements / decisions:** Ledger; FR-06, FR-10; D003–D014, D036–D038, D081–D085, D094–D100.
 - **Description / deliverables:** Implement compensating reversals for financial and participant changes, with authoritative recalculation and historical audit.
 - **Components:** reversal service, event/history records, authorized correction flow.
-- **Dependencies:** LED-01 component-ready, LED-02, PART-01.
+- **Dependencies:** LED-01 component-ready, LED-02 component-ready, PART-01 component-ready.
 - **Acceptance / tests:** AC-LED-03: reversal is atomic, reasoned, repeat-safe and preserves original history. TC-LED-03: rollback/compensation, concurrency and `G02–G05`, `T11–T13`.
 - **Effort / complexity:** 5–8 h / L.
 - **Security:** privileged action authorization, reason capture, tamper-resistant audit.
@@ -334,11 +334,13 @@ This backlog is a planning artifact, not authorization to start implementation. 
 - **Description / deliverables:** Record currency/amount/category/note/payer/participants under approved validation and payer inclusion semantics.
 - **Components:** expense API and editor, expense ledger record, audit.
 - **Dependencies:** TXN-01, MNY-01 component-ready, UX-03.
+- **Component-ready prerequisite gate:** AC-EXP-01 and local checks for payer inclusion, currency precision, unsupported values, authorization, atomicity, retry, concurrency, contributor isolation and draft review must pass independent review. This gate permits PART-01 and EXP-02 to use the component; their other prerequisites still apply. It does not complete EXP-01 or waive T11/T14.
 - **Acceptance / tests:** AC-EXP-01: payer is represented exactly once in the expense allocation input; unsupported values are rejected. TC-EXP-01: payer included/excluded, currency precision and authorization; `T11`, `T14`.
 - **Effort / complexity:** 4–7 h / M.
 - **Security:** sensitive note minimization and authorized read/write.
 - **Learning:** domain modeling, validation pipelines, decimal storage.
 - **Azure:** $0 local.
+- **Status:** In progress — component-ready gate supported by [independent revalidation](../reviews/EXP-01-review.md); EXP01-R01 and EXP01-R02 are resolved. Final acceptance still requires T11 allocation, defaults, overrides and removal, integrated T14 expense balances and hosted CI. No acceptance criterion is waived.
 - **Issue / branch:** `[EXP-01] Implement expense recording`; `feat/exp-01-expenses`.
 - **DoD:** common DoD plus sample expense scenario.
 
@@ -346,8 +348,9 @@ This backlog is a planning artifact, not authorization to start implementation. 
 - **Feature / requirements / decisions:** Expenses; FR-20; D020–D022, D087–D093.
 - **Description / deliverables:** Implement default and custom participant allocation with original joining-order remainder distribution and deterministic audit.
 - **Components:** expense allocation domain service, split editor, persisted allocation snapshot.
-- **Dependencies:** EXP-01, PART-01.
+- **Dependencies:** EXP-01 component-ready, PART-01 component-ready.
 - **Acceptance / tests:** AC-EXP-02: shares sum exactly to expense; payer counted once; remainder assignment follows approved joining order. TC-EXP-02: property and boundary tests, reversal/rejoin, `G02–G05`, `T11`, `T14`.
+- **EXP-01 final evidence:** Verify T11 allocation and default/override behavior and integrated T14 expense balances; T11 participant removal also requires the PART-01 plan and its application at REC-01. Record the results against TC-EXP-01; they remain unverified until demonstrated.
 - **Effort / complexity:** 6–10 h / L.
 - **Security:** do not permit client-supplied allocation to bypass server recalculation/validation.
 - **Learning:** deterministic allocation, integer remainder handling, property-based tests.
@@ -359,11 +362,16 @@ This backlog is a planning artifact, not authorization to start implementation. 
 - **Feature / requirements / decisions:** Participant lifecycle; FR-19–FR-20; D011–D014, D084, D094–D100.
 - **Description / deliverables:** Define join, absence, rejoin and removal transitions and their reversal plan. REC-01 executes the complete operation after expense and adjustment logic exists.
 - **Components:** participation domain service, joining-order history, UI state/reason flow.
-- **Dependencies:** GAME-01, LED-02 component-ready, EXP-01. LED-02's T10 reversal/replay final-acceptance evidence remains required before LED-02 itself is complete.
+- **Dependencies:** GAME-01, LED-02 component-ready, EXP-01 component-ready. LED-02's T10 reversal/replay final-acceptance evidence remains required before LED-02 itself is complete.
+- **Component-ready prerequisite gate:** The transition plan must identify affected entries and draft cancellations for applicable join, absence, rejoin and removal cases. Local transition, payer/nonpayer removal planning, authorization and regression checks must pass independent review. This gate permits EXP-02, LED-03, ADJ-01 and REC-01 to proceed subject to their other prerequisites; it does not complete PART-01 or waive atomic application at REC-01 and the remaining TC-PART-01 evidence. The gate passed [independent follow-up](../reviews/PART-01-review.md) with caveats.
 - **Acceptance / tests:** AC-PART-01: transition plan identifies all affected entries and draft cancellations. Verify atomic application at REC-01. TC-PART-01: late/early join, remove/rejoin, payer and `G02–G05`, `T12–T13`.
+- **EXP-01 final evidence:** Include T11 payer and nonpayer removal in the transition plan; verify actual reversal and reallocation at REC-01 against TC-EXP-01. This evidence is not yet verified.
 - **Effort / complexity:** 5–8 h / L.
 - **Security:** role checks, audit reason, concurrent state protection.
 - **Learning:** lifecycle modeling, event history and invariants.
+- **Status:** In progress — component-ready following independent review;
+  version-bound planning has fail-closed limitations. Final acceptance remains
+  unverified; see [progress](../progress.md#part-01-planning-evidence).
 - **Azure:** $0 local.
 - **Issue / branch:** `[PART-01] Implement participant lifecycle`; `feat/part-01-lifecycle`.
 - **DoD:** common DoD plus every transition has a regression case.
@@ -372,7 +380,7 @@ This backlog is a planning artifact, not authorization to start implementation. 
 - **Feature / requirements / decisions:** Reconciliation; FR-21; D023–D025, D101–D102, D107–D109, D143–D144.
 - **Description / deliverables:** Implement signed active adjustment entries and separate original/corrected results. Bind Auto Adjust confirmation to reason, actor and preview version, recheck caps and reject stale previews before any write.
 - **Components:** adjustment command, audit/version model, review UI.
-- **Dependencies:** LED-02, PART-01.
+- **Dependencies:** LED-02, PART-01 component-ready.
 - **Acceptance / tests:** AC-ADJ-01: adjustments do not overwrite original result and are included/excluded only as approved. TC-ADJ-01: sign, reversal, reporting basis and `T12–T13`.
 - **Effort / complexity:** 3–5 h / M.
 - **Security:** reason/author audit and group-scoped access.
@@ -464,8 +472,9 @@ This backlog is a planning artifact, not authorization to start implementation. 
 - **Feature / requirements / decisions:** FR-06, FR-09, FR-19–21, D090–D111, D131.
 - **Description / deliverables:** Compose participation transitions with reversals and preview invalidation. Apply D094–D099 atomically. Recheck permissions, version, participant minimum, returns, adjustments and final balances before confirmation.
 - **Components:** Reset versus revalidation rules, rollback a removal midway through expense redistribution.
-- **Dependencies:** LED-03, EXP-02, ADJ-03, PART-01, SET-04, MNY-01 component-ready.
+- **Dependencies:** LED-03, EXP-02, ADJ-03, PART-01 component-ready, SET-04, MNY-01 component-ready.
 - **Acceptance / tests:** AC-REC-01: Game 04 restores 640 including the new purchase. T12 retains unrelated adjustments. T13 rejects stale Auto Adjust. Missing returns, fewer than two players or nonzero discrepancy block settlement. TC-REC-01: Replay Games 01–04 through a fresh preview and separate adjustment confirmation. TC-MNY-01: Compare USD and INR previews with known totals in REC-01.
+- **EXP-01 final evidence:** Apply and verify T11 payer and nonpayer removal, including reversal and expense reallocation, against TC-EXP-01. This remains unverified.
 - **Effort / complexity:** 6–10 h / L.
 - **Security:** Enforce actor and group scope, minimize audit data and exercise denied operations.
 - **Learning:** Reset versus revalidation rules.

@@ -135,10 +135,12 @@ builder.Services.AddScoped<IGroupService, GroupService>();
 builder.Services.AddScoped<IGameStore, GameStore>();
 builder.Services.AddScoped<IBuyIns, GameStore>();
 builder.Services.AddScoped<IGameService, GameService>();
+builder.Services.AddScoped<IParticipantPlanning, GameStore>();
 builder.Services.AddScoped<IFinancialCommandTransaction, FinancialCommandTransaction>();
 builder.Services.AddSingleton<IRealtimeSubscriptionCoordinator, RealtimeSubscriptionCoordinator>();
 builder.Services.AddHostedService<RealtimeOutboxDispatcher>();
 builder.Services.AddScoped<IReturns, GameStore>();
+builder.Services.AddScoped<IExpenses, GameStore>();
 builder.Services.AddDbContext<PokerDbContext>(options =>
 {
     options.UseNpgsql(builder.Configuration.GetConnectionString("PokerDatabase"));
@@ -271,7 +273,9 @@ var groups = app.MapGroup("/api/v1/groups")
 
 groups.MapGroupAdministration();
 groups.MapGameAdministration();
+groups.MapParticipantPlans();
 groups.MapBuyIns();
+groups.MapExpenses();
 
 groups.MapGet("/{groupId:guid}/access", async Task<IResult> (
     Guid groupId,

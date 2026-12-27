@@ -15,6 +15,9 @@
   final acceptance awaits T10 reversal/replay. Hosted CI passed on PR #16 and
   must pass again for the final revision.
   SET-05 preview behavior remains unverified.
+- EXP-01 is component-ready for PART-01 and EXP-02, subject to their other
+  prerequisites. It remains in progress pending integrated T11/T14 evidence
+  and hosted CI. PART-01 is also component-ready, subject to the limitations below.
 - Approved decisions: D001–D147.
 - Business simulations: financial, expense distribution, rejoining/reversals, statistical reporting and payment optimization have been approved; outstanding simulation discrepancies: **0**.
 - Roadmap revised under the approved review package. CR-01–03, HR-01–08, MR-01–07 and LR-01–03 are addressed in planning. Implementation evidence is outstanding.
@@ -774,6 +777,104 @@ See [buy-in learning notes](learning/LED-01-buy-ins.md).
   passed with the existing Fast Refresh warning. Five web tests failed
   during concurrent browser execution. Running
   `npm.cmd --prefix web run test -- --maxWorkers=3` alone passed 70/70.
+
+## EXP-01 implementation evidence
+
+- **Status:** In progress; component-ready for PART-01 and EXP-02. The
+  [independent revalidation](reviews/EXP-01-review.md) resolved EXP01-R01
+  and EXP01-R02 and found the local component ready with caveats. The PART-01
+  component gate has also passed independent review. Final EXP-01 acceptance
+  requires the outstanding integrated T11/T14 evidence and hosted CI.
+- **Behavior:** The server uses the game currency, validates an exact positive
+  amount under D085/D087, includes the payer once, and stores the explicit
+  contributors in joining order. The current editor records explicit
+  selections only; game defaults, share calculation, remainders, edits,
+  removals and reconciliation remain downstream. Optional free-text category
+  is limited to 64 characters; description and note are limited to 200 and
+  500 characters. The UI warns against sensitive notes and retains retry
+  details in browser storage until resolved.
+- **Atomicity and security:** Expense writes use the existing authorization,
+  game-version, idempotency, ledger, audit and realtime outbox transaction.
+  The database migration protects contributor/game links and refuses a
+  downgrade that would discard expense data. Participants referenced by an
+  expense cannot be deleted by the earlier immediate-game removal operation.
+- **Checks:** Full local backend regression passed 132/132; the focused
+  expense/transaction filter passed 54/54. Full web unit tests passed 80/80;
+  desktop/phone Playwright passed 30/30 before the last access-error change;
+  the expense browser test then passed 2/2, with requests mocked. Typecheck, lint,
+  production build, contract check, EF model check and scoped C# format
+  passed. The existing Fast Refresh and bundle-size advisories remain.
+  The browser run also emitted existing mocked-realtime proxy and MUI
+  warnings. Tests used synthetic data and temporary databases on the existing
+  local PostgreSQL service; no hosted behavior was tested.
+- **Acceptance detail:** AC-EXP-01 payer inclusion and invalid input are covered
+  locally, including a T11 input of 100 cents and three contributors. The
+  34/33/33 allocation, default and override changes, removal and T14 integrated
+  balance evidence remain unverified. EXP-02 must verify allocation,
+  defaults and overrides; PART-01 plans participant removal and REC-01
+  verifies reversal and reallocation. The independent revalidation reported
+  135/135 backend tests, 82/82 web unit tests and 2/2 mocked browser tests;
+  its separate roster probe also passed. See the
+  [learning note](learning/EXP-01-expense-recording.md).
+
+### PART-01 sequencing gate
+
+The [independent follow-up](reviews/PART-01-review.md) passed the PART-01
+component-ready prerequisite with caveats for EXP-02, LED-03, ADJ-01 and
+REC-01, subject to their other prerequisites. Final PART-01 acceptance retains
+its REC-01 atomic-application and other test evidence.
+
+### PART-01 planning evidence
+
+- **Status:** In progress, component-ready with caveats. The
+  [independent review](reviews/PART-01-review.md) identified PART01-R01 and
+  PART01-R02; the independent follow-up resolved both.
+  The read-only planner identifies transition effects, payer expense reversals,
+  nonpayer redistribution inputs and draft instruction cancellations. It does
+  not execute them. Plans require a current game version and applicable
+  permissions; REC-01 must reauthorize and revalidate before applying a plan.
+- **Provenance:** New roster entries are active, new returns require an explicit
+  purpose, and adjustment linkage has an explicit nullable classification.
+  Historical unknowns are not inferred. Legacy return retries preserve their
+  original idempotency fingerprint. An early-departure return records intent
+  but does not change lifecycle state; no production transition writer currently
+  changes a participant to away. Rejoin planning requires verified away state,
+  return purpose and adjustment linkage. Any reversal history currently blocks
+  planning until a verified LED-03 reversal contract exists.
+- **Finding corrections:** A fresh return without a purpose fails inside the
+  financial transaction without effects; a seeded historical receipt without
+  purpose can still be retried unchanged. The game UI can request read-only
+  transition previews, show reversal and cancellation impacts, and discard
+  stale results. It does not apply the transition.
+- **Correction checks:** `dotnet test backend\Poker.slnx -c Release --no-restore`
+  passed 151/151 using temporary databases. `npm.cmd --prefix web run test --
+  --maxWorkers=1` passed 89/89. Focused return/foundation tests passed 24/24;
+  focused preview/game tests passed 13/13. Web typecheck, lint and build passed;
+  lint retains an existing Fast Refresh warning, and build warns about bundle size.
+- **Component gate recheck:** Focused transition, permission, provenance and
+  foundation tests passed 14/14; preview and game integration tests passed
+  13/13. The independent follow-up also reports backend 151/151, web 89/89
+  and mocked Chromium checks at desktop and mobile widths.
+- **Local checks:** The focused planner, provenance and foundation tests passed
+  15/15; the full backend suite passed 150/150 against uniquely named temporary
+  PostgreSQL databases. Web tests passed 83/83; typecheck, production build,
+  contract generation/check, EF pending-model check and scoped C# format check
+  passed. The repository-wide `dotnet format --verify-no-changes` failed on
+  existing Windows line endings and encoding in the earlier EXP-01 and PART-01
+  foundation migrations; those files were not reformatted. Web lint passed
+  with an existing Fast Refresh warning; the build warned about a large bundle.
+  No shared database migration was applied.
+- **Acceptance boundaries:** Local tests cover representative transitions,
+  expense impacts, permissions, stale versions, unknown provenance and no-write
+  behavior; they do not establish full AC-PART-01 or final acceptance.
+  T11 allocation/removal application, T12 replay and atomic application, T13
+  adjustment confirmation, full G02–G05 simulations and hosted CI remain
+  unverified. Expense defaults and overrides belong to EXP-02; reversals and
+  atomic transition application belong to LED-03 and REC-01.
+- **Database:** Both PART-01 migrations remain unapplied to the shared local
+  database. The updated model requires them before use there; application needs
+  separate approval. Downgrade guards protect classified or linked history.
+- **Learning:** See [PART-01 learning notes](learning/PART-01-transition-planning.md).
 
 ## AI-assisted workflow configuration
 

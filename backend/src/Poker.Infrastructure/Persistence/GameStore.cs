@@ -9,7 +9,7 @@ using Poker.Infrastructure.Persistence.Entities;
 namespace Poker.Infrastructure.Persistence;
 
 public sealed partial class GameStore(PokerDbContext db, IGroupMembershipStore membershipStore,
-    IFinancialCommandTransaction commands) : IGameStore, IBuyIns
+    IFinancialCommandTransaction commands) : IGameStore, IBuyIns, IExpenses
 {
     public Task<IReadOnlyList<GameView>> ListAsync(ActorIdentity actor, Guid groupId, CancellationToken cancellationToken) =>
         ReadGamesAsync(actor, groupId, null, cancellationToken);
@@ -105,6 +105,7 @@ public sealed partial class GameStore(PokerDbContext db, IGroupMembershipStore m
                 GroupId = groupId,
                 JoinOrder = joinOrder++,
                 IsHost = effectiveHostProfileId == profile.Id,
+                LifecycleState = ParticipantLifecycleState.Active,
             });
         }
 
@@ -255,6 +256,7 @@ public sealed partial class GameStore(PokerDbContext db, IGroupMembershipStore m
             GroupId = groupId,
             JoinOrder = nextJoinOrder + 1,
             IsHost = isHost,
+            LifecycleState = ParticipantLifecycleState.Active,
         });
 
         game.RowVersion++;
@@ -297,7 +299,11 @@ public sealed partial class GameStore(PokerDbContext db, IGroupMembershipStore m
         if (participant is null)
             return new(GameCommandStatus.NotFound);
 
-        if (await db.FinancialEntries.AnyAsync(entry => entry.ParticipantId == participantId, cancellationToken))
+        if (await db.FinancialEntries.AnyAsync(entry => entry.ParticipantId == participantId, cancellationToken)
+            || await db.ExpenseContributors.AnyAsync(
+                contributor => contributor.ParticipantId == participantId
+                    && contributor.GameId == gameId,
+                cancellationToken))
             return new(GameCommandStatus.Conflict);
 
         db.GameParticipants.Remove(participant);

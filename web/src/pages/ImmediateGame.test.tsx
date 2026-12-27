@@ -64,6 +64,65 @@ function renderPage() {
 }
 
 describe('immediate game realtime races', () => {
+  it('switches accessible sections without losing drafts or sending writes', async () => {
+    const person = {
+      id: 'participant-1', profileId: 'profile-1', displayName: 'Alex', joinOrder: 1, isHost: true,
+    }
+    const currentGame = { ...game, participants: [person] }
+    const writeRequests: string[] = []
+    const fetchMock = vi.fn(async (path: string, init?: RequestInit) => {
+      if (init?.method && init.method !== 'GET') writeRequests.push(init.method)
+      if (path.endsWith('/groups/')) return jsonResponse(groups)
+      if (path.endsWith('/games')) return jsonResponse([currentGame])
+      if (path.endsWith('/profiles')) return jsonResponse([])
+      if (path.endsWith('/buy-ins')) return jsonResponse({
+        version: 1, canRecord: true, canConfigure: false, capHalves: 8,
+        totals: [{ participantId: person.id, halves: 2, points: 200, amount: '10.00' }],
+      })
+      if (path.endsWith('/returns')) return jsonResponse({
+        version: 1, canRecord: true,
+        totals: [{
+          participantId: person.id, hasRecordedReturn: false, points: 0,
+          buyInUnits: '0', isApproximate: false,
+        }],
+      })
+      if (path.endsWith('/expenses')) return jsonResponse({
+        version: 1, canManage: false, expenses: [],
+      })
+      if (path.endsWith('/reversals')) return jsonResponse({
+        version: 1, canReverse: false, entries: [], reversals: [],
+      })
+      return jsonResponse(currentGame)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const user = userEvent.setup()
+    const { container } = renderPage()
+
+    await screen.findByRole('heading', { name: 'Active · USD 10/200 points' })
+    expect(screen.getByRole('button', { name: 'Clear host for Alex' })).toBeVisible()
+    const removeAction = screen.getByRole('button', { name: 'Remove Alex from game' })
+    expect(removeAction).toBeVisible()
+    await user.hover(removeAction)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Remove Alex from game')
+    await user.unhover(removeAction)
+    const playersTab = screen.getByRole('tab', { name: 'Players' })
+    await user.click(playersTab)
+    await user.keyboard('{ArrowRight}')
+    const buyInsTab = screen.getByRole('tab', { name: 'Buy-ins' })
+    expect(buyInsTab).toHaveAttribute('aria-selected', 'true')
+
+    const buyInAmount = await screen.findByRole('textbox', { name: 'Buy-ins for Alex' })
+    await user.clear(buyInAmount)
+    await user.type(buyInAmount, '0.5')
+    await user.click(screen.getByRole('tab', { name: 'Returns' }))
+    expect(container.querySelector('#game-panel-buy-ins')).toHaveAttribute('hidden')
+    expect(screen.queryByRole('textbox', { name: 'Buy-ins for Alex' })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('tab', { name: 'Buy-ins' }))
+    expect(screen.getByRole('textbox', { name: 'Buy-ins for Alex' })).toHaveValue('0.5')
+    expect(writeRequests).toEqual([])
+  })
+
   it('removes other participants and inaccessible games on authorized refresh', async () => {
     const own = { id: 'self', profileId: 'one', displayName: 'Alex', joinOrder: 1, isHost: false }
     const other = { ...own, id: 'other', profileId: 'two', displayName: 'Blair', joinOrder: 2 }

@@ -53,7 +53,7 @@ M1 design can start after FND-01. M2 exit requires M0 and M1 evidence. Start AZ-
 | AUTH-05 | AUTH-03, GRP-01, REAL-01 | Resolve disputed profile claims. |
 | PRV-03 | AUTH-04, AUTH-05, REAL-01, GAME-01 | Delete accounts and archive ownerless groups. |
 | LED-03 | LED-01 component-ready, LED-02 component-ready, PART-01 component-ready | Reversible transaction types. |
-| UX-04 | UX-02, UX-03, GAME-01, REAL-01 | Proposed immediate-game tabs. No change to financial task gates. |
+| UX-04 | UX-02, UX-03, GAME-01, REAL-01 | Immediate-game tabs complete locally. No change to financial task gates. |
 | EXP-02 | EXP-01 component-ready, PART-01 component-ready | Distribution and remainder; both component gates passed independent review. |
 | SET-01 | LED-01, LED-02, EXP-02, ADJ-01 | Custom instruction model/validator. |
 | SET-02 | SET-01, EXP-02, ADJ-01 | Exact solver with D145 consolidated pair tie-break. |

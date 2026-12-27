@@ -1,11 +1,16 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   Button,
   Checkbox,
   FormControlLabel,
+  IconButton,
   MenuItem,
   Paper,
   Stack,
+  Tab,
+  Tabs,
+  Tooltip,
+  useMediaQuery,
   Table,
   TableBody,
   TableContainer,
@@ -15,6 +20,9 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
+import PersonRemoveIcon from '@mui/icons-material/PersonRemove'
+import StarIcon from '@mui/icons-material/Star'
+import StarBorderIcon from '@mui/icons-material/StarBorder'
 import type { components } from '../../../contracts/generated/poker-api-v1'
 import { getAuthSession, type AuthSession } from '../auth/authClient'
 import { readAuthConfig } from '../auth/authConfig'
@@ -30,6 +38,19 @@ import { connectRealtime, type RealtimeConnection } from '../realtime/realtimeCl
 type Group = components['schemas']['GroupSettings']
 type Profile = components['schemas']['GroupProfile']
 type Game = components['schemas']['GameView']
+type GameSection = 'players' | 'buy-ins' | 'returns' | 'expenses' | 'reversals'
+
+const gameSections: { id: GameSection; label: string }[] = [
+  { id: 'players', label: 'Players' },
+  { id: 'buy-ins', label: 'Buy-ins' },
+  { id: 'returns', label: 'Returns' },
+  { id: 'expenses', label: 'Expenses' },
+  { id: 'reversals', label: 'Reversals' },
+]
+
+function isGameSection(value: string): value is GameSection {
+  return gameSections.some(section => section.id === value)
+}
 
 function mergeGames(previous: Game[], incoming: Game[], createdDuringRead?: string): Game[] {
   const existing = new Map(previous.map(game => [game.id, game]))
@@ -122,6 +143,14 @@ export function ImmediateGame({ groupName }: ImmediateGameProps) {
   const [games, setGames] = useState<Game[]>([])
   const [expenseReversal, setExpenseReversal] = useState<{ gameId: string; version: number }>()
   const [selectedGameId, setSelectedGameId] = useState('')
+  const [sectionSelection, setSectionSelection] = useState<{
+    context: string
+    section: GameSection
+  }>()
+  const [expenseAvailability, setExpenseAvailability] = useState<{
+    context: string
+    available: boolean
+  }>()
   const [participantId, setParticipantId] = useState('')
   const [makeHost, setMakeHost] = useState(false)
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -403,10 +432,48 @@ export function ImmediateGame({ groupName }: ImmediateGameProps) {
 
   const selectedGame = games.find(game => game.id === selectedGameId) ?? null
   const selectedGroup = groups.find(group => group.id === selectedGroupId) ?? null
+  const sectionContext = selectedGame && session
+    ? JSON.stringify([session.accountKey, selectedGroupId, selectedGame.id])
+    : ''
+  const expensesAvailable = expenseAvailability?.context !== sectionContext ||
+    expenseAvailability.available
+  const availableSections = gameSections.filter(section =>
+    section.id !== 'expenses' || expensesAvailable)
+  const requestedSection = sectionSelection?.context === sectionContext
+    ? sectionSelection.section
+    : 'players'
+  const activeSection = availableSections.some(section => section.id === requestedSection)
+    ? requestedSection
+    : 'players'
+  const activeSectionRef = useRef<{ context: string; section: GameSection }>({
+    context: '',
+    section: 'players',
+  })
+  const compactSections = useMediaQuery('(max-width:599.95px)')
   const availableProfiles = selectedGame
     ? profiles.filter(profile =>
       !selectedGame.participants.some(participant => participant.profileId === profile.id))
     : []
+
+  function selectSection(section: GameSection) {
+    activeSectionRef.current = { context: sectionContext, section }
+    setSectionSelection({ context: sectionContext, section })
+  }
+
+  const updateExpenseAvailability = useCallback((available: boolean) => {
+    setExpenseAvailability(previous =>
+      previous?.context === sectionContext && previous.available === available
+        ? previous
+        : { context: sectionContext, available })
+    if (!available && activeSectionRef.current.context === sectionContext &&
+        activeSectionRef.current.section === 'expenses') {
+      activeSectionRef.current = { context: sectionContext, section: 'players' }
+      setSectionSelection({ context: sectionContext, section: 'players' })
+      const compactSelector = document.getElementById('game-section-selector')
+      if (compactSelector?.getClientRects().length) compactSelector.focus()
+      else document.getElementById('game-tab-players')?.focus()
+    }
+  }, [sectionContext])
 
   return (
     <Stack spacing={3}>
@@ -447,144 +514,260 @@ export function ImmediateGame({ groupName }: ImmediateGameProps) {
 
       {selectedGame && (
         <Paper sx={{ p: 3 }}>
-          <Typography component="h3" variant="h3">
-            {selectedGame.state} · {selectedGame.currencyCode} {selectedGame.buyInAmount}/
-            {selectedGame.pointsPerBuyIn} points
-          </Typography>
-          {session && <BuyInPanel key={JSON.stringify(['buy-ins', session.accountKey, selectedGame.groupId, selectedGame.id])} game={selectedGame} session={session}
-            onGame={updated => {
-              if (updated.groupId === selectedGroupId)
-                setGames(previous => previous.map(game => game.id === updated.id &&
-                  game.rowVersion <= updated.rowVersion ? updated : game))
-            }} />}
-          {session && <ReturnsPanel key={JSON.stringify(['returns', session.accountKey, selectedGame.groupId, selectedGame.id])} game={selectedGame} session={session}
-            onGame={updated => {
-              if (updated.groupId === selectedGroupId)
-                setGames(previous => previous.map(game => game.id === updated.id &&
-                  game.rowVersion <= updated.rowVersion ? updated : game))
-            }} />}
-          {session && <ExpensesPanel key={JSON.stringify(['expenses', session.accountKey, selectedGame.groupId, selectedGame.id])} game={selectedGame} session={session}
-            reversalVersion={expenseReversal?.gameId === selectedGame.id ? expenseReversal.version : undefined}
-            onGame={updated => {
-              if (updated.groupId === selectedGroupId)
-                setGames(previous => previous.map(game => game.id === updated.id &&
-                  game.rowVersion <= updated.rowVersion ? updated : game))
-            }} />}
-          {session && <ReversalsPanel key={JSON.stringify(['reversals', session.accountKey, selectedGame.groupId, selectedGame.id])}
-            onExpenseReversed={version => setExpenseReversal({ gameId: selectedGame.id, version })}
-            game={selectedGame} session={session}
-            onGame={updated => {
-              if (updated.groupId === selectedGroupId)
-                setGames(previous => previous.map(game => game.id === updated.id &&
-                  game.rowVersion <= updated.rowVersion ? updated : game))
-            }} />}
-          {session && selectedGame.state === 'Active' && <ParticipantPlansPanel
-            key={JSON.stringify(['participant-plans', session.accountKey, selectedGame.groupId, selectedGame.id])}
-            game={selectedGame} profiles={profiles} session={session}
-            onGame={updated => {
-              if (updated.groupId === selectedGroupId)
-                setGames(previous => mergeGame(previous, updated))
-            }} />}
-          <TableContainer>
-            <Table aria-label="Immediate game participants" sx={{ mt: 2 }}>
-              <TableHead>
-                <TableRow>
-                  <TableCell>Join order</TableCell>
-                  <TableCell>Participant</TableCell>
-                  <TableCell>Host</TableCell>
-                  <TableCell align="right">Action</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {selectedGame.participants.map(participant => (
-                  <TableRow key={participant.id}>
-                    <TableCell>{participant.joinOrder}</TableCell>
-                    <TableCell>{participant.displayName}</TableCell>
-                    <TableCell>{participant.isHost ? 'Yes' : 'No'}</TableCell>
-                    <TableCell align="right">
-                      {selectedGame.state === 'Active' && (
-                        <Stack direction="row" spacing={1} sx={{ justifyContent: 'flex-end' }}>
-                          <Button
-                            size="small"
-                            onClick={() => setHost(participant.isHost ? null : participant.id)}
-                            disabled={busy}
-                          >
-                            {participant.isHost ? 'Clear host' : 'Set host'}
-                          </Button>
-                          <Button
-                            size="small"
-                            onClick={() => removeParticipant(participant.id)}
-                            disabled={busy}
-                          >
-                            Remove
-                          </Button>
-                        </Stack>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </TableContainer>
-
-          {selectedGame.state === 'Active' && (
-            <Stack component="form" onSubmit={addParticipant} direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ mt: 2 }}>
-              <TextField
-                select
-                label="Profile"
-                value={participantId}
-                onChange={event => setParticipantId(event.target.value)}
-                disabled={busy || availableProfiles.length === 0}
-                helperText={availableProfiles.length === 0
-                  ? 'All group profiles are already in this game'
-                  : undefined}
-                sx={{ minWidth: 220 }}
-              >
-                {availableProfiles.map(profile => (
-                  <MenuItem key={profile.id} value={profile.id}>{profile.displayName}</MenuItem>
-                ))}
-              </TextField>
-              <FormControlLabel
-                control={
-                  <Checkbox
-                    checked={makeHost}
-                    onChange={event => setMakeHost(event.target.checked)}
-                  />
-                }
-                label="Make this participant the host"
-              />
-              <Button
-                type="submit"
-                variant="outlined"
-                disabled={busy || !participantId || availableProfiles.length === 0}
-              >
-                Add participant
-              </Button>
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' } }}>
+            <Typography component="h3" variant="h3">
+              {selectedGame.state} · {selectedGame.currencyCode} {selectedGame.buyInAmount}/
+              {selectedGame.pointsPerBuyIn} points
+            </Typography>
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
+              {selectedGame.state === 'Active' && (
+                <Button variant="contained" onClick={() => setDialogOpen(true)} disabled={busy}>
+                  End game
+                </Button>
+              )}
+              {selectedGame.state === 'Finalized' && (
+                <Button variant="outlined" onClick={() => transition('reopen')} disabled={busy}>
+                  Reopen game
+                </Button>
+              )}
+              {selectedGame.state !== 'Archived' && (
+                <Button variant="outlined" onClick={() => transition('archive')} disabled={busy}>
+                  Archive game
+                </Button>
+              )}
+              {selectedGame.state === 'Archived' && (
+                <Button variant="outlined" onClick={() => transition('restore')} disabled={busy}>
+                  Restore game
+                </Button>
+              )}
             </Stack>
+          </Stack>
+
+          {compactSections ? (
+            <TextField
+              id="game-section-selector"
+              select
+              fullWidth
+              label="Game section"
+              value={activeSection}
+              onChange={event => {
+                if (isGameSection(event.target.value)) selectSection(event.target.value)
+              }}
+              sx={{ mt: 2 }}
+            >
+              {availableSections.map(section => (
+                <MenuItem key={section.id} value={section.id}>{section.label}</MenuItem>
+              ))}
+            </TextField>
+          ) : (
+            <Tabs
+              aria-label="Immediate game sections"
+              value={activeSection}
+              onChange={(_event, value: string) => {
+                if (isGameSection(value)) selectSection(value)
+              }}
+              selectionFollowsFocus
+              variant="scrollable"
+              scrollButtons="auto"
+              allowScrollButtonsMobile
+              sx={{ mt: 2 }}
+            >
+              {availableSections.map(section => (
+                <Tab
+                  key={section.id}
+                  id={`game-tab-${section.id}`}
+                  aria-controls={`game-panel-${section.id}`}
+                  value={section.id}
+                  label={section.label}
+                />
+              ))}
+            </Tabs>
           )}
 
-          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ mt: 2 }}>
+          <section
+            role="tabpanel"
+            id="game-panel-players"
+            aria-labelledby={compactSections ? 'game-section-selector' : 'game-tab-players'}
+            hidden={activeSection !== 'players'}
+            tabIndex={activeSection === 'players' ? 0 : -1}
+          >
+            {session && selectedGame.state === 'Active' && <ParticipantPlansPanel
+              key={JSON.stringify(['participant-plans', session.accountKey, selectedGame.groupId, selectedGame.id])}
+              game={selectedGame} profiles={profiles} session={session}
+              onGame={updated => {
+                if (updated.groupId === selectedGroupId)
+                  setGames(previous => mergeGame(previous, updated))
+              }} />}
+            <TableContainer>
+              <Table aria-label="Immediate game participants" sx={{ mt: 2 }}>
+                <TableHead>
+                  <TableRow>
+                    <TableCell>Join order</TableCell>
+                    <TableCell>Participant</TableCell>
+                    <TableCell>Host</TableCell>
+                    <TableCell align="right">Action</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {selectedGame.participants.map(participant => (
+                    <TableRow key={participant.id}>
+                      <TableCell>{participant.joinOrder}</TableCell>
+                      <TableCell>{participant.displayName}</TableCell>
+                      <TableCell>{participant.isHost ? 'Yes' : 'No'}</TableCell>
+                      <TableCell align="right">
+                        {selectedGame.state === 'Active' && (
+                          <Stack direction="row" spacing={0.5} sx={{ justifyContent: 'flex-end' }}>
+                            <Tooltip title={`${participant.isHost ? 'Clear' : 'Set'} host for ${participant.displayName}`}>
+                              <span>
+                                <IconButton
+                                  size="small"
+                                  aria-label={`${participant.isHost ? 'Clear' : 'Set'} host for ${participant.displayName}`}
+                                  onClick={() => setHost(participant.isHost ? null : participant.id)}
+                                  disabled={busy}
+                                >
+                                  {participant.isHost
+                                    ? <StarIcon fontSize="small" />
+                                    : <StarBorderIcon fontSize="small" />}
+                                </IconButton>
+                              </span>
+                            </Tooltip>
+                            <Tooltip title={`Remove ${participant.displayName} from game`}>
+                              <span>
+                                <IconButton
+                                  size="small"
+                                  aria-label={`Remove ${participant.displayName} from game`}
+                                  onClick={() => removeParticipant(participant.id)}
+                                  disabled={busy}
+                                >
+                                  <PersonRemoveIcon fontSize="small" />
+                                </IconButton>
+                              </span>
+                            </Tooltip>
+                          </Stack>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableContainer>
+
             {selectedGame.state === 'Active' && (
-              <Button variant="contained" onClick={() => setDialogOpen(true)} disabled={busy}>
-                End game
-              </Button>
+              <Stack component="form" onSubmit={addParticipant} direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ mt: 2 }}>
+                <TextField
+                  select
+                  label="Profile"
+                  value={participantId}
+                  onChange={event => setParticipantId(event.target.value)}
+                  disabled={busy || availableProfiles.length === 0}
+                  helperText={availableProfiles.length === 0
+                    ? 'All group profiles are already in this game'
+                    : undefined}
+                  sx={{ minWidth: 220 }}
+                >
+                  {availableProfiles.map(profile => (
+                    <MenuItem key={profile.id} value={profile.id}>{profile.displayName}</MenuItem>
+                  ))}
+                </TextField>
+                <FormControlLabel
+                  control={
+                    <Checkbox
+                      checked={makeHost}
+                      onChange={event => setMakeHost(event.target.checked)}
+                    />
+                  }
+                  label="Make this participant the host"
+                />
+                <Button
+                  type="submit"
+                  variant="outlined"
+                  disabled={busy || !participantId || availableProfiles.length === 0}
+                >
+                  Add participant
+                </Button>
+              </Stack>
             )}
-            {selectedGame.state === 'Finalized' && (
-              <Button variant="outlined" onClick={() => transition('reopen')} disabled={busy}>
-                Reopen game
-              </Button>
-            )}
-            {selectedGame.state !== 'Archived' && (
-              <Button variant="outlined" onClick={() => transition('archive')} disabled={busy}>
-                Archive game
-              </Button>
-            )}
-            {selectedGame.state === 'Archived' && (
-              <Button variant="outlined" onClick={() => transition('restore')} disabled={busy}>
-                Restore game
-              </Button>
-            )}
-          </Stack>
+          </section>
+
+          {session && (
+            <>
+              <section
+                role="tabpanel"
+                id="game-panel-buy-ins"
+                aria-labelledby={compactSections ? 'game-section-selector' : 'game-tab-buy-ins'}
+                hidden={activeSection !== 'buy-ins'}
+                tabIndex={activeSection === 'buy-ins' ? 0 : -1}
+              >
+                <BuyInPanel
+                  key={JSON.stringify(['buy-ins', session.accountKey, selectedGame.groupId, selectedGame.id])}
+                  game={selectedGame}
+                  session={session}
+                  onGame={updated => {
+                    if (updated.groupId === selectedGroupId)
+                      setGames(previous => previous.map(game => game.id === updated.id &&
+                        game.rowVersion <= updated.rowVersion ? updated : game))
+                  }}
+                />
+              </section>
+              <section
+                role="tabpanel"
+                id="game-panel-returns"
+                aria-labelledby={compactSections ? 'game-section-selector' : 'game-tab-returns'}
+                hidden={activeSection !== 'returns'}
+                tabIndex={activeSection === 'returns' ? 0 : -1}
+              >
+                <ReturnsPanel
+                  key={JSON.stringify(['returns', session.accountKey, selectedGame.groupId, selectedGame.id])}
+                  game={selectedGame}
+                  session={session}
+                  onGame={updated => {
+                    if (updated.groupId === selectedGroupId)
+                      setGames(previous => previous.map(game => game.id === updated.id &&
+                        game.rowVersion <= updated.rowVersion ? updated : game))
+                  }}
+                />
+              </section>
+              <section
+                role="tabpanel"
+                id="game-panel-expenses"
+                aria-labelledby={compactSections ? 'game-section-selector' : 'game-tab-expenses'}
+                hidden={activeSection !== 'expenses' || !expensesAvailable}
+                tabIndex={activeSection === 'expenses' ? 0 : -1}
+              >
+                <ExpensesPanel
+                  key={JSON.stringify(['expenses', session.accountKey, selectedGame.groupId, selectedGame.id])}
+                  game={selectedGame}
+                  session={session}
+                  reversalVersion={expenseReversal?.gameId === selectedGame.id ? expenseReversal.version : undefined}
+                  onAvailabilityChange={updateExpenseAvailability}
+                  onGame={updated => {
+                    if (updated.groupId === selectedGroupId)
+                      setGames(previous => previous.map(game => game.id === updated.id &&
+                        game.rowVersion <= updated.rowVersion ? updated : game))
+                  }}
+                />
+              </section>
+              <section
+                role="tabpanel"
+                id="game-panel-reversals"
+                aria-labelledby={compactSections ? 'game-section-selector' : 'game-tab-reversals'}
+                hidden={activeSection !== 'reversals'}
+                tabIndex={activeSection === 'reversals' ? 0 : -1}
+              >
+                <ReversalsPanel
+                  key={JSON.stringify(['reversals', session.accountKey, selectedGame.groupId, selectedGame.id])}
+                  onExpenseReversed={version => setExpenseReversal({ gameId: selectedGame.id, version })}
+                  game={selectedGame}
+                  session={session}
+                  onGame={updated => {
+                    if (updated.groupId === selectedGroupId)
+                      setGames(previous => previous.map(game => game.id === updated.id &&
+                        game.rowVersion <= updated.rowVersion ? updated : game))
+                  }}
+                />
+              </section>
+            </>
+          )}
         </Paper>
       )}
 

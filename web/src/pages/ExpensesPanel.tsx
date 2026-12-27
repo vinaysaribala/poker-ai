@@ -71,8 +71,9 @@ async function send<T>(session: AuthSession, url: string, method = 'GET', body?:
   return response.json()
 }
 
-export function ExpensesPanel({ game, session, onGame, reversalVersion = 0 }: {
+export function ExpensesPanel({ game, session, onGame, onAvailabilityChange, reversalVersion = 0 }: {
   game: Game; session: AuthSession; onGame: (game: Game) => void
+  onAvailabilityChange: (available: boolean) => void
   reversalVersion?: number
 }) {
   const gameUrl = '/api/v1/groups/' + game.groupId + '/games/' + game.id
@@ -122,20 +123,23 @@ export function ExpensesPanel({ game, session, onGame, reversalVersion = 0 }: {
       setLedger(data)
       setUnavailable(false)
       setLoadingError('')
+      onAvailabilityChange(true)
     }).catch(failure => {
       if (!active) return
       setLedger(undefined)
       if (failure instanceof NotVisible) {
         setUnavailable(true)
         setLoadingError('')
+        onAvailabilityChange(false)
       } else {
         setUnavailable(false)
         setLoadingError(failure instanceof AccessUnavailable
           ? failure.message : 'Expense history unavailable. Refresh to try again.')
+        onAvailabilityChange(true)
       }
     })
     return () => { active = false }
-  }, [session, url, requiredVersion, reload])
+  }, [session, url, requiredVersion, reload, onAvailabilityChange])
 
   function submit(command: Pending) {
     if (sending.current) return

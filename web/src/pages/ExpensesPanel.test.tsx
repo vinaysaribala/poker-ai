@@ -68,7 +68,7 @@ describe('expense editor', () => {
 
   it('keeps the payer included, validates exact currency input, and submits selected contributors', async () => {
     const user = userEvent.setup()
-    render(<ExpensesPanel game={game} session={session} onGame={vi.fn()} />)
+    render(<ExpensesPanel game={game} session={session} onGame={vi.fn()} onAvailabilityChange={vi.fn()} />)
     await user.click(await screen.findByRole('combobox', { name: 'Expense payer' }))
     await user.click(screen.getByRole('option', { name: 'Alex' }))
     expect(screen.getByRole('checkbox', { name: 'Alex' })).toBeChecked()
@@ -92,27 +92,27 @@ describe('expense editor', () => {
   })
 
   it('clears the recorded confirmation when a reversal arrives before the game refresh', async () => {
-    const view = render(<ExpensesPanel game={game} session={session} onGame={vi.fn()} />)
+    const view = render(<ExpensesPanel game={game} session={session} onGame={vi.fn()} onAvailabilityChange={vi.fn()} />)
     const user = await fillExpense()
     await user.click(screen.getByRole('button', { name: 'Record expense' }))
     expect(await screen.findByText('Recorded USD 60.00.')).toBeVisible()
     ledgerVersion = 3
     view.rerender(<ExpensesPanel game={{ ...game, rowVersion: 2 }} session={session}
-      onGame={vi.fn()} reversalVersion={3} />)
+      onGame={vi.fn()} onAvailabilityChange={vi.fn()} reversalVersion={3} />)
     expect(screen.queryByText('Recorded USD 60.00.')).not.toBeInTheDocument()
     await screen.findByText('Refresh the game before recording another expense.')
   })
 
   it('retains the original command across remount after a lost response and retries it unchanged', async () => {
     loseFirstResponse = true
-    const view = render(<ExpensesPanel game={game} session={session} onGame={vi.fn()} />)
+    const view = render(<ExpensesPanel game={game} session={session} onGame={vi.fn()} onAvailabilityChange={vi.fn()} />)
     const user = await fillExpense()
     await user.click(screen.getByRole('button', { name: 'Record expense' }))
     expect(await screen.findByRole('button', { name: 'Retry same expense' })).toBeVisible()
     expect(localStorage.length).toBe(1)
     view.unmount()
 
-    render(<ExpensesPanel game={game} session={session} onGame={vi.fn()} />)
+    render(<ExpensesPanel game={game} session={session} onGame={vi.fn()} onAvailabilityChange={vi.fn()} />)
     await user.click(await screen.findByRole('button', { name: 'Retry same expense' }))
     await waitFor(() => expect(posts).toHaveLength(2))
     expect(posts[1]).toEqual(posts[0])
@@ -121,11 +121,11 @@ describe('expense editor', () => {
   })
 
   it('requires explicit review of removed contributors before submitting the revised split', async () => {
-    const view = render(<ExpensesPanel game={game} session={session} onGame={vi.fn()} />)
+    const view = render(<ExpensesPanel game={game} session={session} onGame={vi.fn()} onAvailabilityChange={vi.fn()} />)
     const user = await fillExpense()
     ledgerVersion = 2
     const updatedGame = { ...game, rowVersion: 2, participants: [game.participants[0]] }
-    view.rerender(<ExpensesPanel game={updatedGame} session={session} onGame={vi.fn()} />)
+    view.rerender(<ExpensesPanel game={updatedGame} session={session} onGame={vi.fn()} onAvailabilityChange={vi.fn()} />)
 
     expect(await screen.findByText(/Accepting removes contributors no longer in the game/)).toBeVisible()
     const record = await screen.findByRole('button', { name: 'Record expense' })
@@ -134,12 +134,14 @@ describe('expense editor', () => {
     expect(posts).toHaveLength(0)
 
     ledgerVersion = 3
-    view.rerender(<ExpensesPanel game={{ ...game, rowVersion: 3 }} session={session} onGame={vi.fn()} />)
+    view.rerender(<ExpensesPanel game={{ ...game, rowVersion: 3 }} session={session}
+      onGame={vi.fn()} onAvailabilityChange={vi.fn()} />)
     expect(await screen.findByRole('button', { name: 'Review updated contributors' })).toBeVisible()
     expect(await screen.findByRole('button', { name: 'Record expense' })).toBeDisabled()
 
     ledgerVersion = 4
-    view.rerender(<ExpensesPanel game={{ ...updatedGame, rowVersion: 4 }} session={session} onGame={vi.fn()} />)
+    view.rerender(<ExpensesPanel game={{ ...updatedGame, rowVersion: 4 }} session={session}
+      onGame={vi.fn()} onAvailabilityChange={vi.fn()} />)
     await user.click(await screen.findByRole('button', { name: 'Review updated contributors' }))
     await user.click(await screen.findByRole('button', { name: 'Record expense' }))
     await waitFor(() => expect(posts).toHaveLength(1))
@@ -149,11 +151,11 @@ describe('expense editor', () => {
   })
 
   it('requires a new payer after reviewing a removed payer', async () => {
-    const view = render(<ExpensesPanel game={game} session={session} onGame={vi.fn()} />)
+    const view = render(<ExpensesPanel game={game} session={session} onGame={vi.fn()} onAvailabilityChange={vi.fn()} />)
     const user = await fillExpense()
     ledgerVersion = 2
     view.rerender(<ExpensesPanel game={{ ...game, rowVersion: 2, participants: [game.participants[1]] }}
-      session={session} onGame={vi.fn()} />)
+      session={session} onGame={vi.fn()} onAvailabilityChange={vi.fn()} />)
     await user.click(await screen.findByRole('button', { name: 'Review updated contributors' }))
     expect(await screen.findByRole('button', { name: 'Record expense' })).toBeDisabled()
     expect(posts).toHaveLength(0)
@@ -168,7 +170,7 @@ describe('expense editor', () => {
 
   it('never sends when retry details cannot be saved', async () => {
     Object.defineProperty(navigator, 'locks', { configurable: true, value: undefined })
-    render(<ExpensesPanel game={game} session={session} onGame={vi.fn()} />)
+    render(<ExpensesPanel game={game} session={session} onGame={vi.fn()} onAvailabilityChange={vi.fn()} />)
     const user = await fillExpense()
     await user.click(screen.getByRole('button', { name: 'Record expense' }))
     expect(await screen.findByText('Cannot save retry details. No expense was sent.')).toBeVisible()
@@ -177,7 +179,17 @@ describe('expense editor', () => {
 
   it('surfaces an expired session instead of hiding the expense panel', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 401 })))
-    render(<ExpensesPanel game={game} session={session} onGame={vi.fn()} />)
+    render(<ExpensesPanel game={game} session={session} onGame={vi.fn()} onAvailabilityChange={vi.fn()} />)
     expect(await screen.findByText('Expense access unavailable. Check your permissions.')).toBeVisible()
+  })
+
+  it('notifies the game navigator when expense access is no longer visible', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 404 })))
+    const onAvailabilityChange = vi.fn()
+    const { container } = render(<ExpensesPanel game={game} session={session}
+      onGame={vi.fn()} onAvailabilityChange={onAvailabilityChange} />)
+
+    await waitFor(() => expect(onAvailabilityChange).toHaveBeenLastCalledWith(false))
+    expect(container).toBeEmptyDOMElement()
   })
 })

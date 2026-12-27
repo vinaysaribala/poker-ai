@@ -1,4 +1,15 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
+
+async function selectSection(page: Page, label: string) {
+  if ((page.viewportSize()?.width ?? 1280) < 600) {
+    const selector = page.getByRole('combobox', { name: 'Game section' })
+    await expect(selector).toBeVisible()
+    await selector.click()
+    await page.getByRole('option', { name: label, exact: true }).click()
+  } else {
+    await page.getByRole('tab', { name: label, exact: true }).click()
+  }
+}
 
 test('records an expense and recovers an uncertain response with the same command', async ({ page, context }) => {
   await context.route('**/src/auth/authConfig.ts*', route => route.fulfill({
@@ -65,6 +76,7 @@ test('records an expense and recovers an uncertain response with the same comman
   })
 
   await page.goto('/games/immediate')
+  await selectSection(page, 'Expenses')
   await page.getByRole('combobox', { name: 'Expense payer' }).click()
   await page.getByRole('option', { name: 'Alex' }).click()
   await expect(page.getByRole('checkbox', { name: 'Alex' })).toBeChecked()
@@ -78,6 +90,7 @@ test('records an expense and recovers an uncertain response with the same comman
 
   await expect(page.getByRole('button', { name: 'Retry same expense' })).toBeVisible()
   await page.reload()
+  await selectSection(page, 'Expenses')
   await page.getByRole('button', { name: 'Retry same expense' }).click()
   await expect(page.getByText('Recorded INR 60.00.')).toBeVisible()
   expect(attempts).toHaveLength(2)
@@ -88,6 +101,7 @@ test('records an expense and recovers an uncertain response with the same comman
   })
   await expect(page.getByText('Contributors: Alex, Blair')).toBeVisible()
   await page.reload()
+  await selectSection(page, 'Expenses')
   await expect(page.getByRole('button', { name: 'Retry same expense' })).toHaveCount(0)
   await expect(page.getByText('Contributors: Alex, Blair')).toBeVisible()
 })

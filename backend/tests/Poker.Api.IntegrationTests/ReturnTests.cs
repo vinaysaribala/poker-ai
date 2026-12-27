@@ -101,7 +101,7 @@ public sealed partial class FinancialCommandEndToEndTests
 
         using var aliceReturn = ReturnMessage(
             "alice-return",
-            new ReturnRequest(_participantId, 850, null, 3));
+            new ReturnRequest(_participantId, 850, null, 3, "Other"));
         using var aliceResponse = await client.SendAsync(aliceReturn);
         aliceResponse.EnsureSuccessStatusCode();
         var aliceReceipt = await aliceResponse.Content.ReadFromJsonAsync<ReturnReceipt>();
@@ -111,7 +111,7 @@ public sealed partial class FinancialCommandEndToEndTests
 
         using var bobReturn = ReturnMessage(
             "bob-return",
-            new ReturnRequest(secondParticipantId, null, "8.5", 4));
+            new ReturnRequest(secondParticipantId, null, "8.5", 4, "Other"));
         using var bobResponse = await client.SendAsync(bobReturn);
         bobResponse.EnsureSuccessStatusCode();
         var bobReceipt = await bobResponse.Content.ReadFromJsonAsync<ReturnReceipt>();
@@ -145,12 +145,12 @@ public sealed partial class FinancialCommandEndToEndTests
         Assert.False(missingTotal.HasRecordedReturn);
         Assert.Equal(0, missingTotal.Points);
 
-        using var first = ReturnMessage("zero-return", new ReturnRequest(_participantId, 0, null, 1));
+        using var first = ReturnMessage("zero-return", new ReturnRequest(_participantId, 0, null, 1, "Other"));
         using var firstResponse = await client.SendAsync(first);
         firstResponse.EnsureSuccessStatusCode();
         var original = await firstResponse.Content.ReadFromJsonAsync<ReturnReceipt>();
 
-        using var retry = ReturnMessage("zero-return", new ReturnRequest(_participantId, 0, null, 1));
+        using var retry = ReturnMessage("zero-return", new ReturnRequest(_participantId, 0, null, 1, "Other"));
         using var retryResponse = await client.SendAsync(retry);
         retryResponse.EnsureSuccessStatusCode();
         var repeated = await retryResponse.Content.ReadFromJsonAsync<ReturnReceipt>();
@@ -179,11 +179,11 @@ public sealed partial class FinancialCommandEndToEndTests
         using var client = BuyInClient();
         var invalidRequests = new[]
         {
-            new ReturnRequest(_participantId, null, null, 1),
-            new ReturnRequest(_participantId, 0, "0", 1),
-            new ReturnRequest(_participantId, -1, null, 1),
-            new ReturnRequest(_participantId, 100_000_000_001, null, 1),
-            new ReturnRequest(_participantId, null, "0.3333", 1),
+            new ReturnRequest(_participantId, null, null, 1, "Other"),
+            new ReturnRequest(_participantId, 0, "0", 1, "Other"),
+            new ReturnRequest(_participantId, -1, null, 1, "Other"),
+            new ReturnRequest(_participantId, 100_000_000_001, null, 1, "Other"),
+            new ReturnRequest(_participantId, null, "0.3333", 1, "Other"),
         };
         for (var index = 0; index < invalidRequests.Length; index++)
         {
@@ -208,13 +208,13 @@ public sealed partial class FinancialCommandEndToEndTests
         using var client = BuyInClient();
         using var maximum = ReturnMessage(
             "maximum-return",
-            new ReturnRequest(_participantId, ReturnRules.MaxReturnedPoints, null, 1));
+            new ReturnRequest(_participantId, ReturnRules.MaxReturnedPoints, null, 1, "Other"));
         using var maximumResponse = await client.SendAsync(maximum);
         maximumResponse.EnsureSuccessStatusCode();
 
         using var excess = ReturnMessage(
             "over-maximum-return",
-            new ReturnRequest(_participantId, 1, null, 2));
+            new ReturnRequest(_participantId, 1, null, 2, "Other"));
         using var excessResponse = await client.SendAsync(excess);
         Assert.Equal(HttpStatusCode.BadRequest, excessResponse.StatusCode);
 
@@ -250,7 +250,7 @@ public sealed partial class FinancialCommandEndToEndTests
         }
 
         using var client = BuyInClient();
-        using var request = ReturnMessage("unreconciled-return", new ReturnRequest(_participantId, 50, null, 1));
+        using var request = ReturnMessage("unreconciled-return", new ReturnRequest(_participantId, 50, null, 1, "Other"));
         (await client.SendAsync(request)).EnsureSuccessStatusCode();
 
         using var finalize = await client.PostAsJsonAsync(
@@ -325,7 +325,7 @@ public sealed partial class FinancialCommandEndToEndTests
 
         using var forbidden = new HttpRequestMessage(HttpMethod.Post, ReturnPath)
         {
-            Content = JsonContent.Create(new ReturnRequest(_participantId, 10, null, 1)),
+            Content = JsonContent.Create(new ReturnRequest(_participantId, 10, null, 1, "Other")),
         };
         forbidden.Headers.Authorization = new AuthenticationHeaderValue(
             "Bearer", CreateToken("led02-player"));
@@ -335,7 +335,7 @@ public sealed partial class FinancialCommandEndToEndTests
 
         using var own = new HttpRequestMessage(HttpMethod.Post, ReturnPath)
         {
-            Content = JsonContent.Create(new ReturnRequest(ownParticipantId, 10, null, 1)),
+            Content = JsonContent.Create(new ReturnRequest(ownParticipantId, 10, null, 1, "Other")),
         };
         own.Headers.Authorization = new AuthenticationHeaderValue("Bearer", CreateToken("led02-player"));
         own.Headers.Add("Idempotency-Key", "own-player-return");
@@ -343,8 +343,8 @@ public sealed partial class FinancialCommandEndToEndTests
         Assert.Equal(HttpStatusCode.OK, ownResponse.StatusCode);
 
         using var owner = BuyInClient();
-        using var first = ReturnMessage("competing-return-a", new ReturnRequest(_participantId, 1, null, 2));
-        using var second = ReturnMessage("competing-return-b", new ReturnRequest(_participantId, 2, null, 2));
+        using var first = ReturnMessage("competing-return-a", new ReturnRequest(_participantId, 1, null, 2, "Other"));
+        using var second = ReturnMessage("competing-return-b", new ReturnRequest(_participantId, 2, null, 2, "Other"));
         var responses = await Task.WhenAll(owner.SendAsync(first), owner.SendAsync(second));
         Assert.Single(responses, response => response.StatusCode == HttpStatusCode.OK);
         Assert.Single(responses, response => response.StatusCode == HttpStatusCode.Conflict);

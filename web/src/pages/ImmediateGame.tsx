@@ -20,6 +20,8 @@ import { getAuthSession, type AuthSession } from '../auth/authClient'
 import { readAuthConfig } from '../auth/authConfig'
 import { BuyInPanel } from './BuyInPanel'
 import { ReturnsPanel } from './ReturnsPanel'
+import { ExpensesPanel } from './ExpensesPanel'
+import { ParticipantPlansPanel } from './ParticipantPlansPanel'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { StatusAlert } from '../components/StatusAlert'
 import { connectRealtime, type RealtimeConnection } from '../realtime/realtimeClient'
@@ -458,6 +460,19 @@ export function ImmediateGame({ groupName }: ImmediateGameProps) {
               if (updated.groupId === selectedGroupId)
                 setGames(previous => previous.map(game => game.id === updated.id &&
                   game.rowVersion <= updated.rowVersion ? updated : game))
+            }} />}
+          {session && <ExpensesPanel key={JSON.stringify(['expenses', session.accountKey, selectedGame.groupId, selectedGame.id])} game={selectedGame} session={session}
+            onGame={updated => {
+              if (updated.groupId === selectedGroupId)
+                setGames(previous => previous.map(game => game.id === updated.id &&
+                  game.rowVersion <= updated.rowVersion ? updated : game))
+            }} />}
+          {session && selectedGame.state === 'Active' && <ParticipantPlansPanel
+            key={JSON.stringify(['participant-plans', session.accountKey, selectedGame.groupId, selectedGame.id])}
+            game={selectedGame} profiles={profiles} session={session}
+            onGame={updated => {
+              if (updated.groupId === selectedGroupId)
+                setGames(previous => mergeGame(previous, updated))
             }} />}
           <TableContainer>
             <Table aria-label="Immediate game participants" sx={{ mt: 2 }}>

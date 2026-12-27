@@ -1,5 +1,6 @@
 using Poker.Application.Authorization;
 using Poker.Application.Games;
+using System.Text.Json.Serialization;
 
 namespace Poker.Application.Financial;
 
@@ -7,7 +8,8 @@ public sealed record ReturnRequest(
     Guid ParticipantId,
     long? Points,
     string? BuyInUnits,
-    long ExpectedVersion);
+    long ExpectedVersion,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Purpose = null);
 
 public sealed record ReturnReceipt(
     Guid EntryId,

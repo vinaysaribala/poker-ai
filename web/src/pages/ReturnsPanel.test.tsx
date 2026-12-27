@@ -132,6 +132,9 @@ describe('returns panel precision', () => {
 
     await user.clear(input)
     await user.type(input, '0.34')
+    expect(screen.getByRole('button', { name: 'Record return' })).toBeDisabled()
+    await user.click(screen.getByRole('combobox', { name: 'Return purpose' }))
+    await user.click(screen.getByRole('option', { name: 'Other return' }))
     expect(screen.getByRole('button', { name: 'Record return' })).toBeEnabled()
     await user.click(screen.getByRole('button', { name: 'Record return' }))
 
@@ -141,6 +144,7 @@ describe('returns panel precision', () => {
       points: 102,
       buyInUnits: null,
       expectedVersion: 1,
+      purpose: 'Other',
     })
     expect(posts[0].key).toBe('synthetic-return-key')
   })
@@ -164,6 +168,8 @@ describe('returns panel precision', () => {
     expect(screen.getByRole('button', { name: 'Record return' })).toBeDisabled()
 
     await user.type(input, '0')
+    await user.click(screen.getByRole('combobox', { name: 'Return purpose' }))
+    await user.click(screen.getByRole('option', { name: 'Early departure' }))
     await user.click(screen.getByRole('button', { name: 'Record return' }))
 
     await waitFor(() => expect(posts).toHaveLength(1))
@@ -171,6 +177,7 @@ describe('returns panel precision', () => {
       participantId: 'participant-1',
       points: 0,
       expectedVersion: 1,
+      purpose: 'EarlyDeparture',
     })
     expect(screen.getByText('Recorded 0 points · 0 buy-ins')).toBeVisible()
     expect(await screen.findByText(/0 points returned · 0 buy-ins/)).toBeVisible()
@@ -190,6 +197,8 @@ describe('returns panel precision', () => {
     expect(input).toHaveValue('')
     expect(screen.getByRole('button', { name: 'Record return' })).toBeDisabled()
     await user.type(input, '3')
+    await user.click(screen.getByRole('combobox', { name: 'Return purpose' }))
+    await user.click(screen.getByRole('option', { name: 'Other return' }))
     await user.click(screen.getByRole('button', { name: 'Record return' }))
 
     await waitFor(() => expect(posts).toHaveLength(1))
@@ -213,6 +222,8 @@ describe('returns panel precision', () => {
     expect(input).toHaveValue('')
     expect(screen.getByRole('button', { name: 'Record return' })).toBeDisabled()
     await user.type(input, '1.5')
+    await user.click(screen.getByRole('combobox', { name: 'Return purpose' }))
+    await user.click(screen.getByRole('option', { name: 'Other return' }))
     await user.click(screen.getByRole('button', { name: 'Record return' }))
 
     await waitFor(() => expect(posts).toHaveLength(1))
@@ -285,6 +296,8 @@ describe('returns panel precision', () => {
     const user = userEvent.setup()
     const first = render(<ReturnsPanel game={game} session={session} onGame={vi.fn()} />)
     await user.type(await screen.findByRole('textbox', { name: 'Returned points' }), '0')
+    await user.click(screen.getByRole('combobox', { name: 'Return purpose' }))
+    await user.click(screen.getByRole('option', { name: 'Other return' }))
     await user.click(screen.getByRole('button', { name: 'Record return' }))
     expect(await screen.findByText(/Could not confirm the return/)).toBeVisible()
     expect(screen.getByRole('button', { name: 'Retry same return' })).toBeVisible()
@@ -296,5 +309,17 @@ describe('returns panel precision', () => {
     await waitFor(() => expect(posts).toHaveLength(2))
     expect(posts[1]).toEqual(original)
     expect(screen.getByText('Recorded 0 points · 0 buy-ins')).toBeVisible()
+  })
+
+  it('retries a saved legacy command without inventing a purpose', async () => {
+    const body = { participantId: 'participant-1', points: 0, buyInUnits: null, expectedVersion: 1 }
+    const scope = 'poker.pending-return:' + JSON.stringify(['synthetic-account', game.groupId, game.id])
+    localStorage.setItem(scope, JSON.stringify({ key: 'legacy-key', body }))
+    const user = userEvent.setup()
+    render(<ReturnsPanel game={game} session={session} onGame={vi.fn()} />)
+    await user.click(await screen.findByRole('button', { name: 'Retry same return' }))
+    await waitFor(() => expect(posts).toHaveLength(1))
+    expect(posts[0].key).toBe('legacy-key')
+    expect(JSON.parse(posts[0].body)).toEqual(body)
   })
 })

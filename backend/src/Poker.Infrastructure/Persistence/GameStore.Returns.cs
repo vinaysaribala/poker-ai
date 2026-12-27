@@ -96,6 +96,14 @@ public sealed partial class GameStore : IReturns
             throw new ReturnValidationException("Supply a participant, current version and a single idempotency key.");
         }
 
+        ReturnPurpose? purpose = request.Purpose switch
+        {
+            null => null,
+            "EarlyDeparture" => ReturnPurpose.EarlyDeparture,
+            "Other" => ReturnPurpose.Other,
+            _ => throw new ReturnValidationException("Select a valid return purpose."),
+        };
+
         var scope = new FinancialCommandScope(
             actor,
             groupId,
@@ -122,6 +130,8 @@ public sealed partial class GameStore : IReturns
             },
             async (accountId, version, token) =>
             {
+                if (purpose is null)
+                    throw new ReturnValidationException("Select a valid return purpose.");
                 var game = await db.Games.AsNoTracking().SingleAsync(
                     item => item.Id == gameId && item.GroupId == groupId, token);
                 var previouslyReturned = await db.FinancialEntries
@@ -142,6 +152,7 @@ public sealed partial class GameStore : IReturns
                     ActorAccountId = accountId,
                     EntryType = FinancialEntryType.Return,
                     PointQuantity = conversion.Points,
+                    ReturnPurpose = purpose,
                     RecordedAt = DateTimeOffset.UtcNow,
                     CorrelationId = correlation,
                 };

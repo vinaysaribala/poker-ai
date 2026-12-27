@@ -213,6 +213,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/groups/{groupId}/games/{gameId}/participant-transition-plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview a participant transition without applying it */
+        post: operations["PlanParticipantTransition"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/groups/{groupId}/access": {
         parameters: {
             query?: never;
@@ -291,6 +308,22 @@ export interface paths {
         get?: never;
         put: operations["ConfigureGameBuyIns"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/groups/{groupId}/games/{gameId}/expenses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReadGameExpenses"];
+        put?: never;
+        post: operations["RecordGameExpense"];
         delete?: never;
         options?: never;
         head?: never;
@@ -397,6 +430,54 @@ export interface components {
         EchoResponse: {
             message: string;
         };
+        ExpenseItem: {
+            /** Format: uuid */
+            entryId: string;
+            /** Format: uuid */
+            payerParticipantId: string;
+            description: string;
+            category: null | string;
+            note: null | string;
+            amount: string;
+            currencyCode: string;
+            contributorParticipantIds: string[];
+            /** Format: date-time */
+            recordedAt: string;
+        };
+        ExpenseLedger: {
+            /** Format: int64 */
+            version: number | string;
+            canManage: boolean;
+            expenses: components["schemas"]["ExpenseItem"][];
+        };
+        ExpenseReceipt: {
+            /** Format: uuid */
+            entryId: string;
+            amount: string;
+            currencyCode: string;
+            /** Format: int64 */
+            version: number | string;
+        };
+        ExpenseRedistribution: {
+            /** Format: uuid */
+            expenseId: string;
+            /** Format: uuid */
+            payerParticipantId: string;
+            /** Format: double */
+            minorUnitAmount: number | string;
+            remainingContributorIds: string[];
+        };
+        ExpenseRequest: {
+            amount: string;
+            description: string;
+            category: null | string;
+            note: null | string;
+            /** Format: uuid */
+            payerParticipantId: string;
+            contributorParticipantIds: null | string[];
+            /** Format: int64 */
+            expectedVersion: number | string;
+        };
         GameParticipantView: {
             /** Format: uuid */
             id: string;
@@ -478,6 +559,39 @@ export interface components {
             };
         };
         OrganizerPermission: string;
+        ParticipantPlanRequest: {
+            operation: components["schemas"]["ParticipantTransition"];
+            /** Format: uuid */
+            participantId: null | string;
+            /** Format: uuid */
+            profileId: null | string;
+            /** Format: int64 */
+            expectedVersion: number | string;
+            reason: null | string;
+        };
+        /** @enum {unknown} */
+        ParticipantTransition: "LateJoin" | "EarlyDeparture" | "TemporaryAbsence" | "Removal" | "Rejoin";
+        ParticipantTransitionPlan: {
+            operation: components["schemas"]["ParticipantTransition"];
+            /** Format: int64 */
+            gameVersion: number | string;
+            /** Format: uuid */
+            participantId: null | string;
+            /** Format: uuid */
+            profileId: null | string;
+            reason: null | string;
+            requiresReturn: boolean;
+            requiresFreshReturn: boolean;
+            invalidatesPreview: boolean;
+            /** Format: int64 */
+            restoredPoints: number | string;
+            entriesToReverse: string[];
+            paidExpensesToReverse: string[];
+            expensesToRedistribute: components["schemas"]["ExpenseRedistribution"][];
+            preservedAdjustmentIds: string[];
+            draftProposalIdsToCancel: string[];
+            instructionIdsToCancel: string[];
+        };
         /** @enum {unknown} */
         PlayerEntryMode: "OrganizerOnly" | "ApprovalRequired" | "Direct";
         ReturnLedger: {
@@ -508,6 +622,7 @@ export interface components {
             buyInUnits: null | string;
             /** Format: int64 */
             expectedVersion: number | string;
+            purpose?: null | string;
         };
         ReturnTotal: {
             /** Format: uuid */
@@ -1378,6 +1493,70 @@ export interface operations {
             };
         };
     };
+    PlanParticipantTransition: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: string;
+                gameId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ParticipantPlanRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParticipantTransitionPlan"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     GetGroupAccess: {
         parameters: {
             query?: never;
@@ -1697,6 +1876,109 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GameView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReadGameExpenses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: string;
+                gameId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseLedger"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RecordGameExpense: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                groupId: string;
+                gameId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExpenseRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseReceipt"];
                 };
             };
             /** @description Bad Request */

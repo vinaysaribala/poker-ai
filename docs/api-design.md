@@ -112,6 +112,9 @@ player who has not joined receives 404.
 
 POST accepts `participantId`, `expectedVersion`, an `Idempotency-Key` header,
 and exactly one of nonnegative integer `points` or decimal-string `buyInUnits`.
+A new command must also specify `purpose` as `EarlyDeparture` or `Other`.
+An authorized retry of a previously accepted legacy command without a purpose
+must use its original body and key; it does not classify the historical entry.
 Buy-in units must convert exactly to whole points under the game's positive
 even ratio. Zero is an explicit return, not a missing value. Enforce the D085
 per-player cumulative return limit, but do not cap returns at purchases or
@@ -122,6 +125,15 @@ Accepted returns append an immutable ledger entry through the shared financial
 command transaction, advancing the game version and writing audit and realtime
 outbox records atomically. Retrying an uncertain result uses the same key,
 body and original version.
+
+## Participant transition preview (PART-01)
+
+POST to `/api/v1/groups/{groupId}/games/{gameId}/participant-transition-plans`
+with an operation, its participant or late-join profile, and `expectedVersion`.
+Removal and rejoin require a reason. The server authorizes and returns a
+read-only plan with reversal, expense and draft-cancellation impacts; a stale
+version returns 409. This is not a transition command. Applying a plan remains
+the responsibility of REC-01, which must reauthorize and revalidate it.
 
 ## Realtime contract
 

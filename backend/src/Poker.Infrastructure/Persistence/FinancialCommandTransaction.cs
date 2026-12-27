@@ -186,16 +186,38 @@ public sealed class FinancialCommandTransaction(PokerDbContext db) : IFinancialC
         if (resultJson.Length > 32768)
             throw new InvalidOperationException("Financial command result exceeds the storage limit.");
 
-        if (db.ChangeTracker.Entries().Any(entry =>
-            entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted
-            && (entry.Entity is not FinancialEntryEntity || entry.State != EntityState.Added)))
+        var stagedChanges = db.ChangeTracker.Entries()
+            .Where(entry => entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
+            .ToArray();
+        if (stagedChanges.Any(entry =>
+            entry.Entity switch
+            {
+                FinancialEntryEntity => entry.State != EntityState.Added,
+                ExpenseContributorEntity => entry.State != EntityState.Added,
+                _ => true,
+            }))
         {
-            throw new InvalidOperationException("A financial command may only append ledger entries.");
+            throw new InvalidOperationException(
+                "A financial command may only append ledger entries and expense contributors.");
         }
         var entries = db.ChangeTracker.Entries<FinancialEntryEntity>()
             .Where(entry => entry.State == EntityState.Added).ToArray();
+        var contributors = db.ChangeTracker.Entries<ExpenseContributorEntity>()
+            .Where(entry => entry.State == EntityState.Added)
+            .Select(entry => entry.Entity)
+            .ToArray();
         if (entries.Length == 0)
             throw new InvalidOperationException("A financial command must append at least one ledger entry.");
+        var entriesById = entries.ToDictionary(entry => entry.Entity.Id, entry => entry.Entity);
+        if (contributors.Any(contributor =>
+            !entriesById.TryGetValue(contributor.FinancialEntryId, out var expense)
+            || expense.EntryType != FinancialEntryType.Expense
+            || contributor.GameId != scope.GameId
+            || contributor.ParticipantId == Guid.Empty))
+        {
+            throw new InvalidOperationException(
+                "Expense contributors must belong to a new expense in the authorized command.");
+        }
         foreach (var entry in entries)
         {
             if (entry.Entity.GameId != scope.GameId || entry.Entity.ActorAccountId != account.Id
@@ -211,6 +233,20 @@ public sealed class FinancialCommandTransaction(PokerDbContext db) : IFinancialC
             };
             if (!matchesOperation)
                 throw new InvalidOperationException("A financial entry does not match the authorized operation.");
+            var entryContributors = contributors
+                .Where(contributor => contributor.FinancialEntryId == entry.Entity.Id)
+                .Select(contributor => contributor.ParticipantId)
+                .ToArray();
+            if (entry.Entity.EntryType == FinancialEntryType.Expense
+                && (entryContributors.Length == 0
+                    || entryContributors.Distinct().Count() != entryContributors.Length
+                    || !entryContributors.Contains(entry.Entity.ParticipantId)))
+            {
+                throw new InvalidOperationException(
+                    "An expense must include its payer exactly once among its contributors.");
+            }
+            if (entry.Entity.EntryType != FinancialEntryType.Expense && entryContributors.Length > 0)
+                throw new InvalidOperationException("Only expense entries may have contributors.");
             entry.Entity.FinancialCommandId = command.Id;
             entry.Entity.IdempotencyKey = scope.IdempotencyKey;
         }

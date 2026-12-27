@@ -80,6 +80,7 @@ export function ReturnsPanel({ game, session, onGame }: {
     pointsValue: '',
     unitsValue: '',
     unitsEdited: false,
+    purpose: '',
   })
   const selectedParticipant = form.participantId
   const pointsValue = form.pointsValue
@@ -121,7 +122,7 @@ export function ReturnsPanel({ game, session, onGame }: {
           ? previous.participantId : data.totals[0]?.participantId ?? ''
         return participantId === previous.participantId
           ? previous
-          : { participantId, pointsValue: '', unitsValue: '', unitsEdited: false }
+          : { participantId, pointsValue: '', unitsValue: '', unitsEdited: false, purpose: '' }
       })
     }).catch(() => { if (active) setLoadingError(true) })
     return () => { active = false }
@@ -186,7 +187,7 @@ export function ReturnsPanel({ game, session, onGame }: {
       try {
         const receipt = await send<ReturnReceipt>(session, url, 'POST', command.body, command.key)
         await clearReturn()
-        setForm(previous => ({ ...previous, pointsValue: '', unitsValue: '', unitsEdited: false }))
+        setForm(previous => ({ ...previous, pointsValue: '', unitsValue: '', unitsEdited: false, purpose: '' }))
         return `Recorded ${receipt.points} points · ${receipt.isApproximate ? '≈' : ''}${receipt.buyInUnits} buy-ins`
       } catch (failure) {
         if (failure instanceof Rejected && !(pending && failure instanceof AccessUnavailable)) {
@@ -251,6 +252,7 @@ export function ReturnsPanel({ game, session, onGame }: {
                   pointsValue: '',
                   unitsValue: '',
                   unitsEdited: false,
+                  purpose: '',
                 }))
                 setError('')
               }
@@ -260,6 +262,17 @@ export function ReturnsPanel({ game, session, onGame }: {
               const person = game.participants.find(participant => participant.id === total.participantId)
               return person && <MenuItem key={total.participantId} value={total.participantId}>{person.displayName}</MenuItem>
             })}
+          </TextField>
+          <TextField
+            select
+            size="small"
+            label="Return purpose"
+            value={form.purpose}
+            onChange={event => setForm(previous => ({ ...previous, purpose: event.target.value }))}
+            helperText="Recording an early return does not apply the participant transition."
+          >
+            <MenuItem value="EarlyDeparture">Early departure</MenuItem>
+            <MenuItem value="Other">Other return</MenuItem>
           </TextField>
           <FormControl>
             <RadioGroup row value={mode} onChange={event => {
@@ -318,7 +331,7 @@ export function ReturnsPanel({ game, session, onGame }: {
           {validation.valid && <Typography variant="caption">{validation.message}</Typography>}
           <Button
             variant="contained"
-            disabled={disabled || !validation.valid || exactPoints === null || !selectedTotal}
+            disabled={disabled || !validation.valid || exactPoints === null || !selectedTotal || !form.purpose}
             onClick={() => {
               if (!selectedTotal || exactPoints === null) return
               submit({
@@ -328,6 +341,7 @@ export function ReturnsPanel({ game, session, onGame }: {
                   points: Number(exactPoints),
                   buyInUnits: null,
                   expectedVersion: game.rowVersion,
+                  purpose: form.purpose,
                 },
               })
             }}

@@ -204,6 +204,19 @@ This backlog is a planning artifact, not authorization to start implementation. 
 - **Azure:** Documentation only. No provider changes.
 - **Design and follow-up:** [Claim flow, permission matrix, migration and walkthrough](../auth-06-account-access-design.md) and [learning notes](../learning/AUTH-06-account-access-notes.md). Runtime implementation and regression testing remain separate.
 
+### AUTH-07 — Implement owner-approved claims and participating-game access
+
+- **Status:** Complete locally. [AC-AUTH-07 and TC-AUTH-07 passed](../progress.md#auth-07-local-runtime). [Independent review and manual acceptance](../reviews/AUTH-07-review.md) recorded. Live providers remain gated.
+- **Feature / requirements / decisions:** FR-01, FR-03, FR-22; D126–D129, D147–D148; [AUTH-06 design](../auth-06-account-access-design.md).
+- **Dependencies:** AUTH-02, GRP-01, GAME-01, REAL-01 and AUTH-06. Integrate with the existing AUTH-03 local-only invitation slice without claiming its completion.
+- **Deliverables:** Add protected optional profile contacts, account- and group-bound contact proof, owner-only claim decisions and audited history-preserving links. Apply game-scoped full participating-Player reads and deny Player game writes across the currently implemented API, web and realtime paths. Migrate legacy entry settings and pending claim requests safely; preserve D129 membership invitations and existing Owner/Organizer permissions. Keep AUTH-04 recovery and AUTH-05 contested reassignment separate.
+- **AC-AUTH-07:** In local synthetic scenarios, either verified matching contact plus the current Owner's approval links at most one available profile per account and group; no proof, group link or membership alone grants profile access. A Player can read all participants' data in an implemented game section only when participating, but cannot create or change game data or approve, finalize or share settlements. Existing independently authorized access, membership-only invitations and history are preserved. Realtime and cached access are revoked when authorization changes.
+- **TC-AUTH-07:** Test two accounts and groups; email-only and mobile-only synthetic proofs, missing/mismatched/unverified and shared contacts, duplicate/replayed/stale proofs and decisions, competing approvals, denial and contact edits; legacy data and entry-mode upgrades; direct and stale-client write denials; all currently implemented D148 read sections; other-game and cross-group denials; and realtime revocation/reconnect races. Include domain, PostgreSQL, API/contract, web and realtime checks and the relevant existing AUTH-02/03, GRP-01 and game/ledger regressions.
+- **Security and gates:** Prevent contact enumeration; protect contacts and proofs and audit without secrets. Synthetic proof adapters are local/test only and must fail closed elsewhere. Live SMS, mobile sign-in, provider selection and delivery, production rollout, unimplemented future game sections and their acceptance require separate work and approval. Do not invent provider prices or policy thresholds.
+- **Learning:** Distinguish account authentication, current contact control, group membership and game-specific authorization.
+- **Azure:** No provider changes, provisioning or paid resources.
+- **Branch:** `feat/auth-07-profile-access`.
+
 ### AUTH-04 — Prove recovery and ownership controls
 
 - **Status:** AUTH-06 design prerequisite satisfied. Work has not started.
@@ -1072,6 +1085,7 @@ For code tasks, “unit” means isolated rule/component tests, “integration�
 | PROD-03 | Release checklist/trace coverage validation | Candidate regression and deployment readiness review | Reproducible release demonstration and signed release decision |
 | AUTH-04 | Eligibility matrix | Concurrent acceptance in PostgreSQL | Recover, decline, accept and check effective roles |
 | AUTH-06 | Claim and permission matrix review | API and realtime access design | Walk through email and mobile claims, owner approval and full-game Player reads with denied writes |
+| AUTH-07 | Claim proof, role and game authorization rules | PostgreSQL upgrade/concurrency, API contracts and realtime revocation | Synthetic email/mobile claim, owner decision, participating-game reads and denied writes |
 | AUTH-05 | Claim state transitions | Audit and live revocation | Contest a claim, reject, then approve with verified evidence |
 | TXN-01 | Fingerprint, scope and version checks | Race child inserts and inject failures at each write | Retry after lost response and check one effect and one logical event |
 | MNY-01 | Negative floors, ties, repeating ratios and independent known-total USD/INR components | Exact storage and synthetic JavaScript DTO round trips | Compare USD and INR previews with known totals in REC-01 |

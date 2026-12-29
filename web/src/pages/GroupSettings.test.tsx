@@ -57,17 +57,20 @@ beforeEach(() => {
 
 describe('group settings', () => {
   it('requires a new amount after a currency change and sends the current version', async () => {
+    const legacyGroup = { ...initialGroup, playerEntryMode: 'Direct' }
     const fetchMock = vi.fn(async (path: string, init?: RequestInit) => {
       if (init?.method === 'PUT') return jsonResponse({ ...initialGroup, currencyCode: 'INR', defaultBuyInAmount: 500, settingsVersion: 2 })
       if (path.endsWith('/access')) return jsonResponse({ role: 'Organizer', allowedOperations: ['ChangeGroupSettings'] })
       if (path.endsWith('/profiles')) return jsonResponse([])
-      if (path.endsWith('/groups/')) return jsonResponse([initialGroup])
-      return jsonResponse(initialGroup)
+      if (path.endsWith('/groups/')) return jsonResponse([legacyGroup])
+      return jsonResponse(legacyGroup)
     })
     vi.stubGlobal('fetch', fetchMock)
     const user = userEvent.setup()
     renderPage()
     await screen.findByRole('heading', { name: 'Group settings' })
+    expect(screen.queryByLabelText('Player entry mode')).not.toBeInTheDocument()
+    expect(screen.getByText('Players have read-only access to games they participate in.')).toBeVisible()
     await user.click(screen.getByLabelText('Currency'))
     await user.click(screen.getByRole('option', { name: 'INR' }))
     const amount = screen.getByLabelText(/Default buy-in amount/)
@@ -78,7 +81,7 @@ describe('group settings', () => {
       const update = fetchMock.mock.calls.find(([, init]) => init?.method === 'PUT')
       expect(update).toBeDefined()
       expect(JSON.parse(String(update?.[1]?.body))).toMatchObject({
-        currencyCode: 'INR', defaultBuyInAmount: 500, expectedVersion: 1,
+        currencyCode: 'INR', defaultBuyInAmount: 500, playerEntryMode: 'OrganizerOnly', expectedVersion: 1,
       })
     })
   })

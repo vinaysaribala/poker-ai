@@ -30,6 +30,32 @@ public static class InvitationEndpoints
             }
         });
 
+        const string claims = "/groups/{groupId:guid}/claims";
+        Document<ClaimManagement>(routes.MapGet(claims, async (
+            Guid groupId, HttpContext context, IProfileClaims service, CancellationToken ct) =>
+            ToHttp(await service.ListClaimsAsync(Actor(context), groupId, ct))),
+            "ListProfileClaims", "Read the group claim code and pending matches as owner");
+        Document<ClaimCode>(routes.MapPost(claims + "/code", async (
+            Guid groupId, HttpContext context, IProfileClaims service, CancellationToken ct) =>
+            ToHttp(await service.RotateCodeAsync(Actor(context), groupId, Correlation(context), ct))),
+            "RotateClaimCode", "Replace the group claim code and invalidate outstanding requests");
+        Document<bool>(routes.MapPut(claims + "/contacts/{profileId:guid}", async (
+            Guid groupId, Guid profileId, SaveClaimContact request, HttpContext context, IProfileClaims service, CancellationToken ct) =>
+            ToHttp(await service.SaveContactAsync(Actor(context), groupId, profileId, request, Correlation(context), ct))),
+            "SaveClaimContacts", "Replace synthetic contact details as owner");
+        Document<ClaimReceipt>(routes.MapPost("/claims/start", async (
+            StartClaim request, HttpContext context, IProfileClaims service, CancellationToken ct) =>
+            ToHttp(await service.StartClaimAsync(Actor(context), request, ct))),
+            "StartProfileClaim", "Queue a synthetic local contact challenge");
+        Document<bool>(routes.MapPost("/claims/verify", async (
+            VerifyClaim request, HttpContext context, IProfileClaims service, CancellationToken ct) =>
+            ToHttp(await service.VerifyClaimAsync(Actor(context), request, Correlation(context), ct))),
+            "VerifyProfileClaim", "Verify contact control without disclosing profile matches");
+        Document<bool>(routes.MapPost(claims + "/requests/{requestId:guid}/decision", async (
+            Guid groupId, Guid requestId, ClaimDecision request, HttpContext context, IProfileClaims service, CancellationToken ct) =>
+            ToHttp(await service.DecideClaimAsync(Actor(context), groupId, requestId, request, Correlation(context), ct))),
+            "DecideProfileClaim", "Approve a verified profile match or decline the request as owner");
+
         const string groupPath = "/groups/{groupId:guid}/invitations";
         Document<InvitationManagement>(routes.MapGet(groupPath, async Task<IResult> (
             Guid groupId, HttpContext context, IInvitations service, CancellationToken ct) =>
@@ -80,7 +106,7 @@ public static class InvitationEndpoints
             Guid groupId, Guid requestId, DecideInvitationRequest request,
             HttpContext context, IInvitations service, CancellationToken ct) =>
             ToHttp(await service.DecideAsync(Actor(context), groupId, requestId, request, Correlation(context), ct))),
-            "DecideInvitationRequest", "Approve or reject membership and an explicitly requested accountless-profile claim");
+            "DecideInvitationRequest", "Decide membership or reject a retired profile claim");
     }
 
     private static ActorIdentity Actor(HttpContext context) => ActorIdentityResolver.Resolve(context.User)!;
@@ -103,7 +129,7 @@ public static class InvitationEndpoints
         {
             ["invitation"] = ["Check the invitation, synthetic .invalid email, and explicit identity-verification confirmation."],
         }),
-        InvitationStatus.Unavailable => TypedResults.Problem(statusCode: 503, title: "Local invitations are disabled."),
+        InvitationStatus.Unavailable => TypedResults.Problem(statusCode: 503, title: "This local invitation operation is unavailable."),
         _ => TypedResults.Conflict(),
     };
 }

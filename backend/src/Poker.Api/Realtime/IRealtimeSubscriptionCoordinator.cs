@@ -1,4 +1,5 @@
 using Poker.Application.Authorization;
+using Poker.Application.Games;
 
 namespace Poker.Api.Realtime;
 
@@ -8,6 +9,7 @@ public interface IRealtimeSubscriptionCoordinator
         string connectionId,
         Guid groupId,
         Func<CancellationToken, Task<Guid?>> authorize,
+        Action abortConnection,
         CancellationToken cancellationToken);
 
     Task<bool> SubscribeGameAsync(
@@ -15,6 +17,7 @@ public interface IRealtimeSubscriptionCoordinator
         Guid groupId,
         Guid gameId,
         Func<CancellationToken, Task<Guid?>> authorize,
+        Action abortConnection,
         CancellationToken cancellationToken);
 
     Task UnsubscribeGroupAsync(
@@ -32,6 +35,10 @@ public interface IRealtimeSubscriptionCoordinator
         Guid groupId,
         Guid accountId,
         Func<CancellationToken, Task<MembershipCommandStatus>> revoke,
+        CancellationToken cancellationToken);
+
+    Task<GameResult<GameView>> ExecuteParticipantRemovalAsync(
+        Func<CancellationToken, Task<GameResult<GameView>>> remove,
         CancellationToken cancellationToken);
 
     Task PublishAsync(

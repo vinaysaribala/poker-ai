@@ -163,6 +163,7 @@ These controls supplement the feature rows. Use the matching test matrix and mil
 |---|---|---|---|
 | AUTH-04 | FR-03, FR-22, D076, D127 | AC-AUTH-04 | TC-AUTH-04 |
 | AUTH-06 | FR-01, FR-03, FR-22, D148 | AC-AUTH-06 | TC-AUTH-06 |
+| AUTH-07 | FR-01, FR-03, FR-22, D126–D129, D147–D148 | AC-AUTH-07 | TC-AUTH-07 |
 | AUTH-05 | FR-01, FR-22, D044, D128–D129 | AC-AUTH-05 | TC-AUTH-05 |
 | TXN-01 | FR-09, FR-12, NFR-02, NFR-08, D009, D031, D051, D142 TECH-03/04/07 | AC-TXN-01 | TC-TXN-01 |
 | MNY-01 | FR-06, NFR-02, D005, D085–D090 | AC-MNY-01 | TC-MNY-01 |

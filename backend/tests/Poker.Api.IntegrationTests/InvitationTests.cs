@@ -169,46 +169,70 @@ public sealed partial class FinancialCommandEndToEndTests
     }
 
     [Fact]
-    public async Task LocalProfileClaimNeedsExplicitVerificationAndCannotReassignOrPartiallyJoin()
+    public async Task LegacyProfileClaimCannotBeApprovedWithoutD148Proof()
     {
         await using var factory = LocalInvitationFactory();
         using var owner = InvitationClient(factory);
         using var first = InvitationClient(factory, "profile-first");
         using var second = InvitationClient(factory, "profile-second");
+        using var manager = InvitationClient(factory, "profile-manager");
         var participant = await AddExpenseParticipantAsync();
         Guid profileId;
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<PokerDbContext>();
             profileId = (await db.GameParticipants.SingleAsync(x => x.Id == participant)).ProfileId;
+            var managerId = Guid.NewGuid();
+            db.UserAccounts.Add(new UserAccountEntity { Id = managerId, Issuer = Issuer, Subject = "profile-manager" });
+            db.Memberships.Add(new MembershipEntity
+            {
+                Id = Guid.NewGuid(),
+                GroupId = _groupId,
+                AccountId = managerId,
+                Role = GroupRole.Organizer,
+                OrganizerPermissions = (long)OrganizerPermission.ManageMembers,
+            });
+            await db.SaveChangesAsync();
         }
         var one = await CreateInvitationAsync(owner, profileId: profileId);
         var two = await CreateInvitationAsync(owner, profileId: profileId);
-        var firstRequest = await AcceptInvitationAsync(first, one.Token!, true);
-        var secondRequest = await AcceptInvitationAsync(second, two.Token!, true);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await first.PostAsJsonAsync("/api/v1/invitations/accept",
+            new AcceptInvitationRequest(one.Token!, true))).StatusCode);
+        var firstRequest = await AcceptInvitationAsync(first, one.Token!);
+        var secondRequest = await AcceptInvitationAsync(second, two.Token!);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PokerDbContext>();
+            var pending = await db.InvitationRequests.Where(x =>
+                x.Id == firstRequest.RequestId || x.Id == secondRequest.RequestId).ToArrayAsync();
+            foreach (var claim in pending) claim.ClaimProfile = true;
+            await db.SaveChangesAsync();
+        }
         var decisionPath = InvitationsPath + $"/requests/{firstRequest.RequestId}/decision";
-        Assert.Equal(HttpStatusCode.BadRequest, (await owner.PostAsJsonAsync(
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await owner.PostAsJsonAsync(
             decisionPath, new DecideInvitationRequest(true, false))).StatusCode);
         var claims = (await owner.GetFromJsonAsync<InvitationManagement>(InvitationsPath))!.Requests;
         var reviewed = claims.Single(x => x.Id == firstRequest.RequestId);
         Assert.Equal(profileId, reviewed.ProfileId);
-        using var approved = await owner.PostAsJsonAsync(decisionPath,
-            new DecideInvitationRequest(true, true, reviewed.ProfileId, reviewed.ProfileVersion));
-        approved.EnsureSuccessStatusCode();
-        Assert.Equal(HttpStatusCode.Conflict, (await owner.PostAsJsonAsync(
+        Assert.Empty((await manager.GetFromJsonAsync<InvitationManagement>(InvitationsPath))!.Requests);
+        Assert.Equal(HttpStatusCode.Forbidden, (await manager.PostAsJsonAsync(decisionPath,
+            new DecideInvitationRequest(false, false))).StatusCode);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await owner.PostAsJsonAsync(decisionPath,
+            new DecideInvitationRequest(true, true, reviewed.ProfileId, reviewed.ProfileVersion))).StatusCode);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await owner.PostAsJsonAsync(
             InvitationsPath + $"/requests/{secondRequest.RequestId}/decision",
             new DecideInvitationRequest(true, true, reviewed.ProfileId, reviewed.ProfileVersion))).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await first.GetAsync($"/api/v1/groups/{_groupId}/games/{_gameId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await first.GetAsync($"/api/v1/groups/{_groupId}/games/{_gameId}")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await second.GetAsync($"/api/v1/groups/{_groupId}/access")).StatusCode);
         await using var verify = factory.Services.CreateAsyncScope();
         var verifyDb = verify.ServiceProvider.GetRequiredService<PokerDbContext>();
         Assert.Equal(2, await verifyDb.Memberships.CountAsync());
         Assert.Equal(profileId, (await verifyDb.GameParticipants.SingleAsync(x => x.Id == participant)).ProfileId);
-        Assert.Equal(1, await verifyDb.AuditEvents.CountAsync(x => x.Operation == "profile.claim.approved"));
+        Assert.Equal(0, await verifyDb.AuditEvents.CountAsync(x => x.Operation == "profile.claim.approved"));
     }
 
     [Fact]
-    public async Task LocalProfileClaimRejectsChangedOrWrongReviewedProfileWithoutPartialMembership()
+    public async Task LegacyProfileClaimRemainsPendingAfterProfileChanges()
     {
         await using var factory = LocalInvitationFactory();
         using var owner = InvitationClient(factory);
@@ -221,18 +245,24 @@ public sealed partial class FinancialCommandEndToEndTests
             profileId = (await db.GameParticipants.SingleAsync(x => x.Id == participant)).ProfileId;
         }
         var invitation = await CreateInvitationAsync(owner, profileId: profileId);
-        var acceptance = await AcceptInvitationAsync(applicant, invitation.Token!, true);
+        var acceptance = await AcceptInvitationAsync(applicant, invitation.Token!);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PokerDbContext>();
+            (await db.InvitationRequests.SingleAsync(x => x.Id == acceptance.RequestId)).ClaimProfile = true;
+            await db.SaveChangesAsync();
+        }
         var reviewed = Assert.Single((await owner.GetFromJsonAsync<InvitationManagement>(InvitationsPath))!.Requests);
         Assert.Equal(profileId, reviewed.ProfileId);
         Assert.NotNull(reviewed.ProfileVersion);
         var path = InvitationsPath + $"/requests/{acceptance.RequestId}/decision";
-        Assert.Equal(HttpStatusCode.BadRequest, (await owner.PostAsJsonAsync(path,
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await owner.PostAsJsonAsync(path,
             new DecideInvitationRequest(true, true))).StatusCode);
-        Assert.Equal(HttpStatusCode.Conflict, (await owner.PostAsJsonAsync(path,
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await owner.PostAsJsonAsync(path,
             new DecideInvitationRequest(true, true, Guid.NewGuid(), reviewed.ProfileVersion))).StatusCode);
         (await owner.PutAsJsonAsync($"/api/v1/groups/{_groupId}/profiles/{profileId}",
             new { displayName = "Renamed synthetic profile", expectedVersion = reviewed.ProfileVersion })).EnsureSuccessStatusCode();
-        Assert.Equal(HttpStatusCode.Conflict, (await owner.PostAsJsonAsync(path,
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await owner.PostAsJsonAsync(path,
             new DecideInvitationRequest(true, true, reviewed.ProfileId, reviewed.ProfileVersion))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await applicant.GetAsync($"/api/v1/groups/{_groupId}/access")).StatusCode);
         await using (var scope = factory.Services.CreateAsyncScope())
@@ -246,8 +276,8 @@ public sealed partial class FinancialCommandEndToEndTests
         var fresh = Assert.Single((await owner.GetFromJsonAsync<InvitationManagement>(InvitationsPath))!.Requests);
         Assert.Equal("Renamed synthetic profile", fresh.ProfileName);
         Assert.Equal(reviewed.ProfileVersion + 1, fresh.ProfileVersion);
-        (await owner.PostAsJsonAsync(path,
-            new DecideInvitationRequest(true, true, fresh.ProfileId, fresh.ProfileVersion))).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await owner.PostAsJsonAsync(path,
+            new DecideInvitationRequest(true, true, fresh.ProfileId, fresh.ProfileVersion))).StatusCode);
     }
 
     [Fact]

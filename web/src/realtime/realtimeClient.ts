@@ -49,11 +49,29 @@ export async function connectRealtime(
       })
   }
 
+  async function clearAccess() {
+    if (!active) return
+    active = false
+    await onAccessRevoked()
+  }
+
+  async function subscribeGame(gameId: string) {
+    const joined = await connection.invoke<boolean>('SubscribeGame', groupId, gameId)
+    if (!active) return
+    if (!joined) {
+      if (getGameId() !== gameId) return
+      await clearAccess()
+      throw new Error('Game subscription was denied.')
+    }
+    subscribedGameId = gameId
+  }
+
   async function synchronizeSubscriptions() {
+    if (!active) return
     const groupJoined = await connection.invoke<boolean>('SubscribeGroup', groupId)
+    if (!active) return
     if (!groupJoined) {
-      active = false
-      await onAccessRevoked()
+      await clearAccess()
       throw new Error('Group subscription was denied.')
     }
 
@@ -62,11 +80,7 @@ export async function connectRealtime(
       await connection.invoke('UnsubscribeGame', groupId, subscribedGameId)
       subscribedGameId = null
     }
-    if (gameId && gameId !== subscribedGameId) {
-      const gameJoined = await connection.invoke<boolean>('SubscribeGame', groupId, gameId)
-      if (!gameJoined) throw new Error('Game subscription was denied.')
-      subscribedGameId = gameId
-    }
+    if (gameId && gameId !== subscribedGameId) await subscribeGame(gameId)
   }
 
   connection.on('GroupChanged', (change: RealtimeResourceChanged) => {
@@ -74,20 +88,30 @@ export async function connectRealtime(
   })
   connection.on('AccessChanged', (event: { groupId: string }) => {
     if (event.groupId !== groupId) return
-    active = false
+    if (!active) return
     void connection.stop().catch(onFailure)
-    void Promise.resolve(onAccessRevoked()).catch(onFailure)
+    void clearAccess().catch(onFailure)
+  })
+  connection.onreconnecting(() => {
+    if (!active) return
+    void clearAccess().catch(onFailure)
+    void connection.stop().catch(onFailure)
   })
   connection.onreconnected(() => {
+    if (!active) return
     subscribedGameId = null
     void synchronizeSubscriptions()
       .then(queueRefresh)
-      .catch(() => {
-        if (active) onFailure()
+      .catch(async () => {
+        if (active) {
+          onFailure()
+          await clearAccess().catch(onFailure)
+        }
+        await connection.stop().catch(onFailure)
       })
   })
   connection.onclose(() => {
-    if (active) onFailure()
+    if (active) void clearAccess().catch(onFailure)
   })
 
   try {
@@ -95,8 +119,11 @@ export async function connectRealtime(
     await synchronizeSubscriptions()
     queueRefresh()
   } catch (error) {
-    active = false
-    await connection.stop()
+    try {
+      await clearAccess()
+    } finally {
+      await connection.stop()
+    }
     throw error
   }
 
@@ -107,11 +134,7 @@ export async function connectRealtime(
         await connection.invoke('UnsubscribeGame', groupId, subscribedGameId)
         subscribedGameId = null
       }
-      if (gameId && gameId !== subscribedGameId) {
-        const gameJoined = await connection.invoke<boolean>('SubscribeGame', groupId, gameId)
-        if (!gameJoined) throw new Error('Game subscription was denied.')
-        subscribedGameId = gameId
-      }
+      if (gameId && gameId !== subscribedGameId) await subscribeGame(gameId)
     },
     stop: async () => {
       active = false

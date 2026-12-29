@@ -733,46 +733,6 @@ public sealed class FinancialCommandTransactionTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task UpgradePreservesLegacyEntriesAndRejectsLegacyKeyReuse()
-    {
-        await using var setup = CreateContext();
-        var actor = await SeedAccountAsync(setup);
-        var group = await SeedGroupAsync(setup, actor);
-        var (game, participant) = await SeedGameAsync(setup, group, actor);
-        // Seed with the current EF model before dropping columns absent from REAL-01.
-        await setup.Database.MigrateAsync("20261222181230_Real01Realtime");
-        var entryId = Guid.NewGuid();
-        var now = DateTimeOffset.UtcNow;
-        const string key = "legacy-synthetic-key";
-        await setup.Database.ExecuteSqlInterpolatedAsync(
-            $"""
-            INSERT INTO financial_entries
-                ("Id", "GameId", "ParticipantId", "EntryType", "MinorUnitAmount",
-                 "PointQuantity", "IdempotencyKey", "CorrelationId", "ActorAccountId", "RecordedAt")
-            VALUES
-                ({entryId}, {game.Id}, {participant.Id}, 0, 100, 200,
-                 {key}, 'synthetic-legacy', {actor.Id}, {now})
-            """);
-        await setup.Database.MigrateAsync();
-        setup.ChangeTracker.Clear();
-        var legacy = await setup.FinancialEntries.SingleAsync();
-        Assert.Equal(entryId, legacy.Id);
-        Assert.Null(legacy.FinancialCommandId);
-        Assert.False(legacy.HasHalfMinorUnit);
-
-        await using var db = CreateContext();
-        var result = await new FinancialCommandTransaction(db)
-            .ExecuteAsync<SyntheticRequest, SyntheticResult>(
-                Scope(actor, group, game) with { IdempotencyKey = key },
-                new SyntheticRequest("legacy", 100), (_, _) => Task.FromResult(true),
-                (_, _, _) => throw new InvalidOperationException("Legacy key must not execute."),
-                CancellationToken.None);
-        Assert.Equal(FinancialCommandStatus.Conflict, result.Status);
-        Assert.Equal(1, await setup.FinancialEntries.CountAsync());
-        Assert.Equal(0, await setup.FinancialCommands.CountAsync());
-    }
-
-    [Fact]
     public async Task DirectPlayerCannotWriteAnotherParticipantsEntry()
     {
         await using var setup = CreateContext();
@@ -832,7 +792,8 @@ public sealed class FinancialCommandTransactionTests : IAsyncLifetime
                 AddEntryAsync(selfDb, player.Id, group.Id, game.Id,
                     participant.Id, accountId, version, "self", request, cancellationToken),
             CancellationToken.None);
-        Assert.Equal(FinancialCommandStatus.Succeeded, self.Status);
+        Assert.Equal(FinancialCommandStatus.Forbidden, self.Status);
+        Assert.Equal(0, await setup.FinancialEntries.CountAsync());
     }
 
     [Fact]

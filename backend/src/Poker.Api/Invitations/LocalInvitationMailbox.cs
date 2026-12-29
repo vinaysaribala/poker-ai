@@ -65,8 +65,21 @@ public sealed class LocalInvitationMailbox(
                     message.Id, exception.GetType().Name);
             }
         }
+        var claims = await db.ProfileClaims.FromSqlInterpolated(
+            $"SELECT * FROM profile_claims WHERE \"ProtectedMessage\" IS NOT NULL ORDER BY \"CreatedAt\" LIMIT 20 FOR UPDATE SKIP LOCKED")
+            .ToListAsync(ct);
+        foreach (var claim in claims)
+        {
+            if (claim.ExpiresAt > now && claim.State == "Challenge")
+            {
+                Directory.CreateDirectory(DirectoryPath);
+                var path = Path.Combine(DirectoryPath, $"{claim.Id:N}.json");
+                await File.WriteAllTextAsync(path, protection.Unprotect(claim.ProtectedMessage!), ct);
+            }
+            claim.ProtectedMessage = null;
+        }
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
-        return messages.Length;
+        return messages.Length + claims.Count;
     }
 }

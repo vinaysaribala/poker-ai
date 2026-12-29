@@ -51,11 +51,10 @@ public sealed partial class GameStore
         var active = game.State == GameState.Active;
         var canConfigure = active && Allowed(GroupOperation.CreateGames) && !await SettingsLockedAsync(gameId, ct);
         var canRecord = active && Allowed(GroupOperation.RecordBuyInsAndReturns);
-        var all = Allowed(GroupOperation.ReadGroupData);
+        if (!await CanReadGameAsync(access, gameId, ct)) return null;
         var participants = await db.GameParticipants.AsNoTracking()
-            .Where(p => p.GameId == gameId && (all || p.Profile.AccountId == access.AccountId))
+            .Where(p => p.GameId == gameId)
             .Select(p => p.Id).ToArrayAsync(ct);
-        if (!all && participants.Length == 0) return null;
         var reversedIds = await db.FinancialReversals.AsNoTracking()
             .Where(reversal => reversal.GameId == gameId)
             .Select(reversal => reversal.OriginalEntryId)

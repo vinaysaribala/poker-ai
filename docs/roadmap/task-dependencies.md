@@ -40,6 +40,7 @@ M1 design can start after FND-01. M2 exit requires M0 and M1 evidence. Start AZ-
 | AZ-01 | — | Independent pricing/provider/region research; no provisioning. |
 | CI-01 | FND-03, API-01 | Secure pipeline design and implementation. |
 | AUTH-06 | AUTH-02, GRP-01 | Review simplified claims and read-only game access. |
+| AUTH-07 | AUTH-02, GRP-01, GAME-01, REAL-01, AUTH-06 | Local D148 runtime; integrate the existing AUTH-03 local slice without requiring its production-provider completion. |
 | AUTH-04 | AUTH-02, GRP-01, AUTH-06 | Prove recovery and ownership controls. |
 | TXN-01 | DB-01, API-01, GAME-01, REAL-01, AUTH-02 | Establish the financial command transaction. |
 | MNY-01 | DB-01, API-01 | Allocate exact balances in minor units. |

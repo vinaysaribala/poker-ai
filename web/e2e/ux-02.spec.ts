@@ -1,12 +1,19 @@
 import { expect, test } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
-import type { TestInfo } from '@playwright/test'
+import type { Page, TestInfo } from '@playwright/test'
 
 const viewports = [
   { name: 'narrow', width: 320, height: 720 },
   { name: 'tablet', width: 768, height: 1024 },
   { name: 'desktop', width: 1280, height: 800 },
 ]
+
+async function mockConnectedRealtime(page: Page) {
+  await page.route('**/src/realtime/realtimeClient.ts*', route => route.fulfill({
+    contentType: 'text/javascript',
+    body: 'export async function connectRealtime() { return {setGame: async()=>{}, stop: async()=>{}} }',
+  }))
+}
 
 test('synthetic application prototype is keyboard and narrow-screen usable', async ({
   page,
@@ -42,6 +49,7 @@ test('synthetic application prototype is keyboard and narrow-screen usable', asy
 })
 
 test('signed-in synthetic lifecycle creates, adds, ends and persists a game', async ({ page }) => {
+  await mockConnectedRealtime(page)
   await page.route('**/src/auth/authConfig.ts*', route => route.fulfill({
     contentType: 'text/javascript',
     body: `export function readAuthConfig() {
@@ -82,6 +90,9 @@ test('signed-in synthetic lifecycle creates, adds, ends and persists a game', as
     const method = request.method()
     let response: unknown = []
     if (path.endsWith('/api/v1/groups/') && method === 'GET') response = [group]
+    else if (path.endsWith('/access')) response = {
+      role: 'Owner', allowedOperations: ['CreateGames', 'AddPlayersToGames', 'FinalizeSettlements', 'ReopenSettledGames', 'ArchiveOrDeleteEligibleGames'],
+    }
     else if (path.endsWith('/profiles') && method === 'GET') response = profiles
     else if (path.endsWith('/reversals') && method === 'GET') {
       const current = game as { rowVersion: number } | null
@@ -197,6 +208,7 @@ test('signed-in synthetic lifecycle creates, adds, ends and persists a game', as
 })
 
 test('scope switch cancels pending busy state and permits a new beta operation', async ({ page }) => {
+  await mockConnectedRealtime(page)
   await page.route('**/src/auth/authConfig.ts*', route => route.fulfill({
     contentType: 'text/javascript',
     body: `export function readAuthConfig() {
@@ -228,6 +240,7 @@ test('scope switch cancels pending busy state and permits a new beta operation',
       ] })
       return
     }
+    if (path.endsWith('/access')) return route.fulfill({ json: { role: 'Owner', allowedOperations: ['CreateGames'] } })
     if (path.endsWith('/profiles') && request.method() === 'GET') {
       await route.fulfill({ json: [] })
       return

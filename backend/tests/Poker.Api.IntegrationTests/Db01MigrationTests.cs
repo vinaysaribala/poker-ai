@@ -3,6 +3,7 @@ using Npgsql;
 using System.Data;
 using MembershipRole = Poker.Domain.Authorization.GroupRole;
 using Poker.Application.Authorization;
+using Poker.Application.Financial;
 using Poker.Domain.Authorization;
 using Poker.Infrastructure.Persistence;
 using Poker.Infrastructure.Persistence.Entities;
@@ -67,7 +68,7 @@ public sealed class Db01MigrationTests : IAsyncLifetime
     {
         await using var db = CreateContext();
 
-        await db.Database.MigrateAsync();
+        await db.Database.MigrateAsync("20261227201604_Auth03LocalInvitations");
         Assert.True(await db.Database.CanConnectAsync());
         Assert.Contains("audit_events", await AppliedTableNamesAsync(db));
         Assert.Contains("financial_entries", await AppliedTableNamesAsync(db));
@@ -76,19 +77,263 @@ public sealed class Db01MigrationTests : IAsyncLifetime
         Assert.Empty(await AppliedTableNamesAsync(db));
     }
 
+    [Theory]
+    [InlineData("20261227201604_Auth03LocalInvitations")]
+    [InlineData("0")]
+    public async Task Auth07DowngradeFailsClosedEvenForAnEmptyDatabase(string target)
+    {
+        await using var db = CreateContext();
+        await db.Database.MigrateAsync("20261229174958_Auth07ProfileClaims");
+
+        var rollback = await Assert.ThrowsAsync<PostgresException>(() => db.Database.MigrateAsync(target));
+        Assert.Equal(PostgresErrorCodes.FeatureNotSupported, rollback.SqlState);
+        Assert.Contains("AUTH-07 downgrade is disabled", rollback.MessageText);
+        Assert.Contains("profile_claims", await AppliedTableNamesAsync(db));
+        Assert.Contains("20261229174958_Auth07ProfileClaims", await db.Database.GetAppliedMigrationsAsync());
+    }
+
     [Fact]
-    public async Task Auth03RollbackRefusesToDiscardInvitationHistory()
+    public async Task Auth07UpgradePreservesLinksAndMembershipWhileBlockingOldClaimsAndWrites()
+    {
+        const string legacy = "20261227201604_Auth03LocalInvitations";
+        await using var db = CreateContext();
+        await db.Database.MigrateAsync(legacy);
+        var owner = await SeedAccountAsync(db);
+        var applicant = await SeedAccountAsync(db);
+        var groupId = Guid.NewGuid();
+        var profileId = Guid.NewGuid();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO poker_groups ("Id", "Name", "CurrencyCode", "TimeZoneId", "IsArchived",
+                "OwnerVersion", "CreatedAt", "PlayerEntryMode", "SettingsVersion")
+            VALUES ({groupId}, 'Synthetic group', 'USD', 'UTC', FALSE, 1, now(), 2, 5);
+            INSERT INTO memberships ("Id", "GroupId", "AccountId", "Role")
+            VALUES ({Guid.NewGuid()}, {groupId}, {owner.Id}, 2);
+            INSERT INTO profiles ("Id", "GroupId", "AccountId", "DisplayName", "Version")
+            VALUES ({profileId}, {groupId}, {owner.Id}, 'Existing player', 3);
+            """);
+
+        var now = DateTimeOffset.UtcNow;
+        InvitationRequestEntity AddLegacyRequest(bool claim, InvitationRequestState state)
+        {
+            var invitation = new InvitationEntity
+            {
+                Id = Guid.NewGuid(),
+                GroupId = groupId,
+                CreatedAt = now,
+                ExpiresAt = now.AddDays(7),
+                ConsumedAt = now,
+                TokenHash = Guid.NewGuid().ToString("N"),
+            };
+            db.Invitations.Add(invitation);
+            var row = new InvitationRequestEntity
+            {
+                Id = Guid.NewGuid(),
+                GroupId = groupId,
+                InvitationId = invitation.Id,
+                AccountId = applicant.Id,
+                ClaimProfile = claim,
+                State = state,
+                ProofHash = "synthetic",
+                ProofExpiresAt = now.AddMinutes(5),
+                ExpiresAt = now.AddDays(14),
+            };
+            db.InvitationRequests.Add(row);
+            return row;
+        }
+
+        var pending = AddLegacyRequest(true, InvitationRequestState.PendingApproval);
+        var unverified = AddLegacyRequest(true, InvitationRequestState.AwaitingEmailProof);
+        var membership = AddLegacyRequest(false, InvitationRequestState.AwaitingEmailProof);
+        var accepted = AddLegacyRequest(true, InvitationRequestState.Accepted);
+        accepted.AccountId = owner.Id;
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        await db.Database.MigrateAsync();
+
+        var group = await db.Groups.SingleAsync();
+        Assert.Equal(PlayerEntryMode.OrganizerOnly, group.PlayerEntryMode);
+        Assert.Equal(6, group.SettingsVersion);
+        var profile = await db.Profiles.SingleAsync();
+        Assert.Equal(owner.Id, profile.AccountId);
+        Assert.Equal(3, profile.Version);
+        Assert.Equal(owner.Id, (await db.Memberships.SingleAsync()).AccountId);
+        var requests = await db.InvitationRequests.AsNoTracking().ToDictionaryAsync(x => x.Id);
+        Assert.Equal(InvitationRequestState.Accepted, requests[accepted.Id].State);
+        Assert.Equal(InvitationRequestState.PendingApproval, requests[pending.Id].State);
+        Assert.Null(requests[unverified.Id].ProofHash);
+        Assert.Null(requests[unverified.Id].ProofExpiresAt);
+        Assert.Equal("synthetic", requests[membership.Id].ProofHash);
+        Assert.Empty(await db.ProfileClaims.ToListAsync());
+
+        var blocked = await Assert.ThrowsAsync<PostgresException>(() =>
+            db.Database.ExecuteSqlInterpolatedAsync(
+                $"UPDATE invitation_requests SET \"State\" = 2 WHERE \"Id\" = {pending.Id}"));
+        Assert.Equal(PostgresErrorCodes.CheckViolation, blocked.SqlState);
+        await db.Database.ExecuteSqlRawAsync("UPDATE poker_groups SET \"PlayerEntryMode\" = 1");
+        await db.Entry(group).ReloadAsync();
+        Assert.Equal(PlayerEntryMode.OrganizerOnly, group.PlayerEntryMode);
+        var rollback = await Assert.ThrowsAsync<PostgresException>(() => db.Database.MigrateAsync(legacy));
+        Assert.Contains("AUTH-07 downgrade is disabled", rollback.MessageText);
+
+        await db.Database.ExecuteSqlRawAsync(
+            "UPDATE invitation_requests SET \"State\" = 3 WHERE \"ClaimProfile\" AND \"State\" IN (0, 1)");
+        var emptyPendingRollback = await Assert.ThrowsAsync<PostgresException>(() => db.Database.MigrateAsync(legacy));
+        Assert.Contains("AUTH-07 downgrade is disabled", emptyPendingRollback.MessageText);
+        Assert.Equal(0, await db.Database.SqlQueryRaw<short>(
+            "SELECT \"PlayerEntryMode\" AS \"Value\" FROM poker_groups").SingleAsync());
+        Assert.Equal(InvitationRequestState.Accepted,
+            (await db.InvitationRequests.SingleAsync(x => x.Id == accepted.Id)).State);
+        Assert.Equal("synthetic", (await db.InvitationRequests.SingleAsync(x => x.Id == membership.Id)).ProofHash);
+        await db.Database.ExecuteSqlRawAsync("UPDATE poker_groups SET \"PlayerEntryMode\" = 1");
+        var laterClaim = AddLegacyRequest(true, InvitationRequestState.PendingApproval);
+        await db.SaveChangesAsync();
+        var laterApproval = await Assert.ThrowsAsync<PostgresException>(() =>
+            db.Database.ExecuteSqlInterpolatedAsync(
+                $"UPDATE invitation_requests SET \"State\" = 2 WHERE \"Id\" = {laterClaim.Id}"));
+        Assert.Equal(PostgresErrorCodes.CheckViolation, laterApproval.SqlState);
+        await db.Entry(group).ReloadAsync();
+        Assert.Equal(PlayerEntryMode.OrganizerOnly, (await db.Groups.SingleAsync()).PlayerEntryMode);
+        Assert.Equal(owner.Id, (await db.Profiles.SingleAsync()).AccountId);
+    }
+
+    [Fact]
+    public async Task Auth07EnforcesOnePendingCaseAndRefusesLossyRollback()
     {
         await using var db = CreateContext();
         await db.Database.MigrateAsync();
         var owner = await SeedAccountAsync(db);
         var group = await SeedGroupAsync(db, owner);
-        Assert.False(group.RequireEmailInvitationApproval);
+        var applicant = await SeedAccountAsync(db);
+        ProfileClaimEntity Pending() => new()
+        {
+            Id = Guid.NewGuid(),
+            GroupId = group.Id,
+            AccountId = applicant.Id,
+            IsChallenge = false,
+            State = "Pending",
+            CreatedAt = DateTimeOffset.UtcNow,
+            ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(10),
+            ProtectedPayload = "synthetic",
+        };
+        var original = Pending();
+        db.ProfileClaims.Add(original);
+        await db.SaveChangesAsync();
+        db.ProfileClaims.Add(Pending());
+        var conflict = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+        Assert.Equal(PostgresErrorCodes.UniqueViolation, Assert.IsType<PostgresException>(conflict.InnerException).SqlState);
+        db.ChangeTracker.Clear();
+        var rollback = await Assert.ThrowsAsync<PostgresException>(() =>
+            db.Database.MigrateAsync("20261227201604_Auth03LocalInvitations"));
+        Assert.Contains("AUTH-07 downgrade is disabled", rollback.MessageText);
+        Assert.Equal(original.Id, (await db.ProfileClaims.SingleAsync()).Id);
+    }
+
+    [Fact]
+    public async Task Auth07ClaimIssuanceUpgradeClassifiesHistoryAndSupportsLegacyWriters()
+    {
+        const string previous = "20261229174958_Auth07ProfileClaims";
+        await using var db = CreateContext();
+        await db.Database.MigrateAsync(previous);
+        var owner = await SeedAccountAsync(db);
+        var group = await SeedGroupAsync(db, owner);
+        var applicant = await SeedAccountAsync(db);
+        var rows = new[]
+        {
+            (Id: Guid.NewGuid(), State: "Challenge", IsChallenge: true),
+            (Id: Guid.NewGuid(), State: "Verified", IsChallenge: true),
+            (Id: Guid.NewGuid(), State: "Locked", IsChallenge: true),
+            (Id: Guid.NewGuid(), State: "Superseded", IsChallenge: true),
+            (Id: Guid.NewGuid(), State: "Revoked", IsChallenge: true),
+            (Id: Guid.NewGuid(), State: "Pending", IsChallenge: false),
+            (Id: Guid.NewGuid(), State: "Superseded", IsChallenge: false),
+            (Id: Guid.NewGuid(), State: "Revoked", IsChallenge: false),
+            (Id: Guid.NewGuid(), State: "Approved", IsChallenge: false),
+            (Id: Guid.NewGuid(), State: "Rejected", IsChallenge: false),
+        };
+        foreach (var row in rows)
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO profile_claims
+                    ("Id", "GroupId", "AccountId", "State", "CreatedAt", "ExpiresAt", "Attempts", "ProtectedPayload")
+                VALUES ({row.Id}, {group.Id}, {applicant.Id}, {row.State}, now(), now(), 0, 'synthetic');
+                """);
+            if (!row.IsChallenge)
+            {
+                var target = row.Id.ToString("N");
+                await db.Database.ExecuteSqlInterpolatedAsync($"""
+                    INSERT INTO audit_events
+                        ("Id", "ActorAccountId", "TargetGroupId", "Operation", "Target", "OccurredAt", "CorrelationId")
+                    VALUES ({Guid.NewGuid()}, {applicant.Id}, {group.Id}, 'profile.claim.requested',
+                        {target}, now(), 'synthetic');
+                    """);
+            }
+        }
+
+        await db.Database.MigrateAsync();
+        var classified = await db.ProfileClaims.AsNoTracking().ToDictionaryAsync(row => row.Id);
+        Assert.All(rows, row => Assert.Equal(row.IsChallenge, classified[row.Id].IsChallenge));
+
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE profile_claims SET "State" = 'Rejected' WHERE "Id" = {rows[5].Id};
+            INSERT INTO profile_claims
+                ("Id", "GroupId", "AccountId", "State", "CreatedAt", "ExpiresAt", "Attempts", "ProtectedPayload")
+            VALUES ({Guid.NewGuid()}, {group.Id}, {applicant.Id}, 'Challenge', now(), now(), 0, 'synthetic'),
+                   ({Guid.NewGuid()}, {group.Id}, {applicant.Id}, 'Pending', now(), now(), 0, 'synthetic');
+            """);
+        Assert.True((await db.ProfileClaims.AsNoTracking().SingleAsync(row => row.State == "Challenge"
+            && row.Id != rows[0].Id)).IsChallenge);
+        Assert.False((await db.ProfileClaims.AsNoTracking().SingleAsync(row => row.State == "Pending")).IsChallenge);
+
+        var immutable = await Assert.ThrowsAsync<PostgresException>(() =>
+            db.Database.ExecuteSqlInterpolatedAsync(
+                $"UPDATE profile_claims SET \"IsChallenge\" = FALSE WHERE \"Id\" = {rows[0].Id}"));
+        Assert.Equal(PostgresErrorCodes.CheckViolation, immutable.SqlState);
+        var rollback = await Assert.ThrowsAsync<PostgresException>(() => db.Database.MigrateAsync(previous));
+        Assert.Contains("AUTH-07 downgrade is disabled", rollback.MessageText);
+        Assert.Equal(rows.Length + 2, await db.ProfileClaims.CountAsync());
+    }
+
+    [Fact]
+    public async Task Auth07ClaimIssuanceUpgradeRejectsMissingDecisionAudit()
+    {
+        await using var db = CreateContext();
+        await db.Database.MigrateAsync("20261229174958_Auth07ProfileClaims");
+        var owner = await SeedAccountAsync(db);
+        var group = await SeedGroupAsync(db, owner);
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO profile_claims
+                ("Id", "GroupId", "AccountId", "State", "CreatedAt", "ExpiresAt", "Attempts", "ProtectedPayload")
+            VALUES ({Guid.NewGuid()}, {group.Id}, {owner.Id}, 'Pending', now(), now(), 0, 'synthetic');
+            """);
+
+        var failure = await Assert.ThrowsAsync<PostgresException>(() => db.Database.MigrateAsync());
+        Assert.Equal(PostgresErrorCodes.CheckViolation, failure.SqlState);
+        Assert.Contains("Cannot classify", failure.MessageText);
+        Assert.DoesNotContain("20261229213519_Auth07ClaimIssuanceKind", await db.Database.GetAppliedMigrationsAsync());
+        Assert.Equal(1, await db.Database.SqlQueryRaw<long>(
+            "SELECT count(*) AS \"Value\" FROM profile_claims").SingleAsync());
+    }
+
+    [Fact]
+    public async Task Auth03RollbackRefusesToDiscardInvitationHistory()
+    {
+        await using var db = CreateContext();
+        await db.Database.MigrateAsync("20261227201604_Auth03LocalInvitations");
+        var owner = await SeedAccountAsync(db);
+        var groupId = Guid.NewGuid();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO poker_groups ("Id", "Name", "CurrencyCode", "TimeZoneId", "IsArchived", "CreatedAt")
+            VALUES ({groupId}, 'Synthetic group', 'USD', 'UTC', FALSE, now());
+            INSERT INTO memberships ("Id", "GroupId", "AccountId", "Role")
+            VALUES ({Guid.NewGuid()}, {groupId}, {owner.Id}, 2);
+            """);
+        Assert.False(await db.Database.SqlQueryRaw<bool>(
+            "SELECT \"RequireEmailInvitationApproval\" AS \"Value\" FROM poker_groups").SingleAsync());
         var invitationId = Guid.NewGuid();
         db.Invitations.Add(new InvitationEntity
         {
             Id = invitationId,
-            GroupId = group.Id,
+            GroupId = groupId,
             TokenHash = new string('A', 64),
             CreatedAt = DateTimeOffset.UtcNow,
             ExpiresAt = DateTimeOffset.UtcNow.AddDays(7),
@@ -100,6 +345,180 @@ public sealed class Db01MigrationTests : IAsyncLifetime
         db.ChangeTracker.Clear();
         Assert.Equal(invitationId, (await db.Invitations.SingleAsync()).Id);
         Assert.Contains("20261227201604_Auth03LocalInvitations", await db.Database.GetAppliedMigrationsAsync());
+    }
+
+    [Fact]
+    public async Task UpgradePreservesLegacyEntriesAndRejectsLegacyKeyReuse()
+    {
+        await using var db = CreateContext();
+        await db.Database.MigrateAsync("20261222181230_Real01Realtime");
+        var (actor, groupId, gameId, participants) = await SeedLegacyGameAsync(db, 1);
+        var entryId = Guid.NewGuid();
+        const string key = "legacy-synthetic-key";
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO financial_entries ("Id", "GameId", "ParticipantId", "EntryType", "MinorUnitAmount",
+                "PointQuantity", "IdempotencyKey", "CorrelationId", "ActorAccountId", "RecordedAt")
+            VALUES ({entryId}, {gameId}, {participants[0]}, 0, 100, 200,
+                {key}, 'synthetic-legacy', {actor.Id}, now());
+            """);
+        await db.Database.MigrateAsync();
+        db.ChangeTracker.Clear();
+        var entry = await db.FinancialEntries.SingleAsync();
+        Assert.Equal(entryId, entry.Id);
+        Assert.Null(entry.FinancialCommandId);
+        Assert.False(entry.HasHalfMinorUnit);
+
+        var scope = new FinancialCommandScope(new ActorIdentity(actor.Issuer, actor.Subject), groupId, gameId,
+            GroupOperation.RecordBuyInsAndReturns, "synthetic-buy-in", key, 1, "synthetic-legacy");
+        await using var commandDb = CreateContext();
+        var result = await new FinancialCommandTransaction(commandDb).ExecuteAsync<object, object>(
+            scope, new { Amount = 100 }, (_, _) => Task.FromResult(true),
+            (_, _, _) => throw new InvalidOperationException("Legacy key must not execute."), CancellationToken.None);
+        Assert.Equal(FinancialCommandStatus.Conflict, result.Status);
+        Assert.Equal(1, await db.FinancialEntries.CountAsync());
+        Assert.Equal(0, await db.FinancialCommands.CountAsync());
+    }
+
+    [Fact]
+    public async Task Exp02MigrationBackfillsExistingSplitsAsCustomMinorUnitSnapshots()
+    {
+        await using var db = CreateContext();
+        await db.Database.MigrateAsync("20261225142046_Exp01ExpenseRecording");
+        var (actor, _, gameId, participants) = await SeedLegacyGameAsync(db, 3);
+        var entryId = Guid.NewGuid();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO financial_entries ("Id", "GameId", "ParticipantId", "EntryType", "MinorUnitAmount",
+                "HasHalfMinorUnit", "PointQuantity", "ExpenseDescription", "IdempotencyKey",
+                "CorrelationId", "ActorAccountId", "RecordedAt")
+            VALUES ({entryId}, {gameId}, {participants[0]}, 2, 100, FALSE, 0,
+                'Synthetic migration expense', 'exp02-migration', 'exp02-migration', {actor.Id}, now());
+            """);
+        foreach (var participantId in participants)
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO expense_contributors ("FinancialEntryId", "ParticipantId", "GameId")
+                VALUES ({entryId}, {participantId}, {gameId});
+                """);
+
+        await db.Database.MigrateAsync();
+        var entry = await db.FinancialEntries.AsNoTracking().SingleAsync(item => item.Id == entryId);
+        Assert.False(entry.UsesGameDefaultContributors);
+        var shares = await db.ExpenseContributors.AsNoTracking()
+            .Where(item => item.FinancialEntryId == entryId)
+            .OrderBy(item => item.Participant.JoinOrder)
+            .Select(item => new { item.ParticipantId, item.ShareMinorUnits })
+            .ToArrayAsync();
+        Assert.Equal(participants, shares.Select(item => item.ParticipantId).ToArray());
+        Assert.Equal(new long[] { 34, 33, 33 }, shares.Select(item => item.ShareMinorUnits).ToArray());
+    }
+
+    [Fact]
+    public async Task PlanningFoundationUpgradePreservesUnclassifiedExistingReturn()
+    {
+        await using var db = CreateContext();
+        await db.Database.MigrateAsync("20261225142046_Exp01ExpenseRecording");
+        var (actor, _, gameId, participants) = await SeedLegacyGameAsync(db, 1, 2);
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO financial_entries ("Id", "GameId", "ParticipantId", "EntryType", "MinorUnitAmount",
+                "HasHalfMinorUnit", "PointQuantity", "IdempotencyKey", "CorrelationId", "ActorAccountId", "RecordedAt")
+            VALUES ({Guid.NewGuid()}, {gameId}, {participants[0]}, 1, 0, FALSE, 350,
+                'foundation-legacy-return', 'foundation-legacy-return', {actor.Id}, now());
+            """);
+        await db.Database.MigrateAsync();
+        var participant = await db.GameParticipants.AsNoTracking().SingleAsync();
+        var entry = await db.FinancialEntries.AsNoTracking().SingleAsync();
+        Assert.Equal(ParticipantLifecycleState.Unknown, participant.LifecycleState);
+        Assert.Null(entry.ReturnPurpose);
+        Assert.Equal(350, entry.PointQuantity);
+        Assert.Equal(FinancialEntryType.Return, entry.EntryType);
+        Assert.Equal(2, await db.Games.Select(game => game.RowVersion).SingleAsync());
+    }
+
+    [Fact]
+    public async Task Txn01DowngradeRejectsDuplicateLegacyKeys()
+    {
+        await using var db = CreateContext();
+        await db.Database.MigrateAsync("20261222202056_Txn01FinancialCommands");
+        var (actor, groupId, gameId, participants) = await SeedLegacyGameAsync(db, 1);
+        var commandId = Guid.NewGuid();
+        const string resultJson = "{}";
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO financial_commands ("Id", "GroupId", "GameId", "ActorAccountId", "IdempotencyKey",
+                "Fingerprint", "ResultJson", "ResultVersion", "CreatedAt")
+            VALUES ({commandId}, {groupId}, {gameId}, {actor.Id}, 'same-key',
+                'synthetic', {resultJson}, 1, now());
+            INSERT INTO financial_entries ("Id", "GameId", "ParticipantId", "EntryType", "MinorUnitAmount",
+                "PointQuantity", "IdempotencyKey", "CorrelationId", "ActorAccountId", "RecordedAt", "FinancialCommandId")
+            VALUES ({Guid.NewGuid()}, {gameId}, {participants[0]}, 0, 100, 200, 'same-key', 'test', {actor.Id}, now(), {commandId}),
+                ({Guid.NewGuid()}, {gameId}, {participants[0]}, 0, 100, 200, 'same-key', 'test', {actor.Id}, now(), {commandId});
+            """);
+        var failure = await Assert.ThrowsAsync<PostgresException>(() =>
+            db.Database.MigrateAsync("20261222181230_Real01Realtime"));
+        Assert.Equal(PostgresErrorCodes.UniqueViolation, failure.SqlState);
+        Assert.Equal(2, await db.Database.SqlQueryRaw<long>(
+            "SELECT count(*) AS \"Value\" FROM financial_entries").SingleAsync());
+    }
+
+    [Fact]
+    public async Task Exp01DowngradeRejectsExpenseHistory()
+    {
+        await using var db = CreateContext();
+        await db.Database.MigrateAsync("20261225142046_Exp01ExpenseRecording");
+        var (actor, _, gameId, participants) = await SeedLegacyGameAsync(db, 1);
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO financial_entries ("Id", "GameId", "ParticipantId", "EntryType", "MinorUnitAmount",
+                "HasHalfMinorUnit", "PointQuantity", "ExpenseDescription", "IdempotencyKey",
+                "CorrelationId", "ActorAccountId", "RecordedAt")
+            VALUES ({Guid.NewGuid()}, {gameId}, {participants[0]}, 2, 100, FALSE, 0,
+                'Synthetic expense', 'expense', 'test', {actor.Id}, now());
+            """);
+        var failure = await Assert.ThrowsAsync<PostgresException>(() =>
+            db.Database.MigrateAsync("20261224132148_Led01BuyIns"));
+        Assert.Contains("Downgrade would discard expense details", failure.MessageText);
+        Assert.Equal(1, await db.Database.SqlQueryRaw<long>(
+            "SELECT count(*) AS \"Value\" FROM financial_entries").SingleAsync());
+    }
+
+    [Fact]
+    public async Task Part01DowngradeRejectsSettlementHistory()
+    {
+        await using var db = CreateContext();
+        await db.Database.MigrateAsync("20261226150932_Part01PlanningFoundation");
+        var (_, _, gameId, participants) = await SeedLegacyGameAsync(db, 2);
+        var proposalId = Guid.NewGuid();
+        var instructionId = Guid.NewGuid();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO settlement_proposals ("Id", "GameId", "SourceGameVersion", "Status")
+            VALUES ({proposalId}, {gameId}, 1, 0);
+            INSERT INTO settlement_instructions ("Id", "ProposalId", "GameId", "PayerParticipantId", "RecipientParticipantId")
+            VALUES ({instructionId}, {proposalId}, {gameId}, {participants[0]}, {participants[1]});
+            INSERT INTO settlement_allocations ("Id", "InstructionId", "GameId", "MinorUnitAmount", "Origin")
+            VALUES ({Guid.NewGuid()}, {instructionId}, {gameId}, 100, 1);
+            """);
+        var failure = await Assert.ThrowsAsync<PostgresException>(() =>
+            db.Database.MigrateAsync("20261225142046_Exp01ExpenseRecording"));
+        Assert.Contains("Downgrade would discard participation, reversal or settlement history", failure.MessageText);
+        Assert.Equal(1, await db.Database.SqlQueryRaw<long>(
+            "SELECT count(*) AS \"Value\" FROM settlement_allocations").SingleAsync());
+    }
+
+    [Fact]
+    public async Task Part01DowngradeRejectsAdjustmentProvenance()
+    {
+        await using var db = CreateContext();
+        await db.Database.MigrateAsync("20261226155133_Part01AdjustmentProvenance");
+        var (actor, _, gameId, participants) = await SeedLegacyGameAsync(db, 1);
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO financial_entries ("Id", "GameId", "ParticipantId", "EntryType", "MinorUnitAmount",
+                "HasHalfMinorUnit", "PointQuantity", "AdjustmentLinkage", "IdempotencyKey",
+                "CorrelationId", "ActorAccountId", "RecordedAt")
+            VALUES ({Guid.NewGuid()}, {gameId}, {participants[0]}, 3, 100, FALSE, 0, 1,
+                'adjustment', 'test', {actor.Id}, now());
+            """);
+        var failure = await Assert.ThrowsAsync<PostgresException>(() =>
+            db.Database.MigrateAsync("20261226150932_Part01PlanningFoundation"));
+        Assert.Contains("Downgrade would discard adjustment provenance", failure.MessageText);
+        Assert.Equal(1, await db.Database.SqlQueryRaw<int>(
+            "SELECT \"AdjustmentLinkage\" AS \"Value\" FROM financial_entries").SingleAsync());
     }
 
     [Fact]
@@ -1647,6 +2066,37 @@ public sealed class Db01MigrationTests : IAsyncLifetime
         db.UserAccounts.Add(account);
         await db.SaveChangesAsync();
         return account;
+    }
+
+    private static async Task<(UserAccountEntity Actor, Guid GroupId, Guid GameId, Guid[] Participants)>
+        SeedLegacyGameAsync(PokerDbContext db, int participantCount, long gameVersion = 1)
+    {
+        var actor = await SeedAccountAsync(db);
+        var groupId = Guid.NewGuid();
+        var gameId = Guid.NewGuid();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO poker_groups ("Id", "Name", "CurrencyCode", "TimeZoneId", "IsArchived", "CreatedAt")
+            VALUES ({groupId}, 'Synthetic group', 'USD', 'UTC', FALSE, now());
+            INSERT INTO memberships ("Id", "GroupId", "AccountId", "Role")
+            VALUES ({Guid.NewGuid()}, {groupId}, {actor.Id}, 2);
+            INSERT INTO games ("Id", "GroupId", "CurrencyCode", "TimeZoneId", "State",
+                "BuyInAmount", "PointsPerBuyIn", "StartedAt", "RowVersion")
+            VALUES ({gameId}, {groupId}, 'USD', 'UTC', 0, 10, 200, now(), {gameVersion});
+            """);
+        var participants = new Guid[participantCount];
+        for (var index = 0; index < participantCount; index++)
+        {
+            var profileId = Guid.NewGuid();
+            participants[index] = Guid.NewGuid();
+            Guid? accountId = index == 0 ? actor.Id : null;
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO profiles ("Id", "GroupId", "AccountId", "DisplayName")
+                VALUES ({profileId}, {groupId}, {accountId}, 'Synthetic participant');
+                INSERT INTO game_participants ("Id", "GameId", "ProfileId", "GroupId", "JoinOrder", "IsHost")
+                VALUES ({participants[index]}, {gameId}, {profileId}, {groupId}, {index + 1}, {index == 0});
+                """);
+        }
+        return (actor, groupId, gameId, participants);
     }
 
     private static async Task<PokerGroupEntity> SeedGroupAsync(

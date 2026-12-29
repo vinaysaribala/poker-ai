@@ -10,12 +10,12 @@ using Poker.Infrastructure.Persistence.Entities;
 
 namespace Poker.Infrastructure.Persistence;
 
-public sealed class InvitationStore(
+public sealed partial class InvitationStore(
     PokerDbContext db,
     IGroupMembershipStore memberships,
     IInvitationProtection protection,
     LocalInvitationOptions options,
-    TimeProvider clock) : IInvitations
+    TimeProvider clock) : IInvitations, IProfileClaims
 {
     public async Task<InvitationResult<InvitationManagement>> ReadAsync(ActorIdentity actor, Guid groupId, CancellationToken ct)
     {
@@ -30,6 +30,7 @@ public sealed class InvitationStore(
             .Select(x => new InvitationSummary(x.Id, x.ExpiresAt, x.ProtectedEmail != null, x.RevokedAt != null, x.ConsumedAt != null))
             .ToArrayAsync(ct);
         var now = clock.GetUtcNow();
+        var isOwner = access.Role == GroupRole.Owner;
         var requests = await (
             from request in db.InvitationRequests.AsNoTracking()
             join invitation in db.Invitations.AsNoTracking() on request.InvitationId equals invitation.Id
@@ -37,6 +38,7 @@ public sealed class InvitationStore(
             from profile in profiles.DefaultIfEmpty()
             where request.GroupId == groupId && request.State == InvitationRequestState.PendingApproval
                 && request.ExpiresAt > now && invitation.RevokedAt == null
+                && (isOwner || !request.ClaimProfile)
             select new InvitationRequestSummary(request.Id, request.AccountId,
                 request.ClaimProfile && profile != null ? profile.DisplayName : null,
                 request.ClaimProfile && profile != null ? profile.Id : (Guid?)null,
@@ -144,7 +146,7 @@ public sealed class InvitationStore(
         var group = await LockGroupAsync(snapshot.GroupId, ct);
         var invitation = await db.Invitations.SingleAsync(x => x.Id == snapshot.Id, ct);
         if (group is null || group.IsArchived || !Active(invitation)) return new(InvitationStatus.NotFound);
-        if (request.ClaimProfile && invitation.ProfileId is null) return new(InvitationStatus.Invalid);
+        if (request.ClaimProfile) return new(InvitationStatus.Unavailable);
         var account = await AccountAsync(actor, true, ct);
         if (account is null || account.DeletedAt is not null) return new(InvitationStatus.Forbidden);
         var existing = await db.InvitationRequests.SingleOrDefaultAsync(
@@ -220,26 +222,19 @@ public sealed class InvitationStore(
         if (denied is not null) return new(denied.Value);
         var acceptance = await db.InvitationRequests.SingleOrDefaultAsync(x => x.Id == requestId && x.GroupId == groupId, ct);
         if (acceptance is null) return new(InvitationStatus.NotFound);
+        if (acceptance.ClaimProfile)
+        {
+            var isOwner = await db.Memberships.AnyAsync(x => x.GroupId == groupId
+                && x.AccountId == account!.Id && x.RevokedAt == null && x.Role == GroupRole.Owner, ct);
+            if (!isOwner) return new(InvitationStatus.Forbidden);
+            if (request.Approve) return new(InvitationStatus.Unavailable);
+        }
         var invitation = await db.Invitations.SingleAsync(x => x.Id == acceptance.InvitationId, ct);
         if (acceptance.State != InvitationRequestState.PendingApproval || acceptance.ExpiresAt <= clock.GetUtcNow()
             || invitation.RevokedAt is not null || group!.RealtimeVersion == long.MaxValue)
             return new(InvitationStatus.Conflict);
         if (!await db.UserAccounts.AnyAsync(x => x.Id == acceptance.AccountId && x.DeletedAt == null, ct))
             return new(InvitationStatus.Conflict);
-        if (request.Approve && acceptance.ClaimProfile)
-        {
-            if (!request.IdentityVerified || request.ProfileId is null || request.ProfileVersion is null)
-                return new(InvitationStatus.Invalid);
-            var profile = await db.Profiles.SingleOrDefaultAsync(
-                x => x.Id == invitation.ProfileId && x.GroupId == groupId, ct);
-            if (profile is null || profile.Id != request.ProfileId || profile.Version != request.ProfileVersion
-                || profile.AccountId is not null || profile.Version == long.MaxValue
-                || await db.Profiles.AnyAsync(x => x.GroupId == groupId && x.AccountId == acceptance.AccountId, ct))
-                return new(InvitationStatus.Conflict);
-            profile.AccountId = acceptance.AccountId;
-            profile.Version++;
-            Audit(account!.Id, groupId, "profile.claim.approved", profile.Id, correlationId);
-        }
         acceptance.State = request.Approve ? InvitationRequestState.Accepted : InvitationRequestState.Rejected;
         if (request.Approve) await GrantMembershipAsync(group!, acceptance.AccountId, ct);
         Audit(account!.Id, groupId, request.Approve ? "invitation.approved" : "invitation.rejected", acceptance.Id, correlationId);
@@ -248,7 +243,7 @@ public sealed class InvitationStore(
         return new(InvitationStatus.Succeeded, new(acceptance.Id, acceptance.State));
     }
 
-    private async Task GrantMembershipAsync(PokerGroupEntity group, Guid accountId, CancellationToken ct)
+    private async Task GrantMembershipAsync(PokerGroupEntity group, Guid accountId, CancellationToken ct, bool profileLinked = false)
     {
         var member = await db.Memberships.SingleOrDefaultAsync(x => x.GroupId == group.Id && x.AccountId == accountId, ct);
         if (member is null)
@@ -265,7 +260,7 @@ public sealed class InvitationStore(
             member.Role = GroupRole.Player;
             member.OrganizerPermissions = null;
         }
-        RealtimeOutboxWriter.TryRecord(db, group, "membership", null, 0);
+        RealtimeOutboxWriter.TryRecord(db, group, "membership", profileLinked ? accountId : null, 0);
     }
 
     private async Task<InvitationStatus?> ManagementDenialAsync(PokerGroupEntity? group, UserAccountEntity? account, CancellationToken ct)

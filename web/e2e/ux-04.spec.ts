@@ -69,6 +69,9 @@ test('game sections preserve drafts, refresh expense reversals and isolate conte
       ] })
       return
     }
+    if (path.endsWith('/access')) return route.fulfill({
+      json: { role: 'Organizer', allowedOperations: ['CreateGames', 'AddPlayersToGames', 'FinalizeSettlements'] },
+    })
     if (path.endsWith('/profiles') && method === 'GET') {
       await route.fulfill({ json: [] })
       return
@@ -310,10 +313,10 @@ test('game sections preserve drafts, refresh expense reversals and isolate conte
     await page.getByRole('textbox', { name: 'Expense description' }).fill('Synthetic pending dinner')
     expenseAccess = 'transient'
     await page.getByRole('button', { name: 'Record expense' }).click()
-    const retryExpense = page.getByRole('button', { name: 'Retry same expense' })
-    await expect(retryExpense).toBeVisible()
-    expect(expenseAttempts).toBe(1)
     await expect(page.getByRole('button', { name: 'Refresh' })).toBeVisible()
+    expect(expenseAttempts).toBe(1)
+    // A pending command is retained, but retry requires fresh write permission.
+    await expect(page.getByRole('button', { name: 'Retry same expense' })).toHaveCount(0)
     expenseAccess = 'not-visible'
     await page.getByRole('button', { name: 'Refresh' }).click()
     if (viewport.width >= 600)
@@ -332,10 +335,15 @@ test('game sections preserve drafts, refresh expense reversals and isolate conte
     await expect(page.locator('#game-panel-expenses')).toBeHidden()
     const retainedRetry = page.locator('#game-panel-expenses button')
       .filter({ hasText: 'Retry same expense' })
-    await expect(retainedRetry).toHaveCount(1)
-    await expect(retainedRetry).toBeHidden()
+    await expect(retainedRetry).toHaveCount(0)
     expect(await page.evaluate(key => localStorage.getItem(key),
       `poker.pending-expense:${JSON.stringify(['synthetic-organizer', alphaId, firstGame.id])}`)).toBeTruthy()
+
+    expenseAccess = 'available'
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    await selectSection('Expenses', viewport.width)
+    await expect(page.getByRole('button', { name: 'Retry same expense' })).toBeVisible()
+    expect(expenseAttempts).toBe(1)
 
     actor = 'another-synthetic-organizer'
     await page.reload({ waitUntil: 'domcontentloaded' })

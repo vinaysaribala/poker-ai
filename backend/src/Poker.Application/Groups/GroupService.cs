@@ -66,8 +66,8 @@ public sealed class GroupService(IGroupStore store) : IGroupService
             errors["defaultBuyInAmount"] = ["Enter an amount from 0.01 to 100000 with at most two decimal places."];
         if (input.DefaultPointsPerBuyIn is not long points || points <= 0 || points > 1000000 || points % 2 != 0)
             errors["defaultPointsPerBuyIn"] = ["Enter a positive even number no greater than 1000000."];
-        if (input.PlayerEntryMode is not PlayerEntryMode mode || !Enum.IsDefined(mode))
-            errors["playerEntryMode"] = ["Select a valid player entry mode."];
+        if (input.PlayerEntryMode != PlayerEntryMode.OrganizerOnly)
+            errors["playerEntryMode"] = ["Player game entries are not supported; use OrganizerOnly."];
         return errors;
     }
 }

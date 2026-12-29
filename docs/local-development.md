@@ -32,13 +32,11 @@ AUTH-03 is incomplete and its invitation routes return 503 by default. This is a
 local synthetic test slice, not a production invitation provider or account-linking
 feature. Production cannot enable it with a configuration setting.
 
-Before running this branch's API against a database, review the
-`20261227201604_Auth03LocalInvitations` migration, back up the intended synthetic
-application database and obtain explicit approval to apply it. Starting/debugging
-the application does not apply migrations. On 2026-12-27, the migration was
-applied to the local `poker_ai` application database at the user's request.
-Other databases must be checked separately. Downgrade refuses to discard
-invitation history.
+Before starting the updated API, back up the intended synthetic database,
+stop older processes and review migration `20261229174958_Auth07ProfileClaims`.
+Apply only with explicit approval. Debugging does not upgrade the database.
+The earlier AUTH-03 migration was applied locally on 2026-12-27. See the
+[rollback restrictions](database-design.md#auth-07-local-upgrade).
 
 After the schema is current, opt in only for the local Development API by setting
 `Invitations__EnableLocalCapture=true` in the debugger's ignored `.env.local`
@@ -50,8 +48,7 @@ Remove the setting and restart to disable capture.
    The owner, or an organizer explicitly delegated `ManageMembers`, can create
    and revoke invitations. Only the owner changes email-approval policy.
 2. Leave email empty for a single-use shareable link, or use an address such as
-   `player@example.invalid`. Real email domains are rejected. An optional
-   accountless profile is an offer to claim, not an automatic history link.
+   `player@example.invalid`. Real email domains are rejected. Invitations grant membership only.
 3. In the recipient's signed-in session, open the link or visit `/invitations`
    and paste the secret. Opening the page never redeems it automatically.
    Link fragments are removed from browser history after capture into form memory;
@@ -66,12 +63,8 @@ Remove the setting and restart to disable capture.
    invitation queues a separate `purpose: email-proof` message. Use its
    `referenceId` and token in the verification form using the same account that
    accepted. The initial invitation token is not the email proof.
-5. Link requests, profile claims and email requests subject to approval appear in
-   the manager's pending list. Refresh explicitly. Profile claims require both
-   the recipient's explicit request and the manager's identity-verification
-   confirmation of the displayed profile ID and version. If the profile changes,
-   refresh and verify it again. Approved membership alone never grants another profile's history.
-   Open Groups again after approval to refresh access.
+5. Refresh pending membership requests as a manager. Only the owner can
+   reject an old profile claim. For linking use the separate procedure below.
 
 Invitations expire in seven days; pending requests in 14 days. The local mailbox
 challenge expires in 15 minutes. There is no resend workflow: give the manager
@@ -81,7 +74,34 @@ accepts it and uses its new proof. A revoked invitation and its old proof remain
 unusable. All invitation endpoints share a
 20-request-per-actor-per-minute limit; creation is additionally bounded to
 20/group/hour and an addressed invitation to 20 account-bound challenges.
-These are local technical limits, not verified production provider controls.
+
+### AUTH-07 synthetic profile claims
+
+Use the same Development capture switch and mailbox. No message leaves the machine.
+The claim-rate fix requires the forward migration
+`20261229213519_Auth07ClaimIssuanceKind`. Apply it to the application database
+only with separate approval and run the updated API binary; older API binaries
+do not enforce the corrected challenge limit.
+
+1. As owner open Groups, choose the group and manage profile claims. Save an
+   existing profile's synthetic email (ending in `.invalid`), mobile number
+   (`+12025550100` through `+12025550199`), or both. Saving replaces both
+   contacts. Leave both blank to clear. Generate a group code and share it
+   privately. Rotating it invalidates outstanding challenges and decisions.
+2. As a different signed-in user open Groups even without a membership.
+   Choose Claim a profile, enter the group code and one matching contact.
+   Read the local mailbox JSON with purpose `ProfileClaim` and matching
+   reference ID. Use the token only in that account's verification form.
+   A valid proof returns the same receipt even without a matching profile.
+3. As owner refresh requests. Verify the applicant privately, resolve shared
+   contacts by selecting the correct profile and explicitly confirm approval,
+   or decline. Reopen Groups as the applicant. Verify read-only access to
+   all participants in a shared game and no access to unrelated games.
+
+The local challenge and owner decision share a ten-minute deadline. Request
+a fresh challenge if it expires or a contact changes. Five failed attempts
+lock a proof. Six challenges per account per ten minutes are allowed.
+Keep captured files private and remove synthetic test messages after use.
 
 The worker retries capture failures with a one-minute increasing backoff capped
 at 60 minutes. A captured message is not an externally delivered email. Delete only

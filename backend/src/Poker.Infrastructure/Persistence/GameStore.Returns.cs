@@ -35,15 +35,13 @@ public sealed partial class GameStore : IReturns
             true,
             access.IsArchived) == GroupAccessDecision.Allowed;
 
-        var canReadAll = Allowed(GroupOperation.ReadGroupData);
+        if (!await CanReadGameAsync(access, gameId, cancellationToken))
+            return null;
         var participants = await db.GameParticipants.AsNoTracking()
-            .Where(item => item.GameId == gameId
-                && (canReadAll || item.Profile.AccountId == access.AccountId))
+            .Where(item => item.GameId == gameId)
             .OrderBy(item => item.JoinOrder)
             .Select(item => new { item.Id, item.JoinOrder })
             .ToArrayAsync(cancellationToken);
-        if (!canReadAll && participants.Length == 0)
-            return null;
 
         var participantIds = participants.Select(item => item.Id).ToArray();
         var reversedIds = await db.FinancialReversals.AsNoTracking()

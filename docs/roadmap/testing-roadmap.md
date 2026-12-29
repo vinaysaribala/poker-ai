@@ -48,6 +48,7 @@ Each backlog card identifies its acceptance ID (AC-*) and task-level test ID (TC
 | TC-UX-01–03 | Responsive UI, accessibility, financial input precision | Supported browsers; keyboard/focus; errors are actionable; client never becomes authority. |
 | TC-DB-01 / TC-API-01 | Schema, migrations, constraints and API contract | Empty DB migration succeeds; invalid values fail atomically; generated contract stays aligned. |
 | TC-AUTH-01–05 / TC-REAL-01 | OIDC, role matrix, IDOR, invitation tokens, realtime | Only authorized actor sees/mutates group data; revocation and reconnect converge safely. |
+| TC-AUTH-07 | Synthetic contact proof, owner claims, participating-game access and realtime | Matching proof and Owner approval are both required; all implemented game reads are scoped, Player writes are denied, upgrades preserve history and revocation converges safely. |
 | TC-GRP-01 / TC-GAME-01 | Settings and immediate game state transitions | Valid settings/defaults; invalid lifecycle actions rejected; history stable after edits. |
 | TC-LED-01–03 / TC-EXP-01–02 / TC-PART-01 | Financial ledger, exact conversions, expense rules, reversals | Exact totals, correct payer/remainder semantics, idempotent audited reversals. |
 | TC-ADJ-01–03 / TC-SET-01–05 | Corrections and all settlement modes | Server-calculated, authorized, reconciled, version-bound and explicitly confirmed. |

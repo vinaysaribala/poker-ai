@@ -12,8 +12,11 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.IdentityModel.Tokens;
 using Npgsql;
+using Poker.Api.Realtime;
 using Poker.Application.Authorization;
 using Poker.Application.Games;
 using Poker.Domain.Authorization;
@@ -154,6 +157,204 @@ public sealed class RealtimeApiTests : IAsyncLifetime
         {
             command.CommandText = $"DROP DATABASE IF EXISTS \"{_databaseName}\"";
             await command.ExecuteNonQueryAsync();
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PlayerGroupStreamFiltersOtherGamesAndEvictsOnParticipationLoss(bool selectGame)
+    {
+        Assert.NotNull(_factory);
+        var participantId = Guid.NewGuid();
+        var unrelated = Guid.NewGuid();
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PokerDbContext>();
+            var profile = new ProfileEntity
+            {
+                Id = Guid.NewGuid(),
+                GroupId = _groupId,
+                AccountId = _playerAccountId,
+                DisplayName = "Synthetic player",
+                Version = 1,
+            };
+            db.AddRange(profile, new GameParticipantEntity
+            {
+                Id = participantId,
+                GroupId = _groupId,
+                GameId = _gameId,
+                ProfileId = profile.Id,
+                JoinOrder = 1,
+            }, new GameEntity
+            {
+                Id = unrelated,
+                GroupId = _groupId,
+                BuyInAmount = 10m,
+                PointsPerBuyIn = 200,
+                StartedAt = DateTimeOffset.UtcNow,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var coordinator = _factory.Services.GetRequiredService<IRealtimeSubscriptionCoordinator>();
+        Task Publish(string kind, Guid? id) => coordinator.PublishAsync(
+            new RealtimeResourceChanged(Guid.NewGuid(), _groupId, kind, id, 42, 1), CancellationToken.None);
+        await using var player = CreateHubConnection(PlayerSubject);
+        var changes = new ConcurrentQueue<RealtimeResourceChanged>();
+        var evictions = new ConcurrentQueue<Guid>();
+        player.On<RealtimeResourceChanged>("GroupChanged", changes.Enqueue);
+        player.On<RealtimeResourceChanged>("GameChanged", changes.Enqueue);
+        player.On<RealtimeRevocationPayload>("AccessChanged", change => evictions.Enqueue(change.GroupId));
+        await player.StartAsync();
+        Assert.True(await player.InvokeAsync<bool>("SubscribeGroup", _groupId));
+        Assert.False(await player.InvokeAsync<bool>("SubscribeGame", _groupId, unrelated));
+        if (selectGame)
+            Assert.True(await player.InvokeAsync<bool>("SubscribeGame", _groupId, _gameId));
+
+        await Publish("game", unrelated);
+        await Publish("membership", Guid.NewGuid());
+        await Publish("group", null);
+        await Publish("game", _gameId);
+        await WaitUntilAsync(() => changes.Count >= (selectGame ? 2 : 1));
+        Assert.All(changes, change =>
+        {
+            Assert.Equal(_gameId, change.ResourceId);
+            Assert.Equal(0, change.GroupVersion);
+        });
+        changes.Clear();
+        using var client = _factory.CreateClient();
+        using var remove = AuthenticatedRequest(HttpMethod.Delete,
+            $"/api/v1/groups/{_groupId}/games/{_gameId}/participants/{participantId}?expectedVersion=1", OwnerSubject);
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(remove)).StatusCode);
+        // Even a delayed pre-removal event must be checked against the new roster.
+        await Publish("game", _gameId);
+        await WaitUntilAsync(() => evictions.Contains(_groupId));
+        Assert.Empty(changes);
+        await WaitForOutboxToDrainAsync();
+        await player.StopAsync();
+        await player.StartAsync();
+        Assert.True(await player.InvokeAsync<bool>("SubscribeGroup", _groupId));
+        Assert.False(await player.InvokeAsync<bool>("SubscribeGame", _groupId, _gameId));
+        await Publish("game", _gameId);
+        evictions.Clear();
+        await Publish("membership", _playerAccountId);
+        await WaitUntilAsync(() => evictions.Contains(_groupId));
+        Assert.Empty(changes);
+    }
+
+    [Fact]
+    public async Task DelayedParticipationEventsInvalidateCachedGameWithoutRevealingItToOtherPlayers()
+    {
+        Assert.NotNull(_factory);
+        var profileId = Guid.NewGuid();
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PokerDbContext>();
+            var observer = CreateAccount("real01-observer");
+            db.AddRange(observer, CreateMembership(_groupId, observer.Id, GroupRole.Player),
+                new ProfileEntity
+                {
+                    Id = profileId, GroupId = _groupId, AccountId = _playerAccountId,
+                    DisplayName = "Synthetic player",
+                });
+            await db.SaveChangesAsync();
+        }
+
+        await using var player = CreateHubConnection(PlayerSubject);
+        await using var observerConnection = CreateHubConnection("real01-observer");
+        var playerEvictions = new ConcurrentQueue<Guid>();
+        var observerEvents = new ConcurrentQueue<string>();
+        player.On<RealtimeRevocationPayload>("AccessChanged", change => playerEvictions.Enqueue(change.GroupId));
+        observerConnection.On<RealtimeRevocationPayload>("AccessChanged", _ => observerEvents.Enqueue("access"));
+        observerConnection.On<RealtimeResourceChanged>("GroupChanged", _ => observerEvents.Enqueue("group"));
+        await player.StartAsync();
+        await observerConnection.StartAsync();
+        Assert.True(await player.InvokeAsync<bool>("SubscribeGroup", _groupId));
+        Assert.True(await observerConnection.InvokeAsync<bool>("SubscribeGroup", _groupId));
+
+        using var client = _factory.CreateClient();
+        var coordinator = _factory.Services.GetRequiredService<IRealtimeSubscriptionCoordinator>();
+        var result = await coordinator.ExecuteParticipantRemovalAsync(async ct =>
+        {
+            await using var scope = _factory.Services.CreateAsyncScope();
+            var service = scope.ServiceProvider.GetRequiredService<IGameService>();
+            var actor = new ActorIdentity(Issuer, OwnerSubject);
+            var added = await service.AddParticipantAsync(actor, _groupId, _gameId, profileId, false, 1, "test", ct);
+            Assert.Equal(GameCommandStatus.Succeeded, added.Status);
+            var game = Assert.IsType<GameView>(added.Value);
+            var participantId = Assert.Single(game.Participants).Id;
+            using var read = AuthenticatedRequest(
+                HttpMethod.Get, $"/api/v1/groups/{_groupId}/games/{_gameId}", PlayerSubject);
+            Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(read, ct)).StatusCode);
+            return await service.RemoveParticipantAsync(actor, _groupId, _gameId, participantId, game.RowVersion, "test", ct);
+        }, CancellationToken.None);
+        Assert.Equal(GameCommandStatus.Succeeded, result.Status);
+        await WaitUntilAsync(() => playerEvictions.Contains(_groupId));
+        Assert.Empty(observerEvents);
+        using var reread = AuthenticatedRequest(
+            HttpMethod.Get, $"/api/v1/groups/{_groupId}/games/{_gameId}", PlayerSubject);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.SendAsync(reread)).StatusCode);
+    }
+
+    [Fact]
+    public async Task TargetedOutboxRetainsFailedInvalidationAndRetriesIt()
+    {
+        Assert.NotNull(_factory);
+        var originalDispatcher = _factory.Services.GetServices<IHostedService>()
+            .OfType<RealtimeOutboxDispatcher>().Single();
+        await originalDispatcher.StopAsync(CancellationToken.None);
+        using var services = new ServiceCollection()
+            .AddDbContext<PokerDbContext>(options => options.UseNpgsql(_testConnectionString))
+            .BuildServiceProvider();
+        var clients = new RealtimeSubscriptionCoordinatorTests.TestHubClients { FailAccessChanges = true };
+        var coordinator = new RealtimeSubscriptionCoordinator(
+            new RealtimeSubscriptionCoordinatorTests.TestHubContext(
+                clients, new RealtimeSubscriptionCoordinatorTests.TestGroupManager()),
+            new RealtimeSubscriptionCoordinatorTests.PlayerAccess(_gameId),
+            NullLogger<RealtimeSubscriptionCoordinator>.Instance);
+        Assert.True(await coordinator.SubscribeGroupAsync(
+            "player", _groupId, _ => Task.FromResult<Guid?>(_playerAccountId),
+            () => throw new InvalidOperationException("Synthetic abort failure."), CancellationToken.None));
+
+        var eventId = Guid.NewGuid();
+        await using (var scope = services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PokerDbContext>();
+            db.RealtimeOutbox.Add(new RealtimeOutboxEntity
+            {
+                Id = eventId, GroupId = _groupId, ResourceType = "membership",
+                ResourceId = _playerAccountId, GroupVersion = 1, CreatedAt = DateTimeOffset.UtcNow,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        using var dispatcher = new RealtimeOutboxDispatcher(
+            services.GetRequiredService<IServiceScopeFactory>(),
+            coordinator,
+            NullLogger<RealtimeOutboxDispatcher>.Instance);
+        await dispatcher.StartAsync(CancellationToken.None);
+        try
+        {
+            await WaitUntilAsync(() => clients.AccessChangeAttempts > 0);
+            await using (var scope = services.CreateAsyncScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<PokerDbContext>();
+                Assert.True(await db.RealtimeOutbox.AnyAsync(item => item.Id == eventId));
+            }
+            Assert.Empty(clients.Messages);
+            clients.FailAccessChanges = false;
+            await WaitUntilAsync(async () =>
+            {
+                await using var scope = services.CreateAsyncScope();
+                var db = scope.ServiceProvider.GetRequiredService<PokerDbContext>();
+                return !await db.RealtimeOutbox.AnyAsync(item => item.Id == eventId);
+            });
+            Assert.Equal(("player", "AccessChanged"), Assert.Single(clients.Messages));
+        }
+        finally
+        {
+            await dispatcher.StopAsync(CancellationToken.None);
         }
     }
 

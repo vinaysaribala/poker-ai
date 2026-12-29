@@ -9,6 +9,7 @@ import { readAuthConfig } from '../auth/authConfig'
 import { theme } from '../theme'
 import InvitationsPage, { InvitationAcceptanceForm } from './Invitations'
 import { InvitationManager } from './InvitationManager'
+import { ClaimManager, ClaimProfile } from './ProfileClaims'
 
 vi.mock('../auth/authClient', () => ({ getAuthSession: vi.fn() }))
 vi.mock('../auth/authConfig', () => ({ readAuthConfig: vi.fn() }))
@@ -41,6 +42,70 @@ beforeEach(() => {
     valid: true,
     config: { clientId: 'synthetic', tenantId: 'synthetic', authority: 'https://example.invalid',
       redirectUri: 'http://localhost:5173/auth/callback', apiScope: 'api://synthetic/access' },
+  })
+})
+
+describe('profile claims', () => {
+  it('submits email proof only for the current challenge and does not reveal matching profiles', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(json({ requestId: 'claim-1' }))
+      .mockResolvedValueOnce(json(false))
+      .mockResolvedValueOnce(json(true))
+    vi.stubGlobal('fetch', fetchMock)
+    const user = userEvent.setup()
+    show(<ClaimProfile session={session()} />)
+    await user.click(screen.getByRole('button', { name: 'Claim a profile' }))
+    await user.click(screen.getByLabelText(/^Group claim code/))
+    await user.paste('synthetic-code')
+    await user.click(screen.getByLabelText(/^Profile email or mobile/))
+    await user.paste('test@example.invalid')
+    await user.click(screen.getByRole('button', { name: 'Get verification code' }))
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ code: 'synthetic-code', contact: 'test@example.invalid' })
+    const proof = await screen.findByLabelText(/^Claim proof token/)
+    await user.click(proof)
+    await user.paste('bad-proof')
+    await user.click(screen.getByRole('button', { name: 'Verify and request access' }))
+    expect(await screen.findByText(/Proof invalid or expired/)).toBeVisible()
+    expect(proof).toHaveValue('')
+    await user.click(proof)
+    await user.paste('synthetic-proof')
+    await user.click(screen.getByRole('button', { name: 'Verify and request access' }))
+    expect(await screen.findByText(/If a profile matches/)).toBeVisible()
+    expect(JSON.parse(fetchMock.mock.calls[2][1].body)).toEqual({ requestId: 'claim-1', token: 'synthetic-proof' })
+    expect(screen.queryByLabelText(/^Claim proof token/)).not.toBeInTheDocument()
+  })
+
+  it('requires an explicit candidate and fresh confirmation after selection changes', async () => {
+    const candidates = ['a', 'b'].map((profileId, index) => ({ profileId, displayName: 'Same name', version: 1 + index }))
+    const pending = { requestId: 'claim-2', accountId: 'account', candidates, expiresAt: '2027-01-01T00:00:00Z' }
+    const fetchMock = vi.fn(async (path: string, init?: RequestInit) => {
+      if (path.endsWith('/profiles')) return json([])
+      if (init?.method === 'POST') return json({}, 409)
+      return json({ code: 'synthetic', requests: [pending] })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const user = userEvent.setup()
+    show(<ClaimManager session={session()} groupId="group" profiles={[]} onRefresh={vi.fn()} />)
+    await user.click(screen.getByRole('button', { name: 'Manage profile claims' }))
+    const approve = await screen.findByRole('button', { name: 'Approve profile claim' })
+    const confirmation = screen.getByLabelText(/I confirmed the applicant/)
+    expect(approve).toBeDisabled()
+    expect(confirmation).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Replace group code' })).toBeDisabled()
+    for (const name of ['Same name (a)', 'Same name (b)']) {
+      await user.click(screen.getByLabelText('Matching profile'))
+      await user.click(screen.getByRole('option', { name }))
+      expect(confirmation).not.toBeChecked()
+      expect(approve).toBeDisabled()
+      await user.click(confirmation)
+    }
+    await user.click(approve)
+    const call = fetchMock.mock.calls.find(([path]) => path.endsWith('/claims/requests/claim-2/decision'))!
+    expect(JSON.parse(String(call[1]?.body))).toEqual({
+      approve: true, profileId: 'b', profileVersion: 2, confirmIdentity: true,
+    })
+    expect(await screen.findByText(/claim or profile changed/)).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Approve profile claim' })).not.toBeInTheDocument()
   })
 })
 
@@ -99,55 +164,41 @@ describe('local invitations', () => {
     expect(screen.getByLabelText(/^Email verification request ID/)).toHaveValue('')
   })
 
-  it('requires explicit manager identity verification before approving a profile claim', async () => {
+  it('does not let organizers decide legacy profile claims', async () => {
     const fetchMock = vi.fn(async (_path: string, init?: RequestInit) =>
       init?.method === 'POST'
         ? json({ requestId: 'claim-id', state: 'Accepted' })
         : json(management))
     vi.stubGlobal('fetch', fetchMock)
-    const user = userEvent.setup()
     show(<InvitationManager session={session()} groupId="group-id" profiles={[]} isOwner={false}
       settingsVersion={1} onPolicyUpdated={vi.fn()} />)
     const approve = await screen.findByRole('button', { name: 'Approve request' })
     expect(approve).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Reject request' })).toBeDisabled()
     expect(screen.queryByLabelText('Require approval for email membership')).not.toBeInTheDocument()
-    await user.click(screen.getByLabelText('I verified the identity for Synthetic Player'))
-    await user.click(approve)
-    await waitFor(() => expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(true))
-    const call = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')!
-    expect(call[0]).toBe('/api/v1/groups/group-id/invitations/requests/claim-id/decision')
-    expect(JSON.parse(String(call[1]?.body))).toEqual({
-      approve: true, identityVerified: true, profileId: 'profile-id', profileVersion: 1,
-    })
+    expect(screen.getByText(/Invitations grant membership only/)).toBeVisible()
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false)
   })
 
-  it('distinguishes duplicate profiles and clears verification when a reviewed profile changes', async () => {
-    let current = management
-    vi.stubGlobal('fetch', vi.fn(async () => json(current)))
+  it('lets owners reject pending legacy claims while retaining membership-only invitations', async () => {
+    const fetchMock = vi.fn(async (_path: string, init?: RequestInit) =>
+      init?.method === 'POST' ? json({ requestId: 'claim-id', state: 'Rejected' }) : json(management))
+    vi.stubGlobal('fetch', fetchMock)
     const user = userEvent.setup()
-    show(<InvitationManager session={session()} groupId="group-id" isOwner={false} settingsVersion={1}
+    show(<InvitationManager session={session()} groupId="group-id" isOwner settingsVersion={1}
       onPolicyUpdated={vi.fn()} profiles={[
         { id: 'profile-id', displayName: 'Synthetic Player', isAccountless: true, version: 1 },
         { id: 'second-profile', displayName: 'Synthetic Player', isAccountless: true, version: 1 },
       ]} />)
-    const picker = await screen.findByLabelText('Optional profile claim')
-    expect(picker).toHaveTextContent('Membership only')
-    await user.click(picker)
-    expect(screen.getByRole('option', { name: 'Synthetic Player (profile-id)' })).toBeVisible()
-    expect(screen.getByRole('option', { name: 'Synthetic Player (second-profile)' })).toBeVisible()
-    await user.click(screen.getByRole('option', { name: 'Synthetic Player (profile-id)' }))
-    expect(picker).toHaveTextContent('Synthetic Player (profile-id)')
-    await user.click(picker)
-    await user.click(screen.getByRole('option', { name: 'Membership only' }))
-    expect(picker).toHaveTextContent('Membership only')
-    await user.click(screen.getByLabelText('I verified the identity for Synthetic Player'))
-    expect(screen.getByRole('button', { name: 'Approve request' })).toBeEnabled()
-    current = { ...management, requests: [{ ...management.requests[0], profileName: 'Renamed Player', profileVersion: 2 }] }
-    await user.click(screen.getByRole('button', { name: 'Refresh invitations' }))
-    const confirmation = await screen.findByLabelText('I verified the identity for Renamed Player')
-    expect(confirmation).not.toBeChecked()
-    expect(screen.getByText('Claim profile: Renamed Player (profile-id, version 2)')).toBeVisible()
+    expect(await screen.findByText('Claim profile: Synthetic Player (profile-id, version 1)')).toBeVisible()
     expect(screen.getByRole('button', { name: 'Approve request' })).toBeDisabled()
+    expect(screen.queryByLabelText('Optional profile claim')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Reject request' }))
+    await waitFor(() => expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(true))
+    const call = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')!
+    expect(JSON.parse(String(call[1]?.body))).toEqual({
+      approve: false, identityVerified: false, profileId: null, profileVersion: null,
+    })
   })
 
   it('guides expired proof recovery without asking for secrets', () => {

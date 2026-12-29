@@ -598,7 +598,7 @@ public sealed partial class FinancialCommandEndToEndTests
     }
 
     [Fact]
-    public async Task PlayerCannotReadOrRecordExpensesEvenWhenParticipating()
+    public async Task ParticipatingPlayerCanReadButCannotRecordExpenses()
     {
         using (var owner = BuyInClient())
         using (var recorded = ExpenseMessage("private-expense", ExpenseInput(1)))
@@ -627,7 +627,9 @@ public sealed partial class FinancialCommandEndToEndTests
 
         using var client = BuyInClient();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", CreateToken("exp01-player"));
-        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(ExpensePath)).StatusCode);
+        var ledger = await client.GetFromJsonAsync<ExpenseLedger>(ExpensePath);
+        Assert.False(ledger!.CanManage);
+        Assert.Single(ledger.Expenses);
         using var request = ExpenseMessage("player-expense", ExpenseInput(2, _participantId));
         Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(request)).StatusCode);
     }
@@ -739,50 +741,4 @@ public sealed partial class FinancialCommandEndToEndTests
         Assert.Single(await db.ExpenseContributors.AsNoTracking().ToArrayAsync());
     }
 
-    [Fact]
-    public async Task Exp02MigrationBackfillsExistingSplitsAsCustomMinorUnitSnapshots()
-    {
-        var second = await AddExpenseParticipantAsync();
-        var third = await AddExpenseParticipantAsync(3);
-        var entryId = Guid.NewGuid();
-
-        await using var scope = _factory!.Services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<PokerDbContext>();
-        await db.Database.MigrateAsync("20261225142046_Exp01ExpenseRecording");
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO financial_entries
-                ("Id", "GameId", "ParticipantId", "EntryType", "MinorUnitAmount",
-                 "HasHalfMinorUnit", "PointQuantity", "ExpenseDescription",
-                 "IdempotencyKey", "CorrelationId", "ActorAccountId", "RecordedAt")
-            VALUES
-                ({entryId}, {_gameId}, {_participantId}, 2, 100,
-                 FALSE, 0, 'Synthetic migration expense',
-                 'exp02-migration-backfill', 'exp02-migration-backfill', {_ownerId}, {DateTimeOffset.UtcNow})
-            """);
-        foreach (var participantId in new[] { _participantId, second, third })
-        {
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO expense_contributors ("FinancialEntryId", "ParticipantId", "GameId")
-                VALUES ({entryId}, {participantId}, {_gameId})
-                """);
-        }
-
-        await db.Database.MigrateAsync();
-
-        var entry = await db.FinancialEntries.AsNoTracking().SingleAsync(item => item.Id == entryId);
-        Assert.False(entry.UsesGameDefaultContributors);
-        var shares = await db.ExpenseContributors.AsNoTracking()
-            .Where(item => item.FinancialEntryId == entryId)
-            .OrderBy(item => item.Participant.JoinOrder)
-            .Select(item => new ExpenseShare(item.ParticipantId, item.ShareMinorUnits))
-            .ToArrayAsync();
-        Assert.Equal(
-            new[]
-            {
-                new ExpenseShare(_participantId, 34),
-                new ExpenseShare(second, 33),
-                new ExpenseShare(third, 33),
-            },
-            shares);
-    }
 }

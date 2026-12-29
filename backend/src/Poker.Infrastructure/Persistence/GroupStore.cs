@@ -149,7 +149,7 @@ public sealed class GroupStore(PokerDbContext db, IGroupMembershipStore membersh
             db,
             group,
             "group",
-            group.Id,
+            resourceId: null,
             profile.Version))
         {
             return new(GroupCommandStatus.Conflict);

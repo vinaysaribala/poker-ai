@@ -808,6 +808,22 @@ public sealed class GroupAuthorizationApiTests : IAsyncLifetime
         Assert.True(errors.TryGetProperty("defaultBuyInAmount", out _));
         Assert.True(errors.TryGetProperty("defaultPointsPerBuyIn", out _));
 
+        foreach (var legacyMode in new[] { "Direct", "ApprovalRequired" })
+        {
+            using var legacy = JsonRequest(HttpMethod.Put, path, OwnerSubject,
+                new
+                {
+                    name = "Synthetic",
+                    currencyCode = "USD",
+                    timeZoneId = "UTC",
+                    defaultBuyInAmount = 10m,
+                    defaultPointsPerBuyIn = 200,
+                    playerEntryMode = legacyMode,
+                    expectedVersion = 1,
+                });
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.SendAsync(legacy)).StatusCode);
+        }
+
         using var missingAmount = JsonRequest(HttpMethod.Put, path, OwnerSubject,
             new
             {

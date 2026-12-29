@@ -229,7 +229,7 @@ export function ReversalsPanel({ game, session, onGame, onExpenseReversed, onAva
         <Button variant="outlined" disabled={saving || refreshing || loadingError || ledger.version !== game.rowVersion}
           onClick={reverse}>Reverse entry</Button>
       </>}
-      {pending && <Alert severity="warning" action={<Button onClick={() => submit(pending)}>Retry same reversal</Button>}>
+      {pending && ledger?.canReverse && <Alert severity="warning" action={<Button onClick={() => submit(pending)}>Retry same reversal</Button>}>
         The reversal may have been saved. Retry with the same key to confirm.
       </Alert>}
       {error && <Alert severity="error">{error}</Alert>}

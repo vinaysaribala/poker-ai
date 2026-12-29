@@ -17,6 +17,7 @@ const groups = [
   { id: 'group-a', name: 'Alpha', settingsVersion: 1 },
   { id: 'group-b', name: 'Beta', settingsVersion: 1 },
 ]
+const organizer = { role: 'Organizer', allowedOperations: ['CreateGames', 'AddPlayersToGames', 'FinalizeSettlements'] }
 const game = {
   id: 'game-1', groupId: 'group-a', currencyCode: 'USD', timeZoneId: 'UTC',
   buyInAmount: 10, pointsPerBuyIn: 200, state: 'Active',
@@ -71,6 +72,7 @@ describe('immediate game realtime races', () => {
     const currentGame = { ...game, participants: [person] }
     const writeRequests: string[] = []
     const fetchMock = vi.fn(async (path: string, init?: RequestInit) => {
+      if (path.endsWith('/access')) return jsonResponse(organizer)
       if (init?.method && init.method !== 'GET') writeRequests.push(init.method)
       if (path.endsWith('/groups/')) return jsonResponse(groups)
       if (path.endsWith('/games')) return jsonResponse([currentGame])
@@ -123,18 +125,21 @@ describe('immediate game realtime races', () => {
     expect(writeRequests).toEqual([])
   })
 
-  it('removes other participants and inaccessible games on authorized refresh', async () => {
+  it('allows full roster reads without Player writes and removes inaccessible games on refresh', async () => {
     const own = { id: 'self', profileId: 'one', displayName: 'Alex', joinOrder: 1, isHost: false }
     const other = { ...own, id: 'other', profileId: 'two', displayName: 'Blair', joinOrder: 2 }
     let visible = [{ ...game, participants: [own, other] }]
     vi.stubGlobal('fetch', vi.fn(async (path: string) => {
       if (path.endsWith('/groups/')) return jsonResponse(groups)
       if (path.endsWith('/games')) return jsonResponse(visible)
+      if (path.endsWith('/access')) return jsonResponse({ role: 'Player', allowedOperations: [] })
       return new Response(null, { status: 403 })
     }))
     renderPage()
     expect(await screen.findByText('Blair')).toBeVisible()
-    expect(screen.getByRole('heading', { name: 'Participant transition preview' })).toBeVisible()
+    expect(screen.getByText('Read-only game access')).toBeVisible()
+    expect(screen.queryByRole('heading', { name: 'Participant transition preview' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Create immediate game|End game|Add participant|Remove .* from game|Set host/ })).toBeNull()
     visible = [{ ...game, participants: [own] }]
     await act(async () => { await callbacks.get('group-a')!.refresh() })
     expect(screen.queryByText('Blair')).toBeNull()
@@ -170,6 +175,7 @@ describe('immediate game realtime races', () => {
     const createResponse = deferred<Response>()
     let games = [] as typeof game[]
     vi.stubGlobal('fetch', vi.fn((path: string, init?: RequestInit) => {
+      if (path.endsWith('/access')) return Promise.resolve(jsonResponse(organizer))
       if (path.endsWith('/groups/')) return Promise.resolve(jsonResponse(groups))
       if (path.endsWith('/profiles')) return Promise.resolve(jsonResponse([]))
       if (path.endsWith('/games') && init?.method === 'POST') return createResponse.promise
@@ -179,7 +185,7 @@ describe('immediate game realtime races', () => {
     const user = userEvent.setup()
     renderPage()
     await waitFor(() => expect(callbacks.has('group-a')).toBe(true))
-    await user.click(screen.getByRole('button', { name: 'Create immediate game' }))
+    await user.click(await screen.findByRole('button', { name: 'Create immediate game' }))
     games = [{ ...game, state: 'Finalized', rowVersion: 2 }]
     await act(async () => { await callbacks.get('group-a')!.refresh() })
     await act(async () => { createResponse.resolve(jsonResponse(game)); await createResponse.promise })
@@ -191,6 +197,7 @@ describe('immediate game realtime races', () => {
   it('keeps a newly created game when an older list response arrives afterward', async () => {
     const firstGames = deferred<Response>()
     vi.stubGlobal('fetch', vi.fn((path: string, init?: RequestInit) => {
+      if (path.endsWith('/access')) return Promise.resolve(jsonResponse(organizer))
       if (path.endsWith('/groups/')) return Promise.resolve(jsonResponse(groups))
       if (path.endsWith('/profiles')) return Promise.resolve(jsonResponse([]))
       if (path.endsWith('/games') && init?.method === 'POST') return Promise.resolve(jsonResponse(game))
@@ -200,7 +207,7 @@ describe('immediate game realtime races', () => {
     const user = userEvent.setup()
     renderPage()
     await waitFor(() => expect(callbacks.has('group-a')).toBe(true))
-    await user.click(screen.getByRole('button', { name: 'Create immediate game' }))
+    await user.click(await screen.findByRole('button', { name: 'Create immediate game' }))
     expect(await screen.findByRole('heading', { name: 'Active · USD 10/200 points' })).toBeVisible()
     await act(async () => { firstGames.resolve(jsonResponse([])); await firstGames.promise })
     expect(screen.getByRole('heading', { name: 'Active · USD 10/200 points' })).toBeVisible()
@@ -210,6 +217,7 @@ describe('immediate game realtime races', () => {
     const transitionResponse = deferred<Response>()
     let currentGame = game
     vi.stubGlobal('fetch', vi.fn((path: string) => {
+      if (path.endsWith('/access')) return Promise.resolve(jsonResponse(organizer))
       if (path.endsWith('/groups/')) return Promise.resolve(jsonResponse(groups))
       if (path.endsWith('/profiles')) return Promise.resolve(jsonResponse([]))
       if (path.endsWith('/games')) return Promise.resolve(jsonResponse([currentGame]))
@@ -246,6 +254,29 @@ describe('immediate game realtime races', () => {
     await act(async () => { await oldRevocation() })
     expect(screen.getByRole('combobox', { name: 'Group' })).toHaveTextContent('Beta')
     expect(screen.queryByText(/Your group access changed/)).not.toBeInTheDocument()
+  })
+
+  it('clears the roster on access loss even when a stale game refresh finishes later', async () => {
+    const pendingGames = deferred<Response>()
+    const snapshot = [{ ...game, participants: [
+      { id: 'one', profileId: 'linked', displayName: 'Casey', joinOrder: 1, isHost: false },
+    ] }]
+    let reads = 0
+    vi.stubGlobal('fetch', vi.fn(async (path: string) => {
+      if (path.endsWith('/groups/')) return jsonResponse(groups)
+      if (path.endsWith('/games')) return ++reads === 1 ? jsonResponse(snapshot) : pendingGames.promise
+      return new Response(null, { status: 403 })
+    }))
+    renderPage()
+    expect(await screen.findByText('Casey')).toBeVisible()
+    const connection = callbacks.get('group-a')!
+    const refresh = connection.refresh()
+    await waitFor(() => expect(reads).toBe(2))
+    await act(async () => { await connection.revoked() })
+    expect(screen.queryByText('Casey')).toBeNull()
+    expect(screen.getByText(/live updates were interrupted/)).toBeVisible()
+    await act(async () => { pendingGames.resolve(jsonResponse(snapshot)); await refresh })
+    expect(screen.queryByText('Casey')).toBeNull()
   })
 
   it('ignores a pending access-change response after sign-out', async () => {

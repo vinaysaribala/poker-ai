@@ -40,6 +40,8 @@ function formatEntryAmount(amount: number, currencyCode: string, hasHalfMinorUni
   return `${halfAdjusted.toFixed(decimals)} ${currencyCode}`
 }
 
+class HistoryUnavailable extends Error {}
+
 async function send<T>(
   session: AuthSession,
   url: string,
@@ -69,6 +71,8 @@ async function send<T>(
       ;(definite as Error & { definite: true }).definite = true
       throw definite
     }
+    if (response.status === 404 && method === 'GET' && url.endsWith('/reversals'))
+      throw new HistoryUnavailable()
     if ([401, 403, 404].includes(response.status)) {
       const definite = new Error('Reversal access unavailable.')
       ;(definite as Error & { definite: true }).definite = true
@@ -81,8 +85,9 @@ async function send<T>(
   return response.json()
 }
 
-export function ReversalsPanel({ game, session, onGame, onExpenseReversed }: {
+export function ReversalsPanel({ game, session, onGame, onExpenseReversed, onAvailabilityChange }: {
   game: Game; session: AuthSession; onGame: (game: Game) => void
+  onAvailabilityChange?: (available: boolean) => void
   onExpenseReversed?: (version: number) => void
 }) {
   const url = `/api/v1/groups/${game.groupId}/games/${game.id}/reversals`
@@ -107,14 +112,19 @@ export function ReversalsPanel({ game, session, onGame, onExpenseReversed }: {
       if (active) {
         setLedger(value)
         setEntryId('')
+        onAvailabilityChange?.(true)
       }
-    }).catch(() => {
-      if (active) setLoadingError(true)
+    }).catch(failure => {
+      if (!active) return
+      const unavailable = failure instanceof HistoryUnavailable
+      setLedger(undefined)
+      setLoadingError(!unavailable)
+      onAvailabilityChange?.(!unavailable)
     }).finally(() => {
       if (active) setRefreshing(false)
     })
     return () => { active = false }
-  }, [session, url, reload, game.rowVersion])
+  }, [session, url, reload, game.rowVersion, onAvailabilityChange])
 
   async function submit(command: Pending) {
     if (submitting.current) return

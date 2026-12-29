@@ -77,6 +77,32 @@ public sealed class Db01MigrationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Auth03RollbackRefusesToDiscardInvitationHistory()
+    {
+        await using var db = CreateContext();
+        await db.Database.MigrateAsync();
+        var owner = await SeedAccountAsync(db);
+        var group = await SeedGroupAsync(db, owner);
+        Assert.False(group.RequireEmailInvitationApproval);
+        var invitationId = Guid.NewGuid();
+        db.Invitations.Add(new InvitationEntity
+        {
+            Id = invitationId,
+            GroupId = group.Id,
+            TokenHash = new string('A', 64),
+            CreatedAt = DateTimeOffset.UtcNow,
+            ExpiresAt = DateTimeOffset.UtcNow.AddDays(7),
+        });
+        await db.SaveChangesAsync();
+        var failure = await Assert.ThrowsAsync<PostgresException>(() =>
+            db.Database.MigrateAsync("20261227170210_Exp02ExpenseAllocation"));
+        Assert.Contains("Cannot remove invitation history", failure.MessageText);
+        db.ChangeTracker.Clear();
+        Assert.Equal(invitationId, (await db.Invitations.SingleAsync()).Id);
+        Assert.Contains("20261227201604_Auth03LocalInvitations", await db.Database.GetAppliedMigrationsAsync());
+    }
+
+    [Fact]
     public async Task Auth02MigrationPreservesLegacyRoleValuesAndRejectsInvalidPermissionBits()
     {
         await using var db = CreateContext();

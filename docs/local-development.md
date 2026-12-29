@@ -26,6 +26,69 @@ Use **Tasks: Run Task** in the Command Palette for **Database: Start PostgreSQL*
 or **Database: Stop PostgreSQL**. Stopping debugging leaves PostgreSQL running.
 The stop task preserves the database volume.
 
+## AUTH-03 local invitation capture
+
+AUTH-03 is incomplete and its invitation routes return 503 by default. This is a
+local synthetic test slice, not a production invitation provider or account-linking
+feature. Production cannot enable it with a configuration setting.
+
+Before running this branch's API against a database, review the
+`20261227201604_Auth03LocalInvitations` migration, back up the intended synthetic
+application database and obtain explicit approval to apply it. Starting/debugging
+the application does not apply migrations. On 2026-12-27, the migration was
+applied to the local `poker_ai` application database at the user's request.
+Other databases must be checked separately. Downgrade refuses to discard
+invitation history.
+
+After the schema is current, opt in only for the local Development API by setting
+`Invitations__EnableLocalCapture=true` in the debugger's ignored `.env.local`
+configuration, then restart the API. Do not commit that file. Keep the existing
+synthetic identity/API setup; no tenant change or external mail provider is needed.
+Remove the setting and restart to disable capture.
+
+1. Sign in with an authorized synthetic manager and open Group settings.
+   The owner, or an organizer explicitly delegated `ManageMembers`, can create
+   and revoke invitations. Only the owner changes email-approval policy.
+2. Leave email empty for a single-use shareable link, or use an address such as
+   `player@example.invalid`. Real email domains are rejected. An optional
+   accountless profile is an offer to claim, not an automatic history link.
+3. In the recipient's signed-in session, open the link or visit `/invitations`
+   and paste the secret. Opening the page never redeems it automatically.
+   Link fragments are removed from browser history after capture into form memory;
+   secrets are not written to local/session storage. Sign in first, then reopen
+   the original link if needed; the application does not persist pending secrets
+   across a sign-in redirect.
+4. Captured synthetic email is a JSON file in the current OS user's
+   `LocalApplicationData\PokerAi\invitation-mailbox` directory (normally
+   `%LOCALAPPDATA%\PokerAi\invitation-mailbox` on Windows). Inspect it locally;
+   do not paste its tokens into logs, screenshots, source or support messages.
+   `purpose: invitation` carries the initial secret. Acceptance of an addressed
+   invitation queues a separate `purpose: email-proof` message. Use its
+   `referenceId` and token in the verification form using the same account that
+   accepted. The initial invitation token is not the email proof.
+5. Link requests, profile claims and email requests subject to approval appear in
+   the manager's pending list. Refresh explicitly. Profile claims require both
+   the recipient's explicit request and the manager's identity-verification
+   confirmation of the displayed profile ID and version. If the profile changes,
+   refresh and verify it again. Approved membership alone never grants another profile's history.
+   Open Groups again after approval to refresh access.
+
+Invitations expire in seven days; pending requests in 14 days. The local mailbox
+challenge expires in 15 minutes. There is no resend workflow: give the manager
+the original invitation ID from the captured invitation message, never its secret.
+The manager revokes that invitation and creates a replacement; the recipient
+accepts it and uses its new proof. A revoked invitation and its old proof remain
+unusable. All invitation endpoints share a
+20-request-per-actor-per-minute limit; creation is additionally bounded to
+20/group/hour and an addressed invitation to 20 account-bound challenges.
+These are local technical limits, not verified production provider controls.
+
+The worker retries capture failures with a one-minute increasing backoff capped
+at 60 minutes. A captured message is not an externally delivered email. Delete only
+your own known synthetic capture files after testing; no automated retention
+purge exists yet. QR rendering, real delivery/fallback, sign-in-method linking,
+account recovery and disputed profile reassignment are not enabled here.
+
 ## Prerequisites
 
 - Docker Desktop or Docker Engine with Docker Compose supporting `up --wait --wait-timeout` (check `docker compose up --help`).

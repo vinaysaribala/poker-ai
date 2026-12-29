@@ -2,7 +2,7 @@
 
 ## Current status
 
-**Stage:** M0 exit evidence remains. FND-01–04, API-01, DB-01, UX-01–03, AUTH-01 and AUTH-02 task evidence is recorded complete. UX-04 is complete locally after independent revalidation. AUTH-02 passed local acceptance, independent revalidation with caveats and hosted PR checks; live provider metadata/JWKS remain unverified. Account/profile linking and later product operations remain unimplemented.
+**Stage:** M0 exit evidence remains. FND-01–04, API-01, DB-01, UX-01–03, AUTH-01 and AUTH-02 task evidence is recorded complete. UX-04 is complete locally after independent revalidation. AUTH-02 passed local acceptance, independent revalidation with caveats and hosted PR checks; live provider metadata/JWKS remain unverified. AUTH-03 has an approved local-only invitation/profile-claim slice; production delivery and sign-in-method linking remain gated.
 
 - GRP-01 is complete locally: automated checks, independent revalidation and
   the user-attested live organizer-to-player journey are recorded. Hosted CI
@@ -457,6 +457,80 @@ PR remains unmerged.
 - **Remaining evidence:** Real provider metadata/JWKS retrieval, deployment
   configuration and production identity behavior are unverified.
   No cloud resource or deployment was made.
+
+## AUTH-03 local-only implementation evidence
+
+- **Status:** In progress on `feat/auth-03-invitations`. AUTH-01, AUTH-02 and
+  GRP-01 prerequisites were checked. The user explicitly approved local-only
+  invitations/profile claims, synthetic captured email, no provider selection and
+  disabled unverified sign-in-method linking. This does not complete AUTH-03.
+- **Implemented:** Manager create/list/revoke, owner-only email approval policy,
+  explicit recipient acceptance, separate account-bound email proof, membership
+  approval/rejection and explicitly verified accountless-profile claims. Effective
+  `ManageMembers` delegation is checked at each write. Membership alone never
+  links history, and an existing profile link is never reassigned. Approval,
+  membership/profile writes, audit and realtime invalidation commit together.
+- **Local delivery:** Disabled by default and always disabled in Production.
+  Development requires `Invitations__EnableLocalCapture=true`; only `.invalid`
+  addresses are accepted. A protected database queue captures synthetic messages
+  into the current OS user's local mailbox. Capture failure retains the message
+  with retry metadata; UI says queued, never externally sent or delivered.
+  See [local setup](local-development.md#auth-03-local-invitation-capture).
+- **AC-AUTH-03, local evidence:** Expired, revoked and consumed invitation secrets,
+  proof replay/wrong accounts, expired pending requests and rejected approvals
+  fail closed. Shared links require approval; addressed email requires an
+  independent synthetic mailbox challenge, plus manager approval if configured
+  or a profile claim is requested. Returning revoked organizers rejoin only as
+  players, with delegated rights cleared. All of this remains development-only.
+- **TC-AUTH-03:** HTTP/PostgreSQL integration tests exercise replay,
+  concurrent consumption, neutral invalid-token responses, proof/account isolation,
+  profile collision atomicity, reauthorization, group/actor/challenge limits,
+  disabled/Production behavior and capture failure/retry/success. Component
+  tests cover explicit acceptance/proof, no fragment auto-redemption,
+  account-switch isolation, manager verification and disabled delivery. The
+  desktop/phone browser journey uses synthetic auth and intercepted API responses;
+  it is not live provider or full-stack browser evidence.
+- **Regression commands:** `dotnet test backend\Poker.slnx --no-restore --configuration Release`
+  passed **185/185**. `npm.cmd --prefix web run test` passed **112/112**.
+  `npm.cmd --prefix web run test:e2e -- --workers=4 --reporter=list` passed **34/34**.
+  `npm.cmd --prefix web run test:e2e -- auth-03.spec.ts` passed **2/2**
+  (desktop and phone). Web typecheck, lint and production build passed; lint
+  retains two unrelated existing warnings and Vite retains its chunk-size warning.
+  `npm.cmd --prefix contracts\typescript run check` passed against the regenerated
+  [OpenAPI](../contracts/openapi/poker-api-v1.json) and TypeScript contracts.
+- **Migration:** `20261227201604_Auth03LocalInvitations` adds the invitation,
+  request and protected-email queue tables and email-approval policy.
+  Disposable-database tests verify apply, empty rollback and refusal to discard
+  invitation history.
+  `dotnet tool run dotnet-ef migrations has-pending-model-changes --project .\backend\src\Poker.Infrastructure\Poker.Infrastructure.csproj --startup-project .\backend\src\Poker.Api\Poker.Api.csproj --configuration Release --no-build`
+  reported no model changes. Changed C# files pass scoped
+  `dotnet format backend\Poker.slnx --no-restore --verify-no-changes --include <changed C# paths>`.
+  On 2026-12-27, at the user's request, the migration was applied to the local
+  `poker_ai` application database; EF migration history showed no pending
+  migrations afterward. No Azure database was targeted.
+- **Documentation:** `python tools\check_docs.py` passed 95 files;
+  `git diff --check` passed.
+- **Remaining gates:** Select and validate a supported email provider, actual
+  delivery/fallback and provider abuse controls; verify tenant/API identity
+  capabilities and D147 recent-authentication/new-method/collision/recovery
+  controls before enabling method linking. QR presentation, retention/deletion
+  enforcement (including captured files) and live provider end-to-end evidence
+  remain outstanding. Recovery/ownership and disputed reassignment remain
+  AUTH-04/AUTH-05 scope. No tenant changes, real email or cloud provisioning.
+- **Learning:** [AUTH-03 notes](learning/AUTH-03-local-invitations.md).
+- **Review fixes:** The user approved AUTH03-R01, R02 and R03 and chose
+  revocation/replacement rather than proof reissue. Profile approval now checks
+  the reviewed ID and version, and policy writes check the group settings version.
+  Recipient and manager guidance explains proof-expiry recovery.
+  [Independent review](reviews/AUTH-03-review.md) closed R01–R03. The user
+  verified the localhost two-account flow, the Membership only selection
+  and restricted Reversals navigation. AUTH-03 remains in progress. The focused
+  backend invitation/contract filter passed 24/24, including stale profile and
+  policy conflicts and delayed-capture replacement. The focused
+  `npm.cmd --prefix web run test -- --run src\pages\Invitations.test.tsx src\pages\GroupSettings.test.tsx`
+  passed 11/11; the AUTH-03 desktop/phone browser journey passed 2/2.
+  Web typecheck, lint (two existing warnings), TypeScript contract check,
+  scoped C# formatting, documentation check and `git diff --check` passed.
 
 ## GRP-01 implementation evidence
 

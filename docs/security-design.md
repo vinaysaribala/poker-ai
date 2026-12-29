@@ -22,6 +22,36 @@ Potential data includes account identifiers, player names and contact details, g
 - **Deletion (D134–D136).** List owned groups and offer audited transfer to registered members with explicit acceptance. Warn about active or reopened games becoming frozen. On explicit confirmation archive groups lacking accepted successors as ownerless and read-only with existing visibility. Remove login links, account, contacts, preferences and memberships across groups. Replace historical identifiers with group-specific neutral labels, minimize audit data, review residual identifiers and delete retained training images.
 - **Requests (D137–D139).** Download My Data includes only currently authorized personal participation, purchases, returns, expenses, adjustments, instructions, poker results and statistics in CSV with currency and date filters. For accountless players the owner verifies identity and audits individual access, profile correction or personal removal while preserving shared financial history. No group export. Platform staff see operational and aggregate data routinely. Exceptional support or verified privacy access, including ownerless cases, requires reason, scope, expiry and audit. Forbid changing results or granting ownership.
 
+## AUTH-03 local implementation boundary
+
+The approved local-only invitation slice is disabled by default and cannot be
+enabled in Production. It rejects non-`.invalid` email addresses. Initial and
+proof secrets use 32 random bytes; only SHA-256 hashes are stored for redemption.
+Addresses and queued message payloads use ASP.NET Core Data Protection. Synthetic
+captured JSON is intentionally readable by the local developer, not sent through
+an external email provider. Never use real player/contact data.
+
+Mailbox proof is separate from the invitation, expires after 15 minutes, and is
+bound to the accepting issuer/subject account. An `email` claim alone is never
+accepted as address-control evidence or used to merge accounts. Shareable links
+and all explicit profile claims require manager approval. Profile linking cannot
+reassign an existing link; membership-only acceptance never links history. A
+claim decision must match the profile ID and version the manager verified;
+changed profiles require fresh review.
+Group locking, reauthorization, expiry/revocation rechecks and atomic writes
+protect concurrent consumption and profile claims.
+
+Local technical limits are 20 invitation endpoint requests/actor/minute,
+20 creations/group/hour and 20 mailbox challenges/invitation. They do not prove
+production anti-abuse controls. The web clears secret form state on account/group
+changes, rejects account changes during token acquisition and never auto-redeems
+a URL fragment. It persists no invitation secrets in browser storage.
+
+No D147 sign-in-method linking is enabled. Provider delivery, retention and deletion
+enforcement, including captured files and protected queues, still require their
+own implementation/validation gates. The schedule below remains a requirement,
+not evidence that purge is implemented. See [AUTH-03 evidence](progress.md#auth-03-local-only-implementation-evidence).
+
 ## Retention schedule · D141
 
 | Data | Application policy |

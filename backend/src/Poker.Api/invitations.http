@@ -1,0 +1,62 @@
+@baseUrl = http://localhost:5080
+@token = replace-with-local-api-access-token
+@groupId = 00000000-0000-0000-0000-000000000001
+@invitationId = 00000000-0000-0000-0000-000000000002
+@requestId = 00000000-0000-0000-0000-000000000003
+@profileId = 00000000-0000-0000-0000-000000000004
+@invitationSecret = replace-with-captured-synthetic-secret
+@emailProofSecret = replace-with-separate-captured-email-proof
+
+### Requires Development and Invitations__EnableLocalCapture=true. Sends no email.
+POST {{baseUrl}}/api/v1/groups/{{groupId}}/invitations
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"email":"player@example.invalid","profileId":null}
+
+###
+GET {{baseUrl}}/api/v1/groups/{{groupId}}/invitations
+Authorization: Bearer {{token}}
+
+###
+GET {{baseUrl}}/api/v1/groups/{{groupId}}/invitations/{{invitationId}}
+Authorization: Bearer {{token}}
+
+###
+PUT {{baseUrl}}/api/v1/groups/{{groupId}}/invitations/policy
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"requireEmailApproval":true,"expectedVersion":1}
+
+### Use the recipient's signed-in session, not the manager's session.
+POST {{baseUrl}}/api/v1/invitations/accept
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"token":"{{invitationSecret}}","claimProfile":false}
+
+### Supply the separate captured proof token and the returned requestId.
+POST {{baseUrl}}/api/v1/invitations/verify
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"requestId":"{{requestId}}","token":"{{emailProofSecret}}"}
+
+### A profile claim requires explicit verification of the profile ID and version read from the pending request.
+POST {{baseUrl}}/api/v1/groups/{{groupId}}/invitations/requests/{{requestId}}/decision
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"approve":true,"identityVerified":true,"profileId":"{{profileId}}","profileVersion":1}
+
+###
+DELETE {{baseUrl}}/api/v1/groups/{{groupId}}/invitations/{{invitationId}}
+Authorization: Bearer {{token}}
+
+### An unknown, expired, revoked or consumed token returns the same 404.
+POST {{baseUrl}}/api/v1/invitations/accept
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"token":"invalid","claimProfile":false}

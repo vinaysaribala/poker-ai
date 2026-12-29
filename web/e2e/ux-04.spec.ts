@@ -52,6 +52,7 @@ test('game sections preserve drafts, refresh expense reversals and isolate conte
   let expenseAccess: 'available' | 'transient' | 'not-visible' = 'available'
   let expenseAttempts = 0
   let reversalRecorded = false
+  let restrictedHistory: Promise<void> = Promise.resolve()
   let purchaseAttempts = 0
   const writes: string[] = []
 
@@ -78,6 +79,11 @@ test('game sections preserve drafts, refresh expense reversals and isolate conte
       return
     }
     if (path.endsWith('/reversals') && method === 'GET') {
+      if (game?.id === secondGame.id) {
+        await restrictedHistory
+        await route.fulfill({ status: 404 })
+        return
+      }
       await route.fulfill({ json: {
         version: game?.rowVersion ?? 1,
         canReverse: game?.id === firstGame.id && !reversalRecorded,
@@ -260,10 +266,26 @@ test('game sections preserve drafts, refresh expense reversals and isolate conte
     await expect(page.getByText('Synthetic dinner')).toHaveCount(0)
 
     const gamePicker = page.getByRole('combobox', { name: 'Game', exact: true })
+    let denyHistory!: () => void
+    restrictedHistory = new Promise<void>(resolve => { denyHistory = resolve })
     await gamePicker.click()
     await page.getByRole('option', { name: /INR/ }).click()
     await expect(page.getByRole('heading', { name: /Active · INR 10\/200 points/ })).toBeVisible()
     await expectPlayersSelected(viewport.width)
+    await selectSection('Reversals', viewport.width)
+    denyHistory()
+    await expectPlayersSelected(viewport.width)
+    await expect(page.getByText('Reversal history could not be loaded.')).toHaveCount(0)
+    if (viewport.width < 600) {
+      const selector = page.getByRole('combobox', { name: 'Game section' })
+      await expect(selector).toBeFocused()
+      await selector.click()
+      await expect(page.getByRole('option', { name: 'Reversals' })).toHaveCount(0)
+      await page.keyboard.press('Escape')
+    } else {
+      await expect(page.getByRole('tab', { name: 'Players' })).toBeFocused()
+      await expect(page.getByRole('tab', { name: 'Reversals' })).toHaveCount(0)
+    }
     await selectSection('Buy-ins', viewport.width)
     await expect(page.getByRole('textbox', { name: 'Buy-ins for Sam' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Retry same purchase' })).toHaveCount(0)

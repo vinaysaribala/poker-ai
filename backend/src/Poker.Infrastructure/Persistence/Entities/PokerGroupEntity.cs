@@ -13,6 +13,7 @@ public sealed class PokerGroupEntity
     public long SettingsVersion { get; set; } = 1;
     public PlayerEntryMode PlayerEntryMode { get; set; } = PlayerEntryMode.OrganizerOnly;
     public bool IsArchived { get; set; }
+    public bool RequireEmailInvitationApproval { get; set; }
     public long OwnerVersion { get; set; } = 1;
     public long RealtimeVersion { get; set; }
     public DateTimeOffset CreatedAt { get; set; }

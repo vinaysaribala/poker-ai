@@ -2,7 +2,25 @@
 
 ## Status
 
-This is a proposed logical model, not an approved schema or migration. The existing app stores whole JSON arrays locally and has no API/database schema to migrate directly. Apply D081–D142 to the physical schema and migration tests.
+The logical model remains a proposal; implemented schema subsets are identified explicitly below. The existing app stores whole JSON arrays locally and has no API/database schema to migrate directly. Apply D081–D142 to the physical schema and migration tests.
+
+## AUTH-03 implemented local schema
+
+Migration `20261227201604_Auth03LocalInvitations` adds a group email-approval
+flag, `invitations`, account-bound `invitation_requests` and a protected
+`invitation_emails` capture queue. Unique token hashes and invitation/account
+requests prevent duplicates; composite invitation/group and profile/group foreign
+keys prevent cross-group references. Approval locks the group and rechecks the
+profile before committing membership, an optional claim, audit and realtime
+invalidation. Delete behavior is restrictive, not cascading.
+
+Addresses and queued secrets are Data Protection ciphertext; redemption keeps
+only token hashes. Successful local capture clears the queued protected payload
+and records `CapturedAt`; failure retains it with retry metadata. Capture is not
+external delivery. A downgrade fails when invitation history exists instead of
+silently discarding it. Application of this migration to the shared application
+database requires separate approval. Automated retention/deletion remains
+unimplemented; see [AUTH-03 evidence](progress.md#auth-03-local-only-implementation-evidence).
 
 ## Proposed logical entities
 

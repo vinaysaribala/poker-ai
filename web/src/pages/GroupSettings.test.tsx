@@ -97,4 +97,63 @@ describe('group settings', () => {
     expect(screen.queryByRole('button', { name: 'Save settings' })).not.toBeInTheDocument()
     expect(fetchMock.mock.calls.some(([path]) => path.endsWith('/profiles'))).toBe(false)
   })
+
+  it('preserves unsaved settings and uses the updated version after a policy change', async () => {
+    let group = { ...initialGroup }
+    let policy = false
+    const fetchMock = vi.fn(async (path: string, init?: RequestInit) => {
+      if (path.endsWith('/access')) return jsonResponse({ role: 'Owner', allowedOperations: ['ManageMembers', 'ChangeGroupSettings'] })
+      if (path.endsWith('/profiles')) return jsonResponse([])
+      if (path.endsWith('/groups/')) return jsonResponse([group])
+      if (path.endsWith('/invitations/policy')) {
+        const body = JSON.parse(String(init?.body))
+        if (body.expectedVersion !== group.settingsVersion) return jsonResponse({}, 409)
+        policy = body.requireEmailApproval
+        group = { ...group, settingsVersion: group.settingsVersion + 1 }
+        return jsonResponse({ settingsVersion: group.settingsVersion })
+      }
+      if (path.endsWith('/invitations')) return jsonResponse({ requireEmailApproval: policy, invitations: [], requests: [] })
+      if (init?.method === 'PUT') {
+        const body = JSON.parse(String(init.body))
+        if (body.expectedVersion !== group.settingsVersion) return jsonResponse({}, 409)
+        group = { ...group, ...body, settingsVersion: group.settingsVersion + 1 }
+        return jsonResponse(group)
+      }
+      return jsonResponse(group)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const user = userEvent.setup()
+    renderPage()
+    const name = await screen.findByLabelText(/^Name/)
+    await user.clear(name)
+    await user.type(name, 'Unsaved synthetic name')
+    await user.click(await screen.findByLabelText('Require approval for email membership'))
+    await waitFor(() => expect(screen.getByLabelText('Require approval for email membership')).toBeChecked())
+    expect(name).toHaveValue('Unsaved synthetic name')
+    await user.click(screen.getByRole('button', { name: 'Save settings' }))
+    expect(await screen.findByText('Group settings saved.')).toBeVisible()
+    const update = fetchMock.mock.calls.find(([path, init]) => path.endsWith(initialGroup.id) && init?.method === 'PUT')
+    expect(JSON.parse(String(update?.[1]?.body))).toMatchObject({ name: 'Unsaved synthetic name', expectedVersion: 2 })
+  })
+
+  it('does not silently overwrite an independently changed group when policy update conflicts', async () => {
+    const fetchMock = vi.fn(async (path: string) => {
+      if (path.endsWith('/access')) return jsonResponse({ role: 'Owner', allowedOperations: ['ManageMembers', 'ChangeGroupSettings'] })
+      if (path.endsWith('/profiles')) return jsonResponse([])
+      if (path.endsWith('/groups/')) return jsonResponse([initialGroup])
+      if (path.endsWith('/invitations/policy')) return jsonResponse({}, 409)
+      if (path.endsWith('/invitations')) return jsonResponse({ requireEmailApproval: false, invitations: [], requests: [] })
+      return jsonResponse(initialGroup)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const user = userEvent.setup()
+    renderPage()
+    const name = await screen.findByLabelText(/^Name/)
+    await user.clear(name)
+    await user.type(name, 'Unsaved draft')
+    await user.click(await screen.findByLabelText('Require approval for email membership'))
+    expect(await screen.findByText(/invitation, profile, or group settings changed/i)).toBeVisible()
+    expect(name).toHaveValue('Unsaved draft')
+    expect(screen.getByLabelText('Require approval for email membership')).not.toBeChecked()
+  })
 })

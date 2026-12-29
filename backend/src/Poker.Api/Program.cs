@@ -20,6 +20,8 @@ using Poker.Application.Financial;
 using Poker.Api.Groups;
 using Poker.Api.Games;
 using Poker.Api.Realtime;
+using Poker.Api.Invitations;
+using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -125,7 +127,23 @@ builder.Services.AddRateLimiter(options =>
         limiterOptions.Window = TimeSpan.FromMinutes(1);
         limiterOptions.QueueLimit = 0;
     });
+    options.AddPolicy("invitations", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.User.FindFirst("iss")?.Value + "|" + context.User.FindFirst("sub")?.Value,
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 20,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0,
+        }));
 });
+var localInvitations = new LocalInvitationOptions(
+    builder.Environment.IsDevelopment() && builder.Configuration.GetValue<bool>("Invitations:EnableLocalCapture"));
+builder.Services.AddSingleton(localInvitations);
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddDataProtection();
+builder.Services.AddSingleton<IInvitationProtection, InvitationProtection>();
+builder.Services.AddScoped<IInvitations, InvitationStore>();
+if (localInvitations.Enabled) builder.Services.AddHostedService<LocalInvitationMailbox>();
 builder.Services.AddScoped<IStatusProvider, ServiceStatusProvider>();
 builder.Services.AddScoped<StatusQuery>();
 builder.Services.AddScoped<IGroupMembershipStore, GroupMembershipStore>();
@@ -219,6 +237,7 @@ app.UseAuthorization();
 app.UseRateLimiter();
 
 app.MapOpenApi("/openapi/{documentName}.json");
+app.MapInvitations();
 
 app.MapHealthChecks("/health/live", new HealthCheckOptions
 {

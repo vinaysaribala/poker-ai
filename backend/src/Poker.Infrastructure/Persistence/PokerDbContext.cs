@@ -7,6 +7,9 @@ public sealed class PokerDbContext(DbContextOptions<PokerDbContext> options)
     : DbContext(options)
 {
     public DbSet<UserAccountEntity> UserAccounts => Set<UserAccountEntity>();
+    public DbSet<InvitationEntity> Invitations => Set<InvitationEntity>();
+    public DbSet<InvitationRequestEntity> InvitationRequests => Set<InvitationRequestEntity>();
+    public DbSet<InvitationEmailEntity> InvitationEmails => Set<InvitationEmailEntity>();
     public DbSet<PokerGroupEntity> Groups => Set<PokerGroupEntity>();
     public DbSet<ProfileEntity> Profiles => Set<ProfileEntity>();
     public DbSet<MembershipEntity> Memberships => Set<MembershipEntity>();

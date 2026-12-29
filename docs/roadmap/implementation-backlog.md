@@ -194,7 +194,7 @@ This backlog is a planning artifact, not authorization to start implementation. 
 
 ### AUTH-06 — Simplify account onboarding, profile claiming and group access
 
-- **Status:** Ready for design review. D148 is approved. Implementation is separate.
+- **Status:** Complete for design. [Independent revalidation](../reviews/AUTH-06-review.md) resolved all three findings. AC-AUTH-06 and all 14 TC-AUTH-06 design cases passed.
 - **Feature / requirements / decisions:** FR-01, FR-03, FR-22, D126–D129, D147–D148.
 - **Dependencies:** AUTH-02, GRP-01. Review the merged AUTH-03 local flow as evidence.
 - **Deliverables:** Map sign-in, matching by either verified email or verified mobile number, request, owner approval or rejection and access. Specify the Owner, Organizer and Player permission matrix for UI, API and realtime. Identify which AUTH-03 invitation steps can be retired, how to migrate self-entry settings and pending requests, and what remains for AUTH-04 recovery and AUTH-05 disputes.
@@ -202,10 +202,11 @@ This backlog is a planning artifact, not authorization to start implementation. 
 - **Security:** Prevent email and mobile number enumeration. Document acceptable email proof and single-use SMS verification codes, expiry, retry limits and provider costs. Defer mobile sign-in and live SMS until separately approved. Keep account recovery separate from profile access.
 - **Learning:** Distinguish identity proof, group membership and game authorization.
 - **Azure:** Documentation only. No provider changes.
+- **Design and follow-up:** [Claim flow, permission matrix, migration and walkthrough](../auth-06-account-access-design.md) and [learning notes](../learning/AUTH-06-account-access-notes.md). Runtime implementation and regression testing remain separate.
 
 ### AUTH-04 — Prove recovery and ownership controls
 
-- **Status:** Paused pending AUTH-06 design review.
+- **Status:** AUTH-06 design prerequisite satisfied. Work has not started.
 
 - **Feature / requirements / decisions:** FR-03, FR-22, D076, D127, D147.
 - **Description / deliverables:** Verify recovery under approved Q10 procedures. Complete voluntary transfer only on registered recipient acceptance.

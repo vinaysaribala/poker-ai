@@ -461,9 +461,17 @@ PR remains unmerged.
 ## AUTH-06 account management design
 
 D148 approved full read-only access for participating Players and simplified
-claims by verified email or verified mobile number with group owner approval. AUTH-06 is next for design
-review. AUTH-04 is paused. The merged [AUTH-03 local implementation](https://github.com/vinaysaribala/poker-ai/pull/23)
-still uses the previous access rules. D148 has no runtime acceptance evidence yet.
+claims by verified email or verified mobile number with group owner approval.
+**Status:** Complete for design. AUTH-02 and GRP-01 satisfied the prerequisites.
+The [independent review](reviews/AUTH-06-review.md) resolved AUTH06-R01 through
+R03 and verified AC-AUTH-06 for the claim flow and permission matrix.
+TC-AUTH-06 passed all 14 design scenarios. The [design](auth-06-account-access-design.md)
+records migration and regression follow-ups. [Learning notes](learning/AUTH-06-account-access-notes.md)
+distinguish proof, membership and game authorization.
+
+AUTH-04 has not started. The merged [AUTH-03 local implementation](https://github.com/vinaysaribala/poker-ai/pull/23)
+still uses the previous access rules. D148 has no runtime acceptance evidence;
+provider validation, live SMS and production costs remain separate gates.
 
 ## AUTH-03 local-only implementation evidence
 

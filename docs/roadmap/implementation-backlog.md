@@ -192,12 +192,25 @@ This backlog is a planning artifact, not authorization to start implementation. 
   QR presentation, retention enforcement and live provider end-to-end evidence remain
   outstanding; this is not AUTH-03 completion.
 
+### AUTH-06 — Simplify account onboarding, profile claiming and group access
+
+- **Status:** Ready for design review. D148 is approved. Implementation is separate.
+- **Feature / requirements / decisions:** FR-01, FR-03, FR-22, D126–D129, D147–D148.
+- **Dependencies:** AUTH-02, GRP-01. Review the merged AUTH-03 local flow as evidence.
+- **Deliverables:** Map sign-in, matching by either verified email or verified mobile number, request, owner approval or rejection and access. Specify the Owner, Organizer and Player permission matrix for UI, API and realtime. Identify which AUTH-03 invitation steps can be retired, how to migrate self-entry settings and pending requests, and what remains for AUTH-04 recovery and AUTH-05 disputes.
+- **Acceptance / tests:** AC-AUTH-06 requires a reviewed flow and permission matrix covering every D148 game section. TC-AUTH-06 walks through two accounts and two groups, including email-only and mobile-only claims, profiles without contacts, incorrect or unverified contacts, one request when both match, manual review of conflicting matches, changed or reassigned numbers, stale or competing approvals, denial, history preservation, denied writes, unrelated games and live revocation. Record follow-up implementation and regression tasks before resuming AUTH-04.
+- **Security:** Prevent email and mobile number enumeration. Document acceptable email proof and single-use SMS verification codes, expiry, retry limits and provider costs. Defer mobile sign-in and live SMS until separately approved. Keep account recovery separate from profile access.
+- **Learning:** Distinguish identity proof, group membership and game authorization.
+- **Azure:** Documentation only. No provider changes.
+
 ### AUTH-04 — Prove recovery and ownership controls
+
+- **Status:** Paused pending AUTH-06 design review.
 
 - **Feature / requirements / decisions:** FR-03, FR-22, D076, D127, D147.
 - **Description / deliverables:** Verify recovery under approved Q10 procedures. Complete voluntary transfer only on registered recipient acceptance.
 - **Components:** Eligibility matrix, concurrent acceptance in postgresql.
-- **Dependencies:** AUTH-02, GRP-01.
+- **Dependencies:** AUTH-02, GRP-01, AUTH-06.
 - **Acceptance / tests:** AC-AUTH-04: Inactivity never transfers ownership. A concurrent second acceptance fails and leaves one owner and one audited transition. TC-AUTH-04: Recover, decline, accept and check effective roles.
 - **Effort / complexity:** 6–10 h / L.
 - **Security:** Enforce actor and group scope, minimize audit data and exercise denied operations.
@@ -1057,6 +1070,7 @@ For code tasks, “unit” means isolated rule/component tests, “integration�
 | PROD-02 | Load-profile and SLO calculation tests | Isolated load, failure, restore and cost telemetry | Recovery/rollback exercise meets approved objectives |
 | PROD-03 | Release checklist/trace coverage validation | Candidate regression and deployment readiness review | Reproducible release demonstration and signed release decision |
 | AUTH-04 | Eligibility matrix | Concurrent acceptance in PostgreSQL | Recover, decline, accept and check effective roles |
+| AUTH-06 | Claim and permission matrix review | API and realtime access design | Walk through email and mobile claims, owner approval and full-game Player reads with denied writes |
 | AUTH-05 | Claim state transitions | Audit and live revocation | Contest a claim, reject, then approve with verified evidence |
 | TXN-01 | Fingerprint, scope and version checks | Race child inserts and inject failures at each write | Retry after lost response and check one effect and one logical event |
 | MNY-01 | Negative floors, ties, repeating ratios and independent known-total USD/INR components | Exact storage and synthetic JavaScript DTO round trips | Compare USD and INR previews with known totals in REC-01 |

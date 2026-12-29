@@ -7,7 +7,7 @@ Potential data includes account identifiers, player names and contact details, g
 ## Identity and authorization
 
 - Evaluate Microsoft Entra External ID for customer-facing identity; identity was selected for evaluation, not yet approved as the final provider.
-- Enforce separate poker groups, configurable roles and own-only player access by default. Apply D126–D129 and the approved linking/recovery policy in D147. Provider capabilities and operational enforcement remain unverified.
+- Enforce separate poker groups, configurable roles and read-only Player access to all game data within participating games under D148. Apply D126–D129 and the approved linking/recovery policy in D147. Provider capabilities and operational enforcement remain unverified.
 - Enforce resource-level authorization in the API and realtime layer. Clients and model-generated arguments are untrusted.
 - Use least-privilege managed identities between Azure services; separate deployer, runtime, and human operator roles.
 - Apply MFA/conditional access for privileged operations as appropriate to the selected identity plan.
@@ -116,7 +116,7 @@ Controls: tool allowlists; typed schemas; server-derived user identity; per-reso
 
 MVP sign-in methods are passwordless email codes, Google and personal Microsoft accounts (D073, D146); work/school federation is deferred. Verify issuer, audience and stable subject. Proposed controls include short-lived, rate-limited codes, single-use claim tokens, revocable invitations and audited account recovery. A group link or QR code grants no automatic claim over an existing profile.
 
-Scope every action to effective membership, role, game, profile and entry mode. Test own-only defaults across API, charts, exports, sharing and live sessions. Remove revoked subscriptions promptly. Recheck approval authority before committing a player request. Require registered recipient acceptance and preserve exactly one owner during transfer.
+Scope every action to effective membership, role, game, profile and entry mode. Test full participating-game reads and denied Player writes across API and live sessions. Keep independent restrictions on charts, exports and sharing. At approval, recheck that the verified email or mobile number still matches the profile, the claim is pending, the profile is available and the approver owns the group. Invalidate pending proof if its contact changes. Keep mobile proof specific to the claim and separate from login and recovery. Bind the claim to the authenticated account and group. Commit membership, profile link and audit atomically. Remove revoked subscriptions promptly. Recheck approval authority before committing a player request. Require registered recipient acceptance and preserve exactly one owner during transfer.
 
 D032–D037 and D072 require recipient-specific consent and visibility checks before composing manual summaries. Apply D123–D125 before generating any shareable content. Separate invitation email from settlement automation. Later offline caches, training images, microphone data and provider delivery each need independent retention and revocation tests.
 

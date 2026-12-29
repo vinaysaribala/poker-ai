@@ -741,3 +741,37 @@ AC/TC-AUTH-01/03/04. Provider capability, including recovery-event detection,
 session revocation, linking and notifications, remains unverified. Technical
 thresholds and implementation design require validation; this decision does
 not implement controls, select a provider or authorize tenant changes.
+
+### D148 — Owner-approved profile claims and read-only game access
+
+**Approved direction, pending implementation.** Profiles may have an email address,
+a mobile number, both or neither. A signed-in user can request a profile claim
+after verifying control of either matching contact. One verified match is
+sufficient. If both match the same profile, create only one request for that
+account and profile. Resolve conflicting matches within a group manually before
+linking. Each group requires separate approval.
+
+Keep both contacts private from other players. A mobile verification code
+proves control for the claim only. Mobile sign-in remains deferred, as do SMS
+invitations under D075. Live SMS verification requires separate provider and
+cost approval. A changed or reassigned number never transfers profile access.
+
+Only that group's owner can approve or decline the request. Approval links the
+existing profile and its history and grants Player access in that group. Contact
+matching alone grants no access. Never merge accounts or replace an existing
+link automatically. Route contested links to D128. Group approval cannot recover
+a sign-in account or bypass D147.
+
+Players can read the entire game they participate in, including everyone's
+buy-ins, returns, expenses, splits, reversals, adjustments, results and settlement
+instructions. Players cannot submit or change game data, approve, finalize or
+share settlements. This supersedes own-activity limits within that game and
+D048/D126 Player self-entry options. Private contact details, other games,
+group administration, exports and cross-game statistics gain no new access.
+Owner and Organizer game permissions otherwise remain unchanged.
+
+**Rationale.** A single request and owner decision make onboarding simpler.
+Everyone at the table can check the same figures without changing the ledger.
+
+**Traceability.** FR-01, FR-03, FR-22 and AUTH-06. Review D126–D129 and D147
+before resuming AUTH-04. Provider proof and migration remain unverified.

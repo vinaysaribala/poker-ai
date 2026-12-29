@@ -458,6 +458,13 @@ PR remains unmerged.
   configuration and production identity behavior are unverified.
   No cloud resource or deployment was made.
 
+## AUTH-06 account management design
+
+D148 approved full read-only access for participating Players and simplified
+claims by verified email or verified mobile number with group owner approval. AUTH-06 is next for design
+review. AUTH-04 is paused. The merged [AUTH-03 local implementation](https://github.com/vinaysaribala/poker-ai/pull/23)
+still uses the previous access rules. D148 has no runtime acceptance evidence yet.
+
 ## AUTH-03 local-only implementation evidence
 
 - **Status:** In progress on `feat/auth-03-invitations`. AUTH-01, AUTH-02 and

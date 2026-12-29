@@ -26,7 +26,7 @@ D065–D075 and D079–D080 establish an online responsive web MVP for private u
 | FR-19 | Allow late joins, early returns with final settlement, rejoining with full chip restoration and optional additional purchases, and pre-settlement removal with automatic audited reversals. | D011–D014 |
 | FR-20 | Record amount, description and payer per expense. Split equally over selected players, using game defaults or item overrides. Always include the payer once. Other hosts are optional. Allocate remaining cents consistently. Reimburse actual spending. Audit changes until confirmation. | D015–D022 |
 | FR-21 | Assign discrepancies to specific players with mandatory reasons and audit history. Show poker, one net expense line, separate adjustment and final net. | D021–D025 |
-| FR-22 | Support multiple groups, configurable self-entry or approval requests, email invitations, links and QR codes with optional organizer approval. Ownership transfer requires registered recipient acceptance and audit. | D046–D049, D075–D076 |
+| FR-22 | Support multiple groups, email invitations, links and QR codes with configurable membership approval under D129. Only the group owner can approve profile claims. Players cannot record game entries or submit self-entry requests, regardless of legacy settings. Ownership transfer requires registered recipient acceptance and audit. | D046–D049, D075–D076, D129, D148 |
 | FR-25 | Support leaving, account deletion, ownerless archival, personal CSV export and verified accountless requests under [privacy controls](security-design.md). | D133–D139 |
 | FR-26 | Apply category retention through cleanup and recovery, including consent withdrawal for later training. | D062, D140–D142 |
 

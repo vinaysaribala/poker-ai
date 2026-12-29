@@ -69,7 +69,7 @@ This is the traceability baseline for [approved requirements](../requirements.md
 | FR-19 Late join/early return/rejoin/removal | D011–D014, D097–D100 | PART-01, LED-03, HIST-01 | AC-PART-01, AC-LED-03, AC-HIST-01 | TC-PART-01, TC-LED-03, TC-HIST-01, T12, G02–G05 |
 | FR-20 Expenses | D015–D022, D087, D090–D096 | EXP-01/02, PART-01, LED-03 | AC-EXP-01/02, AC-PART-01, AC-LED-03 | TC-EXP-01/02, TC-PART-01, TC-LED-03, T11, T14, G02–G05 |
 | FR-21 Discrepancy adjustments | D021–D025, D101–D111, D143–D144 | ADJ-01–03, REP-01 | AC-ADJ-01–03, AC-REP-01 | TC-ADJ-01–03, TC-REP-01, T13, T16 |
-| FR-22 Multiple groups and invitations | D042–D050, D075–D076, D126–D129 | AUTH-01–03, GRP-01, MSG-01 | AC-AUTH-01–03, AC-GRP-01, AC-MSG-01 | TC-AUTH-01–03, TC-GRP-01, TC-MSG-01, T05, T17 |
+| FR-22 Multiple groups and invitations | D042–D050, D075–D076, D126–D129, D148 | AUTH-01–03, AUTH-06, GRP-01, MSG-01 | AC-AUTH-01–03, AC-AUTH-06, AC-GRP-01, AC-MSG-01 | TC-AUTH-01–03, TC-AUTH-06, TC-GRP-01, TC-MSG-01, T05, T17 |
 | FR-23 Offline queue/conflict handling (later) | D052–D053, D071 | OFF-01/02 | AC-OFF-01/02 | TC-OFF-01/02, T09 |
 | FR-24 Messaging/scheduling/templates (deferred) | D032–D035, D049, D072, D075, D079–D080 | MSG-01, FUT-01, AUTH-03 | AC-MSG-01, AC-FUT-01, AC-AUTH-03 | TC-MSG-01, TC-FUT-01, TC-AUTH-03, T09 |
 | FR-25 Leaving/deletion/export/accountless requests | D032–D038, D123–D141 | SHR-01, PRV-01/02, HIST-01, AUTH-02 | AC-SHR-01, AC-PRV-01/02, AC-HIST-01 | TC-SHR-01, TC-PRV-01/02, TC-HIST-01, T18 |

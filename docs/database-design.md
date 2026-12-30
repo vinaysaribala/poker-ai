@@ -4,6 +4,16 @@
 
 The logical model remains a proposal; implemented schema subsets are identified explicitly below. The existing app stores whole JSON arrays locally and has no API/database schema to migrate directly. Apply D081–D142 to the physical schema and migration tests.
 
+## AUTH-04 local upgrade
+
+`20261230002249_Auth04OwnershipTransfers` adds request states, group and
+account references, expiry and an owner-version snapshot. Acceptance locks the
+group, rechecks actors and eligibility, changes both roles, records audit and
+realtime events in one transaction, and supersedes competing pending requests.
+The deferred one-owner invariant remains in force. The downgrade is disabled
+to preserve history. Applying it to an application database requires separate
+approval; disposable test databases are not application migration evidence.
+
 ## AUTH-07 local upgrade
 
 Migration `20261229174958_Auth07ProfileClaims` adds protected optional profile

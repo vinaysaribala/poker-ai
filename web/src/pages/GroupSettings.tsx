@@ -7,6 +7,8 @@ import { readAuthConfig } from '../auth/authConfig'
 import { StatusAlert } from '../components/StatusAlert'
 import { InvitationManager } from './InvitationManager'
 import { ClaimManager, ClaimProfile } from './ProfileClaims'
+import { OwnershipTransfers } from './OwnershipTransfers'
+import { connectRealtime, type RealtimeConnection } from '../realtime/realtimeClient'
 
 type Group = components['schemas']['GroupSettings']
 type Profile = components['schemas']['GroupProfile']
@@ -74,6 +76,7 @@ export function GroupSettingsPage() {
   const [selectedId, setSelectedId] = useState('')
   const [group, setGroup] = useState<Group | null>(null)
   const groupSnapshot = useRef<Group | null>(null)
+  const formDirty = useRef(false)
   const [access, setAccess] = useState<Access | null>(null)
   const [profiles, setProfiles] = useState<Profile[]>([])
   const [form, setForm] = useState<Form | null>(null)
@@ -101,6 +104,7 @@ export function GroupSettingsPage() {
           setGroupsAvailable(false)
           setSelectedId('')
           setGroup(null)
+          formDirty.current = false
           setAccess(null)
           setProfiles([])
           setProfileName('')
@@ -138,23 +142,70 @@ export function GroupSettingsPage() {
 
   useEffect(() => {
     if (!session || !selectedId) return
+    const currentSession = session
     let active = true
+    let realtime: RealtimeConnection | null = null
+    let refreshVersion = 0
+    const generation = ++sessionGeneration.current
     const path = `/api/v1/groups/${selectedId}`
-    void Promise.all([
-      request<Group>(session, path),
-      request<Access>(session, `${path}/access`),
-    ]).then(async ([settings, currentAccess]) => {
+
+    async function refresh() {
+      const version = ++refreshVersion
+      const [settings, currentAccess] = await Promise.all([
+        request<Group>(currentSession, path),
+        request<Access>(currentSession, `${path}/access`),
+      ])
       const currentProfiles = currentAccess.role === 'Player'
-        ? [] : await request<Profile[]>(session, `${path}/profiles`)
-      if (!active) return
-      setGroup(settings)
-      setForm(formFrom(settings))
+        ? [] : await request<Profile[]>(currentSession, `${path}/profiles`)
+      if (!active || generation !== sessionGeneration.current || version !== refreshVersion) return
+      const previous = groupSnapshot.current
+      const preserveDraft = formDirty.current && previous?.id === settings.id
+      const next = preserveDraft ? { ...settings, settingsVersion: previous.settingsVersion } : settings
+      if (preserveDraft && previous.settingsVersion !== settings.settingsVersion)
+        setError('Group settings changed elsewhere. Reload before saving your draft.')
+      groupSnapshot.current = next
+      setGroup(next)
+      if (!preserveDraft) {
+        formDirty.current = false
+        setForm(formFrom(settings))
+      }
       setAccess(currentAccess)
       setProfiles(currentProfiles)
-    }).catch(() => {
-      if (active) setError('Could not load group settings. Check your access and retry.')
-    })
-    return () => { active = false }
+    }
+
+    function clearAccess() {
+      if (!active || generation !== sessionGeneration.current) return
+      sessionGeneration.current += 1
+      setSelectedId('')
+      setGroup(null)
+      formDirty.current = false
+      setForm(null)
+      setAccess(null)
+      setProfiles([])
+      setEditingProfile('')
+      setProfileName('')
+      setNotice('')
+      setBusy(false)
+      setError('Your group access changed or live updates were interrupted. Select a group to synchronize.')
+    }
+
+    if (import.meta.env.DEV) {
+      void connectRealtime(currentSession, selectedId, () => null, refresh, clearAccess, clearAccess)
+        .then(connection => {
+          if (!active || generation !== sessionGeneration.current) void connection.stop()
+          else realtime = connection
+        }).catch(clearAccess)
+    } else {
+      void refresh().catch(() => {
+        if (active && generation === sessionGeneration.current)
+          setError('Could not load group settings. Check your access and retry.')
+      })
+    }
+    return () => {
+      active = false
+      if (generation === sessionGeneration.current) sessionGeneration.current += 1
+      void realtime?.stop()
+    }
   }, [session, accountKey, selectedId])
 
   async function perform(action: (isCurrent: () => boolean) => Promise<void>) {
@@ -178,6 +229,7 @@ export function GroupSettingsPage() {
       setGroups(previous => [...previous, created].sort((a, b) => a.name.localeCompare(b.name)))
       setGroupsAvailable(true)
       setGroup(null)
+      formDirty.current = false
       setAccess(null)
       setProfiles([])
       setForm(null)
@@ -202,6 +254,8 @@ export function GroupSettingsPage() {
     await perform(async isCurrent => {
       const result = await request<Group>(session, `/api/v1/groups/${group.id}`, 'PUT', input)
       if (!isCurrent()) return
+      formDirty.current = false
+      groupSnapshot.current = result
       setGroup(result)
       setForm(formFrom(result))
       setGroups(previous => previous.map(item => item.id === result.id ? result : item))
@@ -229,6 +283,10 @@ export function GroupSettingsPage() {
 
   const canEdit = !!access?.allowedOperations.includes('ChangeGroupSettings') && !group?.isArchived
   const canManageProfiles = !!access && access.role !== 'Player' && !group?.isArchived
+  function updateForm(next: Form) {
+    formDirty.current = true
+    setForm(next)
+  }
   function policyUpdated(groupId: string, expectedVersion: Group['settingsVersion'], updatedVersion: Group['settingsVersion']) {
     const current = groupSnapshot.current
     if (!current || current.id !== groupId || current.settingsVersion !== expectedVersion) {
@@ -263,7 +321,7 @@ export function GroupSettingsPage() {
           {groupsAvailable && groups.length === 0 && <Typography>No groups yet.</Typography>}
           {groups.length > 0 && (
             <TextField select label="Group" value={selectedId} disabled={busy} onChange={event => {
-              setGroup(null); setForm(null); setAccess(null); setProfiles([]); setEditingProfile(''); setProfileName(''); setError(''); setNotice('')
+              setGroup(null); formDirty.current = false; setForm(null); setAccess(null); setProfiles([]); setEditingProfile(''); setProfileName(''); setError(''); setNotice('')
               setSelectedId(event.target.value)
             }}>
               {groups.map(item => <MenuItem key={item.id} value={item.id}>{item.name}</MenuItem>)}
@@ -275,20 +333,20 @@ export function GroupSettingsPage() {
               <Stack spacing={2}>
                 <Typography component="h2" variant="h2">Group settings</Typography>
                 <Typography>{access?.role}{group.isArchived ? ' · Archived: read only' : ''}</Typography>
-                <TextField label="Name" value={form.name} disabled={!canEdit} onChange={event => setForm({ ...form, name: event.target.value })} required />
+                <TextField label="Name" value={form.name} disabled={!canEdit} onChange={event => updateForm({ ...form, name: event.target.value })} required />
                 <TextField select label="Currency" value={form.currencyCode} disabled={!canEdit}
-                  onChange={event => setForm({ ...form, currencyCode: event.target.value, amount: '' })}>
+                  onChange={event => updateForm({ ...form, currencyCode: event.target.value, amount: '' })}>
                   <MenuItem value="USD">USD</MenuItem><MenuItem value="INR">INR</MenuItem>
                 </TextField>
                 <TextField label="Default buy-in amount" value={form.amount} disabled={!canEdit} required
                   helperText="0.01 to 100000, with at most two decimal places."
-                  onChange={event => setForm({ ...form, amount: event.target.value })} slotProps={{ htmlInput: { inputMode: 'decimal' } }} />
+                  onChange={event => updateForm({ ...form, amount: event.target.value })} slotProps={{ htmlInput: { inputMode: 'decimal' } }} />
                 <TextField label="Points per buy-in" value={form.points} disabled={!canEdit} required
                   helperText="A positive even number up to 1000000."
-                  onChange={event => setForm({ ...form, points: event.target.value })} slotProps={{ htmlInput: { inputMode: 'numeric' } }} />
+                  onChange={event => updateForm({ ...form, points: event.target.value })} slotProps={{ htmlInput: { inputMode: 'numeric' } }} />
                 <TextField label="Group time zone" value={form.timeZoneId} disabled={!canEdit} required
                   helperText="For example, America/New_York."
-                  onChange={event => setForm({ ...form, timeZoneId: event.target.value })} />
+                  onChange={event => updateForm({ ...form, timeZoneId: event.target.value })} />
                 <Typography>Players have read-only access to games they participate in.</Typography>
                 <Typography>Currency changes require a new amount and affect future games only.</Typography>
                 {canEdit && <Button type="submit" disabled={busy} variant="contained">Save settings</Button>}
@@ -321,6 +379,18 @@ export function GroupSettingsPage() {
               session={session} profiles={profiles} onRefresh={updated => {
                 setProfiles(updated)
                 if (editingProfile) { setEditingProfile(''); setProfileName('') }
+              }} />}
+          {import.meta.env.DEV && group && group.id === selectedId && access && !group.isArchived &&
+            <OwnershipTransfers key={`ownership:${accountKey}:${group.id}`} groupId={group.id}
+              session={session} isOwner={access.role === 'Owner'} onAccepted={() => {
+                sessionGeneration.current += 1
+                setSelectedId('')
+                setGroup(null)
+                formDirty.current = false
+                setAccess(null)
+                setProfiles([])
+                setForm(null)
+                setNotice('Ownership accepted. Select the group to refresh your access.')
               }} />}
           {group?.id === selectedId && access?.allowedOperations.includes('ManageMembers') && !group?.isArchived &&
             <InvitationManager key={`${session.accountKey}:${group.id}`} groupId={group.id}

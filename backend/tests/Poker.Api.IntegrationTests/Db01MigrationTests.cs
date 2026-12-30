@@ -93,6 +93,18 @@ public sealed class Db01MigrationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Auth04DowngradeFailsClosedToPreserveOwnershipHistory()
+    {
+        await using var db = CreateContext();
+        await db.Database.MigrateAsync();
+        var rollback = await Assert.ThrowsAsync<PostgresException>(() =>
+            db.Database.MigrateAsync("20261229213519_Auth07ClaimIssuanceKind"));
+        Assert.Equal(PostgresErrorCodes.FeatureNotSupported, rollback.SqlState);
+        Assert.Contains("AUTH-04 downgrade is disabled", rollback.MessageText);
+        Assert.Contains("ownership_transfers", await AppliedTableNamesAsync(db));
+    }
+
+    [Fact]
     public async Task Auth07UpgradePreservesLinksAndMembershipWhileBlockingOldClaimsAndWrites()
     {
         const string legacy = "20261227201604_Auth03LocalInvitations";

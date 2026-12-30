@@ -1,0 +1,32 @@
+@baseUrl = http://localhost:5080
+@managerToken = replace-with-local-manager-token
+@recipientToken = replace-with-local-recipient-token
+@groupId = 00000000-0000-0000-0000-000000000001
+@recipientId = 00000000-0000-0000-0000-000000000002
+@transferId = 00000000-0000-0000-0000-000000000003
+
+### Requires Development and OwnershipTransfers__EnableLocalSynthetic=true.
+GET {{baseUrl}}/api/v1/groups/{{groupId}}/ownership-transfers/
+Authorization: Bearer {{managerToken}}
+
+###
+POST {{baseUrl}}/api/v1/groups/{{groupId}}/ownership-transfers/
+Authorization: Bearer {{managerToken}}
+Content-Type: application/json
+
+{"recipientAccountId":"{{recipientId}}"}
+
+### Replace transferId with the returned ID.
+GET {{baseUrl}}/api/v1/groups/{{groupId}}/ownership-transfers/{{transferId}}
+Authorization: Bearer {{recipientToken}}
+
+### Explicitly accept; set accept to false to decline instead.
+POST {{baseUrl}}/api/v1/groups/{{groupId}}/ownership-transfers/{{transferId}}/decision
+Authorization: Bearer {{recipientToken}}
+Content-Type: application/json
+
+{"accept":true}
+
+### Only the current owner or still-authorized initiator can cancel.
+DELETE {{baseUrl}}/api/v1/groups/{{groupId}}/ownership-transfers/{{transferId}}
+Authorization: Bearer {{managerToken}}

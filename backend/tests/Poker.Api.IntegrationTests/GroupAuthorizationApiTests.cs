@@ -12,6 +12,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
 using Npgsql;
+using Poker.Application.Authorization;
 using Poker.Domain.Authorization;
 using Poker.Infrastructure.Persistence;
 using Poker.Infrastructure.Persistence.Entities;
@@ -59,6 +60,7 @@ public sealed class GroupAuthorizationApiTests : IAsyncLifetime
 
         _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
+            builder.UseEnvironment("Development");
             builder.ConfigureAppConfiguration((_, configuration) =>
                 configuration.AddInMemoryCollection(
                     new Dictionary<string, string?>
@@ -66,6 +68,7 @@ public sealed class GroupAuthorizationApiTests : IAsyncLifetime
                         ["ConnectionStrings:PokerDatabase"] = _testConnectionString,
                         ["Authentication:Issuer"] = Issuer,
                         ["Authentication:Audience"] = Audience,
+                        ["OwnershipTransfers:EnableLocalSynthetic"] = "true",
                     }));
             builder.ConfigureTestServices(services =>
             {
@@ -994,6 +997,313 @@ public sealed class GroupAuthorizationApiTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(archivedSettings)).StatusCode);
         using var archivedRead = AuthenticatedRequest(HttpMethod.Get, path, organizer.Subject);
         Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(archivedRead)).StatusCode);
+    }
+
+    [Fact]
+    public async Task OwnershipAcceptanceSerializesInPostgresAndPreservesOneAuditedOwner()
+    {
+        Assert.NotNull(_factory);
+        using var client = _factory.CreateClient();
+        var path = $"/api/v1/groups/{_groupId}/ownership-transfers";
+        using var create = JsonRequest(HttpMethod.Post, path + "/", OwnerSubject,
+            new { recipientAccountId = _playerAccountId });
+        using var created = await client.SendAsync(create);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        using var body = JsonDocument.Parse(await created.Content.ReadAsStringAsync());
+        var transferId = body.RootElement.GetProperty("id").GetGuid();
+
+        using var denied = JsonRequest(HttpMethod.Post, $"{path}/{transferId}/decision", OwnerSubject, new { accept = true });
+        Assert.Equal(HttpStatusCode.NotFound, (await client.SendAsync(denied)).StatusCode);
+        using var crossGroup = AuthenticatedRequest(HttpMethod.Get,
+            $"/api/v1/groups/{_foreignGroupId}/ownership-transfers/", PlayerSubject);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.SendAsync(crossGroup)).StatusCode);
+
+        async Task<OwnershipTransferResult> Accept()
+        {
+            await using var scope = _factory.Services.CreateAsyncScope();
+            var service = scope.ServiceProvider.GetRequiredService<IOwnershipTransfers>();
+            return await service.DecideAsync(new ActorIdentity(Issuer, PlayerSubject),
+                _groupId, transferId, true, "synthetic-race", CancellationToken.None);
+        }
+        var results = await Task.WhenAll(Accept(), Accept());
+        Assert.Single(results, x => x.Status == MembershipCommandStatus.Succeeded);
+        Assert.Single(results, x => x.Status == MembershipCommandStatus.Conflict);
+
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<PokerDbContext>();
+        var memberships = await db.Memberships.AsNoTracking().Where(x => x.GroupId == _groupId).ToArrayAsync();
+        Assert.Single(memberships, x => x.Role == GroupRole.Owner && x.AccountId == _playerAccountId);
+        Assert.Single(memberships, x => x.Role == GroupRole.Player && x.AccountId != _playerAccountId);
+        Assert.Equal(1, await db.AuditEvents.CountAsync(x => x.TargetGroupId == _groupId
+            && x.Operation == "ownership.transfer.accepted"));
+    }
+
+    [Fact]
+    public async Task CompetingOwnershipRecipientsCannotBothAccept()
+    {
+        Assert.NotNull(_factory);
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PokerDbContext>();
+            db.Memberships.Add(new MembershipEntity
+            {
+                Id = Guid.NewGuid(),
+                GroupId = _groupId,
+                AccountId = _foreignOrganizerAccountId,
+                Role = GroupRole.Player,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        using var client = _factory.CreateClient();
+        var path = $"/api/v1/groups/{_groupId}/ownership-transfers";
+        async Task<Guid> Create(Guid recipientId)
+        {
+            using var request = JsonRequest(HttpMethod.Post, path + "/", OwnerSubject,
+                new { recipientAccountId = recipientId });
+            using var response = await client.SendAsync(request);
+            Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+            using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            return json.RootElement.GetProperty("id").GetGuid();
+        }
+        var first = await Create(_playerAccountId);
+        var second = await Create(_foreignOrganizerAccountId);
+
+        async Task<OwnershipTransferResult> Accept(Guid transferId, string subject)
+        {
+            await using var scope = _factory.Services.CreateAsyncScope();
+            return await scope.ServiceProvider.GetRequiredService<IOwnershipTransfers>()
+                .DecideAsync(new ActorIdentity(Issuer, subject),
+                    _groupId, transferId, true, "synthetic-race", CancellationToken.None);
+        }
+        var results = await Task.WhenAll(Accept(first, PlayerSubject), Accept(second, ForeignOrganizerSubject));
+        Assert.Single(results, x => x.Status == MembershipCommandStatus.Succeeded);
+        Assert.Single(results, x => x.Status == MembershipCommandStatus.Conflict);
+
+        await using var verify = _factory.Services.CreateAsyncScope();
+        var verifyDb = verify.ServiceProvider.GetRequiredService<PokerDbContext>();
+        Assert.Single(await verifyDb.Memberships.Where(x => x.GroupId == _groupId
+            && x.RevokedAt == null && x.Role == GroupRole.Owner).ToArrayAsync());
+        Assert.Equal(1, await verifyDb.AuditEvents.CountAsync(x => x.TargetGroupId == _groupId
+            && x.Operation == "ownership.transfer.accepted"));
+        Assert.Equal(1, await verifyDb.OwnershipTransfers.CountAsync(x => x.GroupId == _groupId
+            && x.State == "Superseded"));
+    }
+
+    [Fact]
+    public async Task OwnershipRequestsCanBeDeclinedCancelledOrExpiredWithoutRoleChanges()
+    {
+        Assert.NotNull(_factory);
+        using var client = _factory.CreateClient();
+        var path = $"/api/v1/groups/{_groupId}/ownership-transfers";
+        async Task<Guid> Create()
+        {
+            using var request = JsonRequest(HttpMethod.Post, path + "/", OwnerSubject,
+                new { recipientAccountId = _playerAccountId });
+            using var response = await client.SendAsync(request);
+            Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+            using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            return json.RootElement.GetProperty("id").GetGuid();
+        }
+
+        var declined = await Create();
+        using (var request = JsonRequest(HttpMethod.Post, $"{path}/{declined}/decision", PlayerSubject, new { accept = false }))
+            Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(request)).StatusCode);
+        var cancelled = await Create();
+        using (var request = AuthenticatedRequest(HttpMethod.Delete, $"{path}/{cancelled}", OwnerSubject))
+            Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(request)).StatusCode);
+        using (var request = JsonRequest(HttpMethod.Post, $"{path}/{cancelled}/decision", PlayerSubject, new { accept = true }))
+            Assert.Equal(HttpStatusCode.Conflict, (await client.SendAsync(request)).StatusCode);
+
+        var expired = await Create();
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PokerDbContext>();
+            var transfer = await db.OwnershipTransfers.SingleAsync(x => x.Id == expired);
+            transfer.CreatedAt = DateTimeOffset.UtcNow.AddDays(-2);
+            transfer.ExpiresAt = DateTimeOffset.UtcNow.AddDays(-1);
+            await db.SaveChangesAsync();
+        }
+        using (var request = JsonRequest(HttpMethod.Post, $"{path}/{expired}/decision", PlayerSubject, new { accept = true }))
+            Assert.Equal(HttpStatusCode.Conflict, (await client.SendAsync(request)).StatusCode);
+        await using var verify = _factory.Services.CreateAsyncScope();
+        var verifyDb = verify.ServiceProvider.GetRequiredService<PokerDbContext>();
+        Assert.Single(await verifyDb.Memberships.Where(x => x.GroupId == _groupId && x.Role == GroupRole.Owner).ToArrayAsync());
+        Assert.Equal(0, await verifyDb.AuditEvents.CountAsync(x => x.TargetGroupId == _groupId
+            && x.Operation == "ownership.transfer.accepted"));
+    }
+
+    [Fact]
+    public async Task OwnershipTransferRequiresCurrentDelegationAndRejectsUnauthorizedCancellation()
+    {
+        Assert.NotNull(_factory);
+        const string organizerSubject = "synthetic-transfer-organizer";
+        var organizerId = Guid.NewGuid();
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PokerDbContext>();
+            db.UserAccounts.Add(new UserAccountEntity { Id = organizerId, Issuer = Issuer, Subject = organizerSubject });
+            db.Memberships.Add(new MembershipEntity
+            {
+                Id = Guid.NewGuid(),
+                GroupId = _groupId,
+                AccountId = organizerId,
+                Role = GroupRole.Organizer,
+                OrganizerPermissions = 0,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        using var client = _factory.CreateClient();
+        var path = $"/api/v1/groups/{_groupId}/ownership-transfers";
+        using (var request = JsonRequest(HttpMethod.Post, path + "/", organizerSubject,
+            new { recipientAccountId = _playerAccountId }))
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(request)).StatusCode);
+        using (var request = UpdateMemberRequest(OwnerSubject, _groupId, organizerId,
+            GroupRole.Organizer, [OrganizerPermission.TransferOwnership]))
+            Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(request)).StatusCode);
+
+        Guid transferId;
+        using (var request = JsonRequest(HttpMethod.Post, path + "/", organizerSubject,
+            new { recipientAccountId = _playerAccountId }))
+        using (var response = await client.SendAsync(request))
+        {
+            Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+            using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            transferId = json.RootElement.GetProperty("id").GetGuid();
+        }
+        using (var request = AuthenticatedRequest(HttpMethod.Delete, $"{path}/{transferId}", PlayerSubject))
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(request)).StatusCode);
+        using (var request = AuthenticatedRequest(HttpMethod.Delete, $"{path}/{transferId}", organizerSubject))
+            Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(request)).StatusCode);
+        using (var request = JsonRequest(HttpMethod.Post, path + "/", organizerSubject,
+            new { recipientAccountId = _playerAccountId }))
+        using (var response = await client.SendAsync(request))
+        {
+            Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+            using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            transferId = json.RootElement.GetProperty("id").GetGuid();
+        }
+        using (var request = UpdateMemberRequest(OwnerSubject, _groupId, organizerId, GroupRole.Organizer, []))
+            Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(request)).StatusCode);
+        using (var request = JsonRequest(HttpMethod.Post, $"{path}/{transferId}/decision", PlayerSubject, new { accept = true }))
+            Assert.Equal(HttpStatusCode.Conflict, (await client.SendAsync(request)).StatusCode);
+        using (var request = AuthenticatedRequest(HttpMethod.Delete, $"{path}/{transferId}", organizerSubject))
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(request)).StatusCode);
+        using (var request = AuthenticatedRequest(HttpMethod.Delete, $"{path}/{transferId}", OwnerSubject))
+            Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(request)).StatusCode);
+    }
+
+    [Fact]
+    public async Task OwnershipRecipientMustRemainAnActiveMember()
+    {
+        Assert.NotNull(_factory);
+        using var client = _factory.CreateClient();
+        var path = $"/api/v1/groups/{_groupId}/ownership-transfers";
+        using (var request = JsonRequest(HttpMethod.Post, path + "/", OwnerSubject,
+            new { recipientAccountId = _foreignOrganizerAccountId }))
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.SendAsync(request)).StatusCode);
+        Guid transferId;
+        using (var request = JsonRequest(HttpMethod.Post, path + "/", OwnerSubject,
+            new { recipientAccountId = _playerAccountId }))
+        using (var response = await client.SendAsync(request))
+        {
+            Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+            using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            transferId = json.RootElement.GetProperty("id").GetGuid();
+        }
+        using (var request = AuthenticatedRequest(HttpMethod.Delete,
+            $"/api/v1/groups/{_groupId}/members/{_playerAccountId}", OwnerSubject))
+            Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(request)).StatusCode);
+        using (var request = JsonRequest(HttpMethod.Post, $"{path}/{transferId}/decision", PlayerSubject,
+            new { accept = true }))
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(request)).StatusCode);
+    }
+
+    [Fact]
+    public async Task OwnershipAcceptanceChangesEffectiveRolesAndRejectsReplay()
+    {
+        Assert.NotNull(_factory);
+        using var client = _factory.CreateClient();
+        var path = $"/api/v1/groups/{_groupId}/ownership-transfers";
+        Guid transferId;
+        using (var request = JsonRequest(HttpMethod.Post, path + "/", OwnerSubject,
+            new { recipientAccountId = _playerAccountId }))
+        using (var response = await client.SendAsync(request))
+        {
+            Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+            using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            transferId = json.RootElement.GetProperty("id").GetGuid();
+        }
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PokerDbContext>();
+            var transfer = await db.OwnershipTransfers.SingleAsync(x => x.Id == transferId);
+            Assert.Equal(TimeSpan.FromHours(24), transfer.ExpiresAt - transfer.CreatedAt);
+        }
+        using (var request = JsonRequest(HttpMethod.Post, $"{path}/{transferId}/decision", PlayerSubject, new { accept = true }))
+            Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(request)).StatusCode);
+        using (var request = JsonRequest(HttpMethod.Post, $"{path}/{transferId}/decision", PlayerSubject, new { accept = true }))
+            Assert.Equal(HttpStatusCode.Conflict, (await client.SendAsync(request)).StatusCode);
+        Assert.Contains("TransferOwnership", await GetAllowedOperationsAsync(client, _groupId, PlayerSubject));
+        Assert.DoesNotContain("TransferOwnership", await GetAllowedOperationsAsync(client, _groupId, OwnerSubject));
+        Assert.DoesNotContain("ChangeGroupSettings", await GetAllowedOperationsAsync(client, _groupId, OwnerSubject));
+    }
+
+    [Theory]
+    [InlineData(-1, MembershipCommandStatus.Succeeded)]
+    [InlineData(0, MembershipCommandStatus.Conflict)]
+    public async Task OwnershipRequestExpiresAtTheExactTwentyFourHourBoundary(
+        int secondsFromExpiry, MembershipCommandStatus expected)
+    {
+        Assert.NotNull(_factory);
+        var clock = new FixedTimeProvider(new DateTimeOffset(2030, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        OwnershipTransferResult created;
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var store = new OwnershipTransferStore(scope.ServiceProvider.GetRequiredService<PokerDbContext>(), clock);
+            created = await store.CreateAsync(new ActorIdentity(Issuer, OwnerSubject), _groupId,
+                _playerAccountId, "synthetic-expiry", CancellationToken.None);
+        }
+        Assert.Equal(MembershipCommandStatus.Succeeded, created.Status);
+        Assert.NotNull(created.Transfer);
+        clock.Now = clock.Now.AddHours(24).AddSeconds(secondsFromExpiry);
+        await using var verify = _factory.Services.CreateAsyncScope();
+        var decision = await new OwnershipTransferStore(
+            verify.ServiceProvider.GetRequiredService<PokerDbContext>(), clock)
+            .DecideAsync(new ActorIdentity(Issuer, PlayerSubject), _groupId, created.Transfer.Id,
+                true, "synthetic-expiry", CancellationToken.None);
+        Assert.Equal(expected, decision.Status);
+    }
+
+    [Fact]
+    public async Task OwnershipEndpointsFailClosedOutsideDevelopmentEvenWhenEnabled()
+    {
+        Assert.NotNull(_factory);
+        await using var production = _factory.WithWebHostBuilder(builder => builder.UseEnvironment("Production"));
+        using var client = production.CreateClient();
+        using var request = AuthenticatedRequest(HttpMethod.Get,
+            $"/api/v1/groups/{_groupId}/ownership-transfers/", OwnerSubject);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await client.SendAsync(request)).StatusCode);
+    }
+
+    [Fact]
+    public async Task OwnershipEndpointsFailClosedWithoutLocalOptIn()
+    {
+        Assert.NotNull(_factory);
+        await using var disabled = _factory.WithWebHostBuilder(builder =>
+            builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(
+                new Dictionary<string, string?> { ["OwnershipTransfers:EnableLocalSynthetic"] = "false" })));
+        using var client = disabled.CreateClient();
+        using var request = AuthenticatedRequest(HttpMethod.Get,
+            $"/api/v1/groups/{_groupId}/ownership-transfers/", OwnerSubject);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await client.SendAsync(request)).StatusCode);
+    }
+
+    private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = now;
+        public override DateTimeOffset GetUtcNow() => Now;
     }
 
     private static HttpRequestMessage JsonRequest(HttpMethod method, string path, string subject, object body)

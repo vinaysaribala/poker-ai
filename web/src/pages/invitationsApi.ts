@@ -21,6 +21,16 @@ export async function invitationRequest<T>(
     signal,
   })
   if (!response.ok) {
+    if (path.includes('/ownership-transfers')) {
+      const message = response.status === 503
+        ? 'Local ownership transfer testing is disabled. Verified account access has not been validated.'
+        : response.status === 409
+          ? 'The transfer is no longer current. Refresh ownership transfers.'
+          : response.status === 429
+            ? 'Too many requests. Wait before trying again.'
+            : 'Could not complete the ownership transfer. Check your access and retry.'
+      throw new Error(message)
+    }
     if (path.includes('/claims') && response.status !== 503) {
       const message = response.status === 400
         ? 'Check the group code, synthetic contact format and verification details.'

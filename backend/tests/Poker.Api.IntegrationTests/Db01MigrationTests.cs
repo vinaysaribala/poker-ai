@@ -160,7 +160,7 @@ public sealed class Db01MigrationTests : IAsyncLifetime
         accepted.AccountId = owner.Id;
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
-        await db.Database.MigrateAsync();
+        await db.Database.MigrateAsync("20261229213519_Auth07ClaimIssuanceKind");
 
         var group = await db.Groups.SingleAsync();
         Assert.Equal(PlayerEntryMode.OrganizerOnly, group.PlayerEntryMode);
@@ -212,7 +212,7 @@ public sealed class Db01MigrationTests : IAsyncLifetime
     public async Task Auth07EnforcesOnePendingCaseAndRefusesLossyRollback()
     {
         await using var db = CreateContext();
-        await db.Database.MigrateAsync();
+        await db.Database.MigrateAsync("20261229213519_Auth07ClaimIssuanceKind");
         var owner = await SeedAccountAsync(db);
         var group = await SeedGroupAsync(db, owner);
         var applicant = await SeedAccountAsync(db);
@@ -281,7 +281,7 @@ public sealed class Db01MigrationTests : IAsyncLifetime
             }
         }
 
-        await db.Database.MigrateAsync();
+        await db.Database.MigrateAsync("20261229213519_Auth07ClaimIssuanceKind");
         var classified = await db.ProfileClaims.AsNoTracking().ToDictionaryAsync(row => row.Id);
         Assert.All(rows, row => Assert.Equal(row.IsChallenge, classified[row.Id].IsChallenge));
 

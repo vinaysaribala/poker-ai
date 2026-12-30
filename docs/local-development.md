@@ -109,6 +109,28 @@ your own known synthetic capture files after testing; no automated retention
 purge exists yet. QR rendering, real delivery/fallback, sign-in-method linking,
 account recovery and disputed profile reassignment are not enabled here.
 
+### AUTH-03 isolated browser test
+
+With local test PostgreSQL running, web dependencies restored and Playwright
+Chromium installed, run from the repository root in PowerShell.
+
+```powershell
+$env:POKER_INVITATION_BROWSER = '1'
+try {
+  dotnet test backend/tests/Poker.Api.IntegrationTests/Poker.Api.IntegrationTests.csproj -c Release --no-restore --filter FullyQualifiedName~InvitationBrowser
+} finally {
+  Remove-Item Env:POKER_INVITATION_BROWSER
+}
+```
+
+The opt-in test starts Kestrel and Vite locally. It creates a disposable
+database and a temporary mailbox. No application database upgrade or
+invitation capture setting is needed. Two isolated Chromium contexts use
+synthetic signed identities. The desktop owner approves a mobile applicant's
+membership, then separately verifies a profile claim. The test checks game
+access before and after approval and rejects reuse of the invitation.
+The existing provider sign-in and external delivery gates still apply.
+
 ## AUTH-04 local ownership transfers
 
 This is a synthetic Development-only slice, not verified account recovery.

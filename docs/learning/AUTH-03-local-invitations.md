@@ -48,4 +48,16 @@ before and after token acquisition prevents submitting an old invitation under
 a newly selected identity. Deferred-token and same-object account-switch tests
 exercise both failure paths.
 
+## Membership and historical access
+
+The browser test checks the same game through the API at three points.
+Membership approval still yields 404. Proving control of the profile contact
+also yields 404 while the claim is pending. Only owner approval makes the
+participating game readable. Checking the API catches an authorization
+regression even when the UI hides the game correctly.
+
+The mailbox runs in a temporary directory so old messages cannot satisfy
+a new test. A captured message proves local queue processing. Delivery
+to a real inbox and upstream sign-in require separate evidence.
+
 [Local evidence and outstanding acceptance](../progress.md#auth-03-local-only-implementation-evidence)

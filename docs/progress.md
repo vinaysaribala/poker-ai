@@ -565,7 +565,7 @@ protection triggers. Live delivery and hosted CI remain unverified.
 
 ## AUTH-03 local-only implementation evidence
 
-- **Status:** In progress on `feat/auth-03-invitations`. AUTH-01, AUTH-02 and
+- **Status:** In progress. AUTH-01, AUTH-02 and
   GRP-01 prerequisites were checked. The user explicitly approved local-only
   invitations/profile claims, synthetic captured email, no provider selection and
   disabled unverified sign-in-method linking. This does not complete AUTH-03.
@@ -615,6 +615,20 @@ protection triggers. Live delivery and hosted CI remain unverified.
   migrations afterward. No Azure database was targeted.
 - **Documentation:** `python tools\check_docs.py` passed 95 files;
   `git diff --check` passed.
+- **2026-12-30 local full-stack validation** on `feat/auth-03-full-stack-validation`.
+  The [opt-in browser journey](local-development.md#auth-03-isolated-browser-test)
+  passed with a desktop owner and mobile applicant using separate synthetic
+  sessions, local Kestrel, PostgreSQL and isolated mailbox capture. The API
+  denied group access before approval and rejected invitation replay.
+  The game remained hidden after membership approval and contact proof.
+  Owner approval of the profile then granted access.
+  With `POKER_INVITATION_BROWSER=1`, `dotnet test backend/Poker.slnx -c Release --no-restore`
+  passed, including 226/226 integration tests. From the repository root,
+  `npm.cmd --prefix web run typecheck`,
+  `npm.cmd --prefix web run test -- Invitations GroupSettings` (17/17),
+  `npm.cmd --prefix web run test:e2e -- auth-03.spec.ts` (2/2 fixture tests)
+  and `npm.cmd --prefix web run lint -- scripts/auth-03-browser.mjs` passed.
+  No hosted CI or live provider tests were run for this change.
 - **Remaining gates:** Select and validate a supported email provider, actual
   delivery/fallback and provider abuse controls; verify tenant/API identity
   capabilities and D147 recent-authentication/new-method/collision/recovery

@@ -186,7 +186,9 @@ This backlog is a planning artifact, not authorization to start implementation. 
 - **DoD:** common DoD plus end-to-end invite/claim proof and provider fallback.
 - **Implementation status:** In progress. The explicitly approved local-only slice
   provides synthetic captured-email and link invitations, account-bound email proof,
-  membership approval and explicitly verified accountless-profile claims. See
+  membership approval and explicitly verified accountless-profile claims.
+  The [local full-stack test](../local-development.md#auth-03-isolated-browser-test)
+  verifies membership and profile approval separately against PostgreSQL. See
   [AUTH-03 evidence](../progress.md#auth-03-local-only-implementation-evidence).
   Production provider selection/delivery/fallback, D147 sign-in-method linking,
   QR presentation, retention enforcement and live provider end-to-end evidence remain

@@ -5,7 +5,7 @@ import { chromium, expect, devices } from '@playwright/test'
 import { createServer } from 'vite'
 
 // The integration test owns Kestrel, the disposable database and this private mailbox.
-const { api, mailbox, owner, applicant, group, game } = JSON.parse(await text(process.stdin))
+const { api, mailbox, owner, applicant, group, game, participantId } = JSON.parse(await text(process.stdin))
 const target = new URL(api).origin
 const server = await createServer({
   logLevel: 'silent',
@@ -66,6 +66,24 @@ try {
   browser = await chromium.launch()
   const manager = await session(owner, devices['Desktop Chrome'])
   const player = await session(applicant, devices['Pixel 7'])
+  step = 'record historical reversal and replacement purchase'
+  const path = `/api/v1/groups/${group}/games/${game}`
+  const command = (page, token, resource, key, data) => page.request.post(path + resource, {
+    headers: { Authorization: 'Bearer ' + token, 'Idempotency-Key': key },
+    data: { participantId, ...data },
+  })
+  const purchase = async expectedVersion => {
+    const response = await command(manager, owner, '/buy-ins', 'purchase-' + expectedVersion,
+      { halves: 2, expectedVersion })
+    expect(response.ok()).toBe(true)
+    return response.json()
+  }
+  const first = await purchase(1)
+  const correction = await command(manager, owner, '/reversals', 'owner-correction', {
+    originalEntryId: first.entryId, expectedVersion: first.version, reason: 'Synthetic recount',
+  })
+  expect(correction.ok()).toBe(true)
+  const replacement = await purchase((await correction.json()).version)
   step = 'enable owner approval'
   await manager.goto('/groups')
   const policy = manager.getByLabel('Require approval for email membership')
@@ -127,6 +145,27 @@ try {
   await approve.click()
   await expect(manager.getByText('Profile claim approved.')).toBeVisible()
   await access(player, 'games/' + game, 200)
+  step = 'read reversal history as linked player'
+  await player.goto('/games/immediate')
+  await player.getByLabel('Game section').click()
+  await player.getByRole('option', { name: 'Reversals' }).click()
+  await expect(player.getByText(/Synthetic recount/)).toBeVisible()
+  await expect(button(player, 'Reverse entry')).toHaveCount(0)
+  step = 'deny direct player reversal without changing history'
+  const history = async () => {
+    const response = await manager.request.get(path + '/reversals', {
+      headers: { Authorization: 'Bearer ' + owner },
+    })
+    expect(response.ok()).toBe(true)
+    return response.json()
+  }
+  const before = await history()
+  expect(before.entries.some(entry => entry.entryId === replacement.entryId)).toBe(true)
+  const denied = await command(player, applicant, '/reversals', 'player-correction', {
+    originalEntryId: replacement.entryId, expectedVersion: before.version, reason: 'Unauthorized correction',
+  })
+  expect([403, 404]).toContain(denied.status())
+  expect(await history()).toEqual(before)
 } catch (error) {
   // Playwright call logs can include the value of a password field.
   const location = error.stack?.match(/auth-03-browser\.mjs:\d+/)?.[0] ?? ''

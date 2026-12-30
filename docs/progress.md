@@ -985,6 +985,43 @@ See [buy-in learning notes](learning/LED-01-buy-ins.md).
 
 ## LED-03 local reversal acceptance
 
+### 2026-12-30 local regression
+
+- T10 verified 9.5 of 10, rejection of +1, acceptance of +0.5, reversal,
+  rejection of 0.333 returned units at 200 points per unit, and reuse of +0.5.
+  Replaying the reversal then returned the original reversal ID and version.
+  A further +0.5 failed with the total still at 2,000 points and version 6.
+  Learning: replay after reuse tests whether a delayed retry can incorrectly
+  free capacity a second time. The receipt describes the earlier operation,
+  while the current ledger proves what the player holds now.
+- `$env:POKER_INVITATION_BROWSER='1'; dotnet test backend/Poker.slnx -c Release --no-restore`
+  passed 237/237. After making payer order explicit and adding the exact 0.333
+  case, the same command with
+  `--filter 'FullyQualifiedName~Reversal|FullyQualifiedName~LinkedAdjustmentReverses|FullyQualifiedName~ReversedPurchase|FullyQualifiedName~ReversesPurchase|FullyQualifiedName~InvitationBrowser'`
+  passed 26/26. Neither run skipped tests.
+- `npm.cmd --prefix web run test -- ReversalsPanel ExpensesPanel ImmediateGame`
+  passed 28/28 and `npm.cmd --prefix web run test` passed 124/124.
+  `npm.cmd --prefix web run typecheck`, `npm.cmd --prefix web run lint -- scripts/auth-03-browser.mjs`,
+  `node --check web/scripts/auth-03-browser.mjs` and `git diff --check` passed.
+- Chromium with synthetic identities and the local API verified that an approved
+  participating Player can see a historical reversal on mobile. The UI offered
+  no reversal button. A direct reversal of an active replacement purchase was
+  denied and the owner's complete reversal ledger stayed unchanged.
+- G02 credits and T13 signed adjustments were seeded to check that reversal
+  preserves original amounts. G04 returns of 320 and 220 and the T12 return of
+  350 were tested separately with a linked −10 and an independent adjustment.
+  G03's ninth participant paid 60.01 across ten participants. T11 split 1.00
+  into 34/33/33 cents. Both expenses disappeared from active reads after reversal
+  and replay. These checks exercise individual ledger operations.
+- Full scenario acceptance remains open for integrated participant removal,
+  rejoin, adjustment previews, draft invalidation and settlement including G05
+  consolidation. Hosted CI for these changes remains outstanding. LED03-R08
+  was independently revalidated and closed for the reported UI defect in the
+  review record; controlled-response evidence does not establish live backend
+  behavior.
+
+### 2026-12-27 organizer checks
+
 - On 2026-12-27 the organizer reported 10 passing browser checks, including
   reason validation, purchase reversal and repurchase, persistence, missing
   return restoration, expense reversal and a two-tab attempt. The second
@@ -1007,8 +1044,8 @@ See [buy-in learning notes](learning/LED-01-buy-ins.md).
   guard evidence. Automated return, linked/unrelated adjustment, expense,
   T10 cap reuse and D100 settings evidence now passes locally. The full backend
   suite passed 161/161 and the web suite passed 94/94 on 2026-12-27.
-- LED-03 remains open. Remaining acceptance evidence includes full G02–G05
-  and T10–T13 simulation integration, hosted CI and linked-player browser acceptance.
+- At that point full G02–G05 and T10–T13 integration, hosted CI and
+  linked-player browser acceptance were outstanding.
 
 ### Approved LED-01 fixes, 2026-12-24
 

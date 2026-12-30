@@ -185,8 +185,12 @@ public sealed partial class FinancialCommandEndToEndTests
         Assert.False(returnLedger!.Totals.Single().HasRecordedReturn);
     }
 
-    [Fact]
-    public async Task LinkedAdjustmentReversesWithReturnAndUnrelatedAdjustmentSurvives()
+    [Theory]
+    [InlineData(200)]
+    [InlineData(320)] // G04 A
+    [InlineData(220)] // G04 B
+    [InlineData(350)] // T12
+    public async Task LinkedAdjustmentReversesWithReturnAndUnrelatedAdjustmentSurvives(int points)
     {
         await using var scope = _factory!.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<PokerDbContext>();
@@ -197,7 +201,7 @@ public sealed partial class FinancialCommandEndToEndTests
             ParticipantId = _participantId,
             ActorAccountId = _ownerId,
             EntryType = FinancialEntryType.Return,
-            PointQuantity = 200,
+            PointQuantity = points,
             ReturnPurpose = ReturnPurpose.Other,
             IdempotencyKey = "linked-return-entry",
             RecordedAt = DateTimeOffset.UtcNow,
@@ -252,6 +256,7 @@ public sealed partial class FinancialCommandEndToEndTests
         response.EnsureSuccessStatusCode();
 
         db.ChangeTracker.Clear();
+        Assert.Equal(points, (await db.FinancialEntries.SingleAsync(e => e.Id == returnEntry.Id)).PointQuantity);
         Assert.Equal(2, await db.FinancialReversals.CountAsync());
         Assert.Contains(await db.FinancialReversals.Select(item => item.OriginalEntryId).ToArrayAsync(),
             id => id == returnEntry.Id);
@@ -261,8 +266,14 @@ public sealed partial class FinancialCommandEndToEndTests
             id => id == unrelatedAdjustment.Id);
     }
 
-    [Fact]
-    public async Task T13DirectAdjustmentReversalPreservesOriginalAndUnrelatedEntry()
+    [Theory]
+    [InlineData(-20)]
+    [InlineData(-5)]
+    [InlineData(5)]
+    [InlineData(76)] // G02 B
+    [InlineData(74)] // G02 C
+    [InlineData(50)] // G02 D
+    public async Task T13DirectAdjustmentReversalPreservesOriginalAndUnrelatedEntry(int points)
     {
         await using var scope = _factory!.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<PokerDbContext>();
@@ -273,7 +284,7 @@ public sealed partial class FinancialCommandEndToEndTests
             ParticipantId = _participantId,
             ActorAccountId = _ownerId,
             EntryType = FinancialEntryType.Adjustment,
-            PointQuantity = -20,
+            PointQuantity = points,
             AdjustmentLinkage = AdjustmentLinkage.Independent,
             IdempotencyKey = "direct-adjustment-entry",
             RecordedAt = DateTimeOffset.UtcNow,
@@ -310,23 +321,36 @@ public sealed partial class FinancialCommandEndToEndTests
         var reversal = Assert.Single(await db.FinancialReversals.ToArrayAsync());
         Assert.Equal(adjustment.Id, reversal.OriginalEntryId);
         Assert.True(await db.FinancialEntries.AnyAsync(entry => entry.Id == unrelated.Id));
-        Assert.True(await db.FinancialEntries.AnyAsync(entry => entry.Id == adjustment.Id));
+        Assert.Equal(points, (await db.FinancialEntries.SingleAsync(entry => entry.Id == adjustment.Id)).PointQuantity);
     }
 
-    [Fact]
-    public async Task ExpenseReversalRemovesActiveExpenseAndIsReplaySafe()
+    [Theory]
+    [InlineData("12.34", 1, 1234)]
+    [InlineData("1.00", 1, 34, 33, 33)] // T11
+    [InlineData("60.01", 9, 601, 600, 600, 600, 600, 600, 600, 600, 600, 600)] // G03 I
+    public async Task ExpenseReversalRemovesActiveExpenseAndIsReplaySafe(
+        string amount, int payerOrder, params int[] expected)
     {
+        var participants = new List<Guid> { _participantId };
+        for (var order = 2; order <= expected.Length; order++)
+            participants.Add(await AddExpenseParticipantAsync(order));
+        var payer = participants[payerOrder - 1];
         using var client = BuyInClient();
         using var expenseRequest = ExpenseMessage("expense-reversal-original",
-            ExpenseInput(1) with { Amount = "12.34", Description = "Synthetic expense" });
+            ExpenseInput(1, participants.Where(id => id != payer).ToArray()) with
+            { Amount = amount, PayerParticipantId = payer, Description = "Synthetic expense" });
         using var expenseResponse = await client.SendAsync(expenseRequest);
         expenseResponse.EnsureSuccessStatusCode();
         var expense = await expenseResponse.Content.ReadFromJsonAsync<ExpenseReceipt>();
+        var before = await client.GetFromJsonAsync<ExpenseLedger>(ExpensePath);
+        var shares = Assert.Single(before!.Expenses).Allocations;
+        Assert.Equal(participants, shares.Select(s => s.ParticipantId));
+        Assert.Equal(expected.Select(value => (long)value), shares.Select(s => s.MinorUnits));
 
         using var reversalMessage = new HttpRequestMessage(HttpMethod.Post, ReversalPath)
         {
             Content = JsonContent.Create(new ReversalRequest(
-                _participantId, expense!.EntryId, 2, "Expense removed")),
+                payer, expense!.EntryId, 2, "Expense removed")),
         };
         reversalMessage.Headers.Authorization = new AuthenticationHeaderValue("Bearer", CreateToken());
         reversalMessage.Headers.Add("Idempotency-Key", "expense-reversal-key");
@@ -336,7 +360,7 @@ public sealed partial class FinancialCommandEndToEndTests
         using var retryMessage = new HttpRequestMessage(HttpMethod.Post, ReversalPath)
         {
             Content = JsonContent.Create(new ReversalRequest(
-                _participantId, expense.EntryId, 2, "Expense removed")),
+                payer, expense.EntryId, 2, "Expense removed")),
         };
         retryMessage.Headers.Authorization = new AuthenticationHeaderValue("Bearer", CreateToken());
         retryMessage.Headers.Add("Idempotency-Key", "expense-reversal-key");
@@ -349,6 +373,47 @@ public sealed partial class FinancialCommandEndToEndTests
         var db = scope.ServiceProvider.GetRequiredService<PokerDbContext>();
         var reversal = Assert.Single(await db.FinancialReversals.ToArrayAsync());
         Assert.Equal(FinancialEntryType.Expense, reversal.OriginalEntryType);
+    }
+
+    [Fact]
+    public async Task T10ReversalReplayRestoresOnlyOneHalfAtCap()
+    {
+        using var client = BuyInClient();
+        (await client.PutAsJsonAsync(BuyInPath + "/settings", new BuyInSettings("10.00", 200, 20, 1)))
+            .EnsureSuccessStatusCode();
+        using var initial = PurchaseRequest("initial", 19, 2);
+        (await client.SendAsync(initial)).EnsureSuccessStatusCode();
+        using var over = PurchaseRequest("over", 2, 3);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.SendAsync(over)).StatusCode);
+        using var last = PurchaseRequest("last", 1, 3);
+        using var response = await client.SendAsync(last);
+        var purchase = await response.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<BuyInReceipt>();
+
+        async Task<ReversalReceipt> ReverseAsync()
+        {
+            using var message = new HttpRequestMessage(HttpMethod.Post, ReversalPath)
+            {
+                Content = JsonContent.Create(new ReversalRequest(_participantId, purchase!.EntryId, 4, "Half too many")),
+            };
+            message.Headers.Add("Idempotency-Key", "reverse-half");
+            using var result = await client.SendAsync(message);
+            return (await result.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<ReversalReceipt>())!;
+        }
+
+        var original = await ReverseAsync();
+        using var fractional = ReturnMessage("fractional-return",
+            new ReturnRequest(_participantId, null, "0.333", 5, "Other"));
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.SendAsync(fractional)).StatusCode);
+        using var reuse = PurchaseRequest("reuse", 1, 5);
+        (await client.SendAsync(reuse)).EnsureSuccessStatusCode();
+        var replay = await ReverseAsync();
+        Assert.Equal(5, replay.Version);
+        Assert.Equal(Assert.Single(original.ReversalEntryIds), Assert.Single(replay.ReversalEntryIds));
+        using var extra = PurchaseRequest("extra", 1, 6);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.SendAsync(extra)).StatusCode);
+        var ledger = await client.GetFromJsonAsync<BuyInLedger>(BuyInPath);
+        Assert.Equal(6, ledger!.Version);
+        Assert.Equal(new BuyInTotal(_participantId, 20, 2000, "100.00"), Assert.Single(ledger.Totals));
     }
 
     [Fact]

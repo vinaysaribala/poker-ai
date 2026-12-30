@@ -59,6 +59,7 @@ public sealed partial class FinancialCommandEndToEndTests
                     applicant = CreateToken("auth03-browser-applicant"),
                     group = _groupId,
                     game = _gameId,
+                    participantId = _participantId,
                 }));
                 runner.StandardInput.Close();
                 await runner.WaitForExitAsync().WaitAsync(TimeSpan.FromMinutes(2));

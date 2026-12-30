@@ -188,7 +188,7 @@ export function BuyInPanel({ game, session, onGame }: {
       {error && <Alert severity="error">{error}</Alert>}
       {notice && <Alert severity="success">{notice}</Alert>}
       {pending === null && <Alert severity="warning">Cannot verify saved purchases. Check your session and browser storage.</Alert>}
-      {pending && !saving && <Alert severity="warning" action={
+      {pending && !saving && !loadingError && ledger?.canRecord && <Alert severity="warning" action={
         <Button onClick={() => submit(pending)}>Retry same purchase</Button>
       }>The purchase may have been saved. Retry with the same key to confirm.</Alert>}
       {(loadingError || (ledger && !ready)) && <Alert severity="warning" action={

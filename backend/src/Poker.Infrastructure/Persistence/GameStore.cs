@@ -31,7 +31,7 @@ public sealed partial class GameStore(PokerDbContext db, IGroupMembershipStore m
             query = query.Where(game => db.GameParticipants.Any(p =>
                 p.GameId == game.Id && p.Profile.AccountId == access.AccountId));
         var games = await query.OrderByDescending(game => game.StartedAt).ThenBy(game => game.Id).ToArrayAsync(ct);
-        var views = await ViewsAsync(games, ct, all ? null : access.AccountId);
+        var views = await ViewsAsync(games, ct);
         await transaction.CommitAsync(ct);
         return views;
     }
@@ -310,6 +310,10 @@ public sealed partial class GameStore(PokerDbContext db, IGroupMembershipStore m
                 cancellationToken))
             return new(GameCommandStatus.Conflict);
 
+        var participantAccountId = await db.Profiles
+            .Where(item => item.Id == participant.ProfileId && item.GroupId == groupId)
+            .Select(item => item.AccountId)
+            .SingleAsync(cancellationToken);
         db.GameParticipants.Remove(participant);
         game.RowVersion++;
         if (!RealtimeOutboxWriter.TryRecord(
@@ -317,7 +321,9 @@ public sealed partial class GameStore(PokerDbContext db, IGroupMembershipStore m
             group,
             "game",
             game.Id,
-            game.RowVersion + 1))
+            game.RowVersion + 1)
+            || (participantAccountId is Guid affectedAccountId
+                && !RealtimeOutboxWriter.TryRecord(db, group, "membership", affectedAccountId, 0)))
         {
             return new(GameCommandStatus.Conflict);
         }
@@ -380,7 +386,19 @@ public sealed partial class GameStore(PokerDbContext db, IGroupMembershipStore m
         return new(GameCommandStatus.Succeeded, (await ViewsAsync([game], cancellationToken))[0]);
     }
 
-    private async Task<IReadOnlyList<GameView>> ViewsAsync(IReadOnlyCollection<GameEntity> games, CancellationToken cancellationToken, Guid? ownAccountId = null)
+    private async Task<bool> CanReadGameAsync(GroupAccessState access, Guid gameId, CancellationToken cancellationToken)
+    {
+        if (GroupAuthorizationPolicy.Evaluate(access.Role, GroupOperation.ReadGroupData,
+                access.PlayerEntryMode, access.OrganizerPermissions, true, access.IsArchived) == GroupAccessDecision.Allowed)
+            return true;
+
+        return access.Role == GroupRole.Player && await db.GameParticipants.AsNoTracking().AnyAsync(
+            participant => participant.GameId == gameId
+                && participant.GroupId == access.GroupId
+                && participant.Profile.AccountId == access.AccountId, cancellationToken);
+    }
+
+    private async Task<IReadOnlyList<GameView>> ViewsAsync(IReadOnlyCollection<GameEntity> games, CancellationToken cancellationToken)
     {
         if (games.Count == 0)
             return [];
@@ -391,7 +409,6 @@ public sealed partial class GameStore(PokerDbContext db, IGroupMembershipStore m
                 participant => participant.ProfileId,
                 profile => profile.Id,
                 (participant, profile) => new { participant, profile })
-            .Where(item => ownAccountId == null || item.profile.AccountId == ownAccountId)
             .OrderBy(item => item.participant.GameId)
             .ThenBy(item => item.participant.JoinOrder)
             .ToArrayAsync(cancellationToken);

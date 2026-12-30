@@ -11,6 +11,9 @@ const signalr = vi.hoisted(() => {
     onreconnected: vi.fn((handler: () => unknown) => {
       handlers.set('reconnected', handler)
     }),
+    onreconnecting: vi.fn((handler: () => unknown) => {
+      handlers.set('reconnecting', handler)
+    }),
     onclose: vi.fn((handler: () => unknown) => {
       handlers.set('close', handler)
     }),
@@ -50,6 +53,28 @@ beforeEach(() => {
 })
 
 describe('realtime synchronization', () => {
+  it.each(['SubscribeGroup', 'SubscribeGame'])('drops cached access after %s is denied on reconnect', async denied => {
+    const onAccessRevoked = vi.fn()
+    const refresh = vi.fn().mockResolvedValue(undefined)
+    const { connectRealtime } = await import('./realtimeClient')
+    await connectRealtime(
+      { getAccessToken: vi.fn() } as unknown as AuthSession,
+      'group-1',
+      () => 'game-1',
+      refresh,
+      onAccessRevoked,
+      vi.fn(),
+    )
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalledOnce())
+    signalr.connection.invoke.mockImplementation(async method => method !== denied)
+    signalr.handlers.get('reconnected')?.()
+    await vi.waitFor(() => expect(onAccessRevoked).toHaveBeenCalledOnce())
+    signalr.handlers.get('GroupChanged')?.({ groupId: 'group-1' } as never)
+    await Promise.resolve()
+    expect(refresh).toHaveBeenCalledOnce()
+    expect(signalr.connection.stop).toHaveBeenCalled()
+  })
+
   it('joins authorized rooms and resubscribes and refetches after reconnect', async () => {
     const getAccessToken = vi.fn().mockResolvedValue('synthetic-token')
     const refresh = vi.fn().mockResolvedValue(undefined)
@@ -112,6 +137,47 @@ describe('realtime synchronization', () => {
     expect(onAccessRevoked).not.toHaveBeenCalled()
     signalr.handlers.get('AccessChanged')?.({ groupId: 'group-1' } as never)
     await vi.waitFor(() => expect(onAccessRevoked).toHaveBeenCalledOnce())
+    expect(signalr.connection.stop).toHaveBeenCalledOnce()
+  })
+
+  it.each(['reconnecting', 'close'])('clears cached access when the connection starts to %s', async event => {
+    const onAccessRevoked = vi.fn()
+    const refresh = vi.fn().mockResolvedValue(undefined)
+    const { connectRealtime } = await import('./realtimeClient')
+    await connectRealtime(
+      { getAccessToken: vi.fn() } as unknown as AuthSession,
+      'group-1',
+      () => 'game-1',
+      refresh,
+      onAccessRevoked,
+      vi.fn(),
+    )
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalledOnce())
+
+    signalr.handlers.get(event)?.()
+    await vi.waitFor(() => expect(onAccessRevoked).toHaveBeenCalledOnce())
+    signalr.handlers.get('reconnected')?.()
+    signalr.handlers.get('GroupChanged')?.({ groupId: 'group-1' } as never)
+    await Promise.resolve()
+    expect(refresh).toHaveBeenCalledOnce()
+    expect(signalr.connection.stop).toHaveBeenCalledTimes(event === 'reconnecting' ? 1 : 0)
+  })
+
+  it('clears cached access if the initial connection fails', async () => {
+    const onAccessRevoked = vi.fn()
+    signalr.connection.start.mockRejectedValueOnce(new Error('Synthetic connection failure'))
+    const { connectRealtime } = await import('./realtimeClient')
+
+    await expect(connectRealtime(
+      { getAccessToken: vi.fn() } as unknown as AuthSession,
+      'group-1',
+      () => null,
+      vi.fn(),
+      onAccessRevoked,
+      vi.fn(),
+    )).rejects.toThrow('Synthetic connection failure')
+
+    expect(onAccessRevoked).toHaveBeenCalledOnce()
     expect(signalr.connection.stop).toHaveBeenCalledOnce()
   })
 })

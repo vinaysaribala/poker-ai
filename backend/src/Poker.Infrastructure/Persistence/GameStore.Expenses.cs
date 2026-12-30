@@ -36,7 +36,7 @@ public sealed partial class GameStore
             true,
             access.IsArchived) == GroupAccessDecision.Allowed;
 
-        if (!Allowed(GroupOperation.ReadGroupData))
+        if (!await CanReadGameAsync(access, gameId, cancellationToken))
             return null;
 
         var reversedIds = await db.FinancialReversals.AsNoTracking()

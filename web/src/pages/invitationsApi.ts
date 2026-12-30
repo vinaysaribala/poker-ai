@@ -21,6 +21,16 @@ export async function invitationRequest<T>(
     signal,
   })
   if (!response.ok) {
+    if (path.includes('/claims') && response.status !== 503) {
+      const message = response.status === 400
+        ? 'Check the group code, synthetic contact format and verification details.'
+        : response.status === 409
+          ? 'The claim or profile changed. Refresh the claims before trying again.'
+          : response.status === 429
+            ? 'Too many attempts. Wait before trying again.'
+            : 'Could not complete the claim operation. Check your access and try again.'
+      throw new Error(message)
+    }
     const message = response.status === 503
       ? 'Local invitation capture is disabled. A production email provider and identity validation are not configured.'
       : response.status === 404
@@ -37,5 +47,8 @@ export async function invitationRequest<T>(
     throw new Error(message)
   }
   if (response.status === 204) return undefined as T
-  return response.json()
+  const result = await response.json()
+  if (!session.signedIn || session.syncing || session.accountKey !== accountKey || signal?.aborted)
+    throw new Error('The identity session changed. Sign in and try again.')
+  return result
 }

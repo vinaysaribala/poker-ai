@@ -36,6 +36,7 @@ import { StatusAlert } from '../components/StatusAlert'
 import { connectRealtime, type RealtimeConnection } from '../realtime/realtimeClient'
 
 type Group = components['schemas']['GroupSettings']
+type Access = components['schemas']['GroupAccessView']
 type Profile = components['schemas']['GroupProfile']
 type Game = components['schemas']['GameView']
 type GameSection = 'players' | 'buy-ins' | 'returns' | 'expenses' | 'reversals'
@@ -140,6 +141,7 @@ export function ImmediateGame({ groupName }: ImmediateGameProps) {
   const [groups, setGroups] = useState<Group[]>([])
   const [selectedGroupId, setSelectedGroupId] = useState('')
   const [profiles, setProfiles] = useState<Profile[]>([])
+  const [access, setAccess] = useState<Access>()
   const [games, setGames] = useState<Game[]>([])
   const [expenseReversal, setExpenseReversal] = useState<{ gameId: string; version: number }>()
   const [selectedGameId, setSelectedGameId] = useState('')
@@ -173,6 +175,7 @@ export function ImmediateGame({ groupName }: ImmediateGameProps) {
           sessionGeneration.current += 1
           setGroups([])
           setSelectedGroupId('')
+          setAccess(undefined)
           setProfiles([])
           setGames([])
           setSelectedGameId('')
@@ -219,9 +222,16 @@ export function ImmediateGame({ groupName }: ImmediateGameProps) {
       const refresh = refreshQueue.then(async () => {
         if (!active || scopedGeneration !== sessionGeneration.current) return
         const beforeRead = lastCreated.current
-        const [currentGroups, currentGames] = await Promise.all([
+        const [currentGroups, currentGames, currentAccess] = await Promise.all([
           request<Group[]>(currentSession, '/api/v1/groups/'),
           request<Game[]>(currentSession, `/api/v1/groups/${selectedGroupId}/games`),
+          request<Access>(currentSession, `/api/v1/groups/${selectedGroupId}/access`).then(result => {
+            if (active && scopedGeneration === sessionGeneration.current) setAccess(result)
+            return result
+          }).catch(() => {
+            if (active && scopedGeneration === sessionGeneration.current) setAccess(undefined)
+            return undefined
+          }),
         ])
         if (!active || scopedGeneration !== sessionGeneration.current) return
         setGroups(currentGroups)
@@ -229,7 +239,11 @@ export function ImmediateGame({ groupName }: ImmediateGameProps) {
         setGames(previous => mergeGames(previous, currentGames, created))
         setSelectedGameId(previous => previous === created || currentGames.some(game => game.id === previous)
           ? previous : currentGames[0]?.id ?? '')
-        // The organizer directory is optional for the player-facing game.
+        if (!currentAccess || currentAccess.role === 'Player') {
+          setProfiles([])
+          setDialogOpen(false)
+          return
+        }
         try {
           const profiles = await request<Profile[]>(currentSession, `/api/v1/groups/${selectedGroupId}/profiles`)
           if (active && scopedGeneration === sessionGeneration.current) setProfiles(profiles)
@@ -256,6 +270,7 @@ export function ImmediateGame({ groupName }: ImmediateGameProps) {
         if (!active || scopedGeneration !== sessionGeneration.current) return
         sessionGeneration.current += 1
         const revocationGeneration = sessionGeneration.current
+        setAccess(undefined)
         setProfiles([])
         setGames([])
         setSelectedGameId('')
@@ -264,7 +279,7 @@ export function ImmediateGame({ groupName }: ImmediateGameProps) {
         setNotice('')
         setBusy(false)
         setDialogOpen(false)
-        setError('Your group access changed. The available groups were refreshed.')
+        setError('Your group access changed or live updates were interrupted. The available groups were refreshed.')
         setSelectedGroupId('')
         try {
           const currentGroups = await request<Group[]>(currentSession, '/api/v1/groups/')
@@ -417,6 +432,7 @@ export function ImmediateGame({ groupName }: ImmediateGameProps) {
 
   function changeGroup(groupId: string) {
     sessionGeneration.current += 1
+    setAccess(undefined)
     setProfiles([])
     setGames([])
     setSelectedGameId('')
@@ -449,6 +465,9 @@ export function ImmediateGame({ groupName }: ImmediateGameProps) {
     section: 'players',
   })
   const compactSections = useMediaQuery('(max-width:599.95px)')
+  const allowed = (operation: components['schemas']['GroupOperation']) =>
+    !!access && access.role !== 'Player' && access.allowedOperations.includes(operation)
+  const editRoster = allowed('AddPlayersToGames') && selectedGame?.state === 'Active'
   const availableProfiles = selectedGame
     ? profiles.filter(profile =>
       !selectedGame.participants.some(participant => participant.profileId === profile.id))
@@ -495,9 +514,10 @@ export function ImmediateGame({ groupName }: ImmediateGameProps) {
           {groups.map(group => <MenuItem key={group.id} value={group.id}>{group.name}</MenuItem>)}
         </TextField>
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ mt: 2 }}>
-          <Button variant="contained" onClick={createGame} disabled={!session || busy || !selectedGroupId}>
+          {(!session || allowed('CreateGames')) && <Button variant="contained" onClick={createGame} disabled={!session || busy || !selectedGroupId}>
             Create immediate game
-          </Button>
+          </Button>}
+          {access?.role === 'Player' && <Typography>Read-only game access</Typography>}
           <TextField
             select
             label="Game"
@@ -522,22 +542,22 @@ export function ImmediateGame({ groupName }: ImmediateGameProps) {
               {selectedGame.pointsPerBuyIn} points
             </Typography>
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
-              {selectedGame.state === 'Active' && (
+              {allowed('FinalizeSettlements') && selectedGame.state === 'Active' && (
                 <Button variant="contained" onClick={() => setDialogOpen(true)} disabled={busy}>
                   End game
                 </Button>
               )}
-              {selectedGame.state === 'Finalized' && (
+              {allowed('ReopenSettledGames') && selectedGame.state === 'Finalized' && (
                 <Button variant="outlined" onClick={() => transition('reopen')} disabled={busy}>
                   Reopen game
                 </Button>
               )}
-              {selectedGame.state !== 'Archived' && (
+              {allowed('ArchiveOrDeleteEligibleGames') && selectedGame.state !== 'Archived' && (
                 <Button variant="outlined" onClick={() => transition('archive')} disabled={busy}>
                   Archive game
                 </Button>
               )}
-              {selectedGame.state === 'Archived' && (
+              {allowed('ArchiveOrDeleteEligibleGames') && selectedGame.state === 'Archived' && (
                 <Button variant="outlined" onClick={() => transition('restore')} disabled={busy}>
                   Restore game
                 </Button>
@@ -593,7 +613,7 @@ export function ImmediateGame({ groupName }: ImmediateGameProps) {
             hidden={activeSection !== 'players'}
             tabIndex={activeSection === 'players' ? 0 : -1}
           >
-            {session && selectedGame.state === 'Active' && <ParticipantPlansPanel
+            {session && editRoster && <ParticipantPlansPanel
               key={JSON.stringify(['participant-plans', session.accountKey, selectedGame.groupId, selectedGame.id])}
               game={selectedGame} profiles={profiles} session={session}
               onGame={updated => {
@@ -607,7 +627,7 @@ export function ImmediateGame({ groupName }: ImmediateGameProps) {
                     <TableCell>Join order</TableCell>
                     <TableCell>Participant</TableCell>
                     <TableCell>Host</TableCell>
-                    <TableCell align="right">Action</TableCell>
+                    {editRoster && <TableCell align="right">Action</TableCell>}
                   </TableRow>
                 </TableHead>
                 <TableBody>
@@ -616,8 +636,7 @@ export function ImmediateGame({ groupName }: ImmediateGameProps) {
                       <TableCell>{participant.joinOrder}</TableCell>
                       <TableCell>{participant.displayName}</TableCell>
                       <TableCell>{participant.isHost ? 'Yes' : 'No'}</TableCell>
-                      <TableCell align="right">
-                        {selectedGame.state === 'Active' && (
+                      {editRoster && <TableCell align="right">
                           <Stack direction="row" spacing={0.5} sx={{ justifyContent: 'flex-end' }}>
                             <Tooltip title={`${participant.isHost ? 'Clear' : 'Set'} host for ${participant.displayName}`}>
                               <span>
@@ -646,15 +665,14 @@ export function ImmediateGame({ groupName }: ImmediateGameProps) {
                               </span>
                             </Tooltip>
                           </Stack>
-                        )}
-                      </TableCell>
+                      </TableCell>}
                     </TableRow>
                   ))}
                 </TableBody>
               </Table>
             </TableContainer>
 
-            {selectedGame.state === 'Active' && (
+            {editRoster && (
               <Stack component="form" onSubmit={addParticipant} direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ mt: 2 }}>
                 <TextField
                   select
@@ -775,7 +793,7 @@ export function ImmediateGame({ groupName }: ImmediateGameProps) {
       )}
 
       <ConfirmDialog
-        open={dialogOpen}
+        open={dialogOpen && allowed('FinalizeSettlements')}
         title="End this game?"
         description="At least two participants are required. Ending requires an explicit confirmation in this UI."
         onCancel={() => setDialogOpen(false)}

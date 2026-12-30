@@ -93,26 +93,15 @@ public sealed class GroupAuthorizationPolicyTests
     }
 
     [Fact]
-    public void PlayerEntryModesDistinguishDirectEntryFromApproval()
+    public void LegacyPlayerEntryModesNeverAuthorizeWritesOrRequests()
     {
-        Assert.Equal(
-            GroupAccessDecision.Allowed,
-            Evaluate(
-                GroupRole.Player,
-                GroupOperation.RecordBuyInsAndReturns,
-                PlayerEntryMode.Direct));
-        Assert.Equal(
-            GroupAccessDecision.RequiresApproval,
-            Evaluate(
-                GroupRole.Player,
-                GroupOperation.RequestBuyInOrReturn,
-                PlayerEntryMode.ApprovalRequired));
-        Assert.Equal(
-            GroupAccessDecision.Denied,
-            Evaluate(
-                GroupRole.Player,
-                GroupOperation.RecordBuyInsAndReturns,
-                PlayerEntryMode.ApprovalRequired));
+        foreach (var mode in Enum.GetValues<PlayerEntryMode>())
+        {
+            Assert.Equal(GroupAccessDecision.Denied,
+                Evaluate(GroupRole.Player, GroupOperation.RecordBuyInsAndReturns, mode));
+            Assert.Equal(GroupAccessDecision.Denied,
+                Evaluate(GroupRole.Player, GroupOperation.RequestBuyInOrReturn, mode));
+        }
     }
 
     [Fact]

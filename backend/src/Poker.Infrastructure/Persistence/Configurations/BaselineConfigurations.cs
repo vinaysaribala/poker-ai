@@ -63,6 +63,8 @@ public sealed class PokerGroupConfiguration : IEntityTypeConfiguration<PokerGrou
             .HasDefaultValue(1L);
         builder.Property(x => x.RealtimeVersion).HasDefaultValue(0L);
         builder.HasIndex(x => new { x.IsArchived, x.CreatedAt });
+        builder.Property(x => x.ClaimCodeHash).HasMaxLength(64);
+        builder.HasIndex(x => x.ClaimCodeHash).IsUnique();
     }
 }
 

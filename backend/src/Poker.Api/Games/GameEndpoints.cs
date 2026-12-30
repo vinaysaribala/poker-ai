@@ -1,5 +1,6 @@
 using Poker.Application.Authorization;
 using Poker.Application.Games;
+using Poker.Api.Realtime;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Poker.Api.Games;
@@ -85,13 +86,13 @@ public static class GameEndpoints
 
         groups.MapDelete("/{groupId:guid}/games/{gameId:guid}/participants/{participantId:guid}", async Task<IResult> (
             Guid groupId, Guid gameId, Guid participantId, [FromQuery] long expectedVersion,
-            HttpContext context, IGameService service, CancellationToken ct) =>
+            HttpContext context, IGameService service, IRealtimeSubscriptionCoordinator coordinator, CancellationToken ct) =>
         {
             var actor = ActorIdentityResolver.Resolve(context.User);
             if (actor is null) return TypedResults.Unauthorized();
-            return GameResult(await service.RemoveParticipantAsync(
+            return GameResult(await coordinator.ExecuteParticipantRemovalAsync(token => service.RemoveParticipantAsync(
                 actor, groupId, gameId, participantId, expectedVersion,
-                CorrelationId(context), ct), TypedResults.Ok);
+                CorrelationId(context), token), ct), TypedResults.Ok);
         }).WithName("RemoveGroupGameParticipant").WithSummary("Remove a participant from an active game")
             .Produces<GameView>()
             .ProducesValidationProblem()

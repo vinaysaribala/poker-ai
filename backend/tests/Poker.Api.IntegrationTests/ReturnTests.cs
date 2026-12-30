@@ -268,7 +268,7 @@ public sealed partial class FinancialCommandEndToEndTests
     }
 
     [Fact]
-    public async Task CompetingReturnsAcceptOnlyOneVersionAndPlayersCanReturnOnlyTheirOwnPoints()
+    public async Task CompetingReturnsAcceptOnlyOneVersionAndPlayersCannotRecordReturns()
     {
         await using (var scope = _factory!.Services.CreateAsyncScope())
         {
@@ -321,7 +321,7 @@ public sealed partial class FinancialCommandEndToEndTests
             await db.SaveChangesAsync();
             ownParticipantId = participant.Id;
         }
-        Assert.Single((await player.GetFromJsonAsync<ReturnLedger>(ReturnPath))!.Totals);
+        Assert.Equal(2, (await player.GetFromJsonAsync<ReturnLedger>(ReturnPath))!.Totals.Count);
 
         using var forbidden = new HttpRequestMessage(HttpMethod.Post, ReturnPath)
         {
@@ -340,11 +340,11 @@ public sealed partial class FinancialCommandEndToEndTests
         own.Headers.Authorization = new AuthenticationHeaderValue("Bearer", CreateToken("led02-player"));
         own.Headers.Add("Idempotency-Key", "own-player-return");
         using var ownResponse = await player.SendAsync(own);
-        Assert.Equal(HttpStatusCode.OK, ownResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, ownResponse.StatusCode);
 
         using var owner = BuyInClient();
-        using var first = ReturnMessage("competing-return-a", new ReturnRequest(_participantId, 1, null, 2, "Other"));
-        using var second = ReturnMessage("competing-return-b", new ReturnRequest(_participantId, 2, null, 2, "Other"));
+        using var first = ReturnMessage("competing-return-a", new ReturnRequest(_participantId, 1, null, 1, "Other"));
+        using var second = ReturnMessage("competing-return-b", new ReturnRequest(_participantId, 2, null, 1, "Other"));
         var responses = await Task.WhenAll(owner.SendAsync(first), owner.SendAsync(second));
         Assert.Single(responses, response => response.StatusCode == HttpStatusCode.OK);
         Assert.Single(responses, response => response.StatusCode == HttpStatusCode.Conflict);

@@ -35,6 +35,7 @@ public sealed class GameRealtimeHub(
                     cancellationToken);
                 return access?.AccountId;
             },
+            Context.Abort,
             Context.ConnectionAborted);
 
     public Task<bool> SubscribeGame(Guid groupId, Guid gameId) =>
@@ -68,6 +69,7 @@ public sealed class GameRealtimeHub(
 
                 return access.AccountId;
             },
+            Context.Abort,
             Context.ConnectionAborted);
 
     public Task UnsubscribeGroup(Guid groupId) =>

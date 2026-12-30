@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Alert, Button, Checkbox, FormControlLabel, Stack, TextField, Typography } from '@mui/material'
+import { Alert, Button, Stack, TextField, Typography } from '@mui/material'
 import { Link } from 'react-router-dom'
 import type { components } from '../../../contracts/generated/poker-api-v1'
 import { getAuthSession, type AuthSession } from '../auth/authClient'
@@ -10,7 +10,6 @@ type Acceptance = components['schemas']['InvitationAcceptance']
 
 export function InvitationAcceptanceForm({ session }: { session: AuthSession }) {
   const [token, setToken] = useState(() => window.location.hash.slice(1))
-  const [claimProfile, setClaimProfile] = useState(false)
   const [requestId, setRequestId] = useState('')
   const [proof, setProof] = useState('')
   const [result, setResult] = useState<Acceptance>()
@@ -37,7 +36,7 @@ export function InvitationAcceptanceForm({ session }: { session: AuthSession }) 
     try {
       const accepted = await invitationRequest<Acceptance>(session,
         '/api/v1/invitations/' + (verify ? 'verify' : 'accept'), 'POST',
-        verify ? { requestId, token: proof.trim() } : { token: token.trim(), claimProfile },
+        verify ? { requestId, token: proof.trim() } : { token: token.trim(), claimProfile: false },
         cancellation.current?.signal)
       if (!active.current) return
       setResult(accepted)
@@ -54,6 +53,7 @@ export function InvitationAcceptanceForm({ session }: { session: AuthSession }) 
 
   return <Stack spacing={2}>
     <Alert severity="warning">Local development capture only. Membership never automatically links profile history. Sign-in-method linking is unavailable.</Alert>
+    <Alert severity="info">This invitation grants membership only. To link existing history, open Groups and select Claim a profile.</Alert>
     {error && <Alert severity="error">{error}</Alert>}
     {result && <Alert severity={result.state === 'Accepted' ? 'success' : 'info'}>
       {result.state === 'Accepted' ? 'Membership accepted. Open Groups to check your access.'
@@ -63,9 +63,6 @@ export function InvitationAcceptanceForm({ session }: { session: AuthSession }) 
     {!result && <Stack component="form" spacing={2} onSubmit={event => void submit(event, false)}>
       <TextField label="Invitation token" type="password" autoComplete="off" value={token} required disabled={busy}
         onChange={event => setToken(event.target.value)} slotProps={{ htmlInput: { maxLength: 64 } }} />
-      <FormControlLabel label="Explicitly request the profile offered by this invitation"
-        control={<Checkbox checked={claimProfile} disabled={busy}
-          onChange={event => setClaimProfile(event.target.checked)} />} />
       <Button type="submit" disabled={busy || !token.trim()}>Accept invitation</Button>
     </Stack>}
     {(!result || result.state === 'AwaitingEmailProof') &&

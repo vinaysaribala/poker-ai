@@ -167,14 +167,7 @@ public static class GroupAuthorizationPolicy
 
         if (role == GroupRole.Player)
         {
-            return (operation, playerEntryMode) switch
-            {
-                (GroupOperation.RecordBuyInsAndReturns, PlayerEntryMode.Direct) =>
-                    GroupAccessDecision.Allowed,
-                (GroupOperation.RequestBuyInOrReturn, PlayerEntryMode.ApprovalRequired) =>
-                    GroupAccessDecision.RequiresApproval,
-                _ => GroupAccessDecision.Denied,
-            };
+            return GroupAccessDecision.Denied;
         }
 
         if (role != GroupRole.Organizer)

@@ -141,7 +141,7 @@ public sealed partial class FinancialCommandEndToEndTests
     }
 
     [Fact]
-    public async Task BuyInPlayerSeesOnlyOwnTotalsAndDirectModeOnlyAllowsOwnPurchases()
+    public async Task ParticipatingPlayerReadsGameLedgersButCannotPurchaseInAnyLegacyMode()
     {
         await using var scope = _factory!.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<PokerDbContext>();
@@ -177,18 +177,23 @@ public sealed partial class FinancialCommandEndToEndTests
         Assert.Empty((await client.GetFromJsonAsync<GameView[]>(games))!);
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(detail)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(BuyInPath)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(ReturnPath)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(ExpensePath)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(ReversalPath)).StatusCode);
 
         db.Add(self);
         await db.SaveChangesAsync();
         var listed = Assert.Single((await client.GetFromJsonAsync<GameView[]>(games))!);
-        var own = Assert.Single(listed.Participants);
-        Assert.Equal(self.Id, own.Id);
-        Assert.Equal(profile.Id, own.ProfileId);
-        Assert.Equal(own, Assert.Single((await client.GetFromJsonAsync<GameView>(detail))!.Participants));
+        Assert.Equal(2, listed.Participants.Count);
+        Assert.Contains(listed.Participants, participant => participant.Id == self.Id && participant.ProfileId == profile.Id);
+        Assert.Equal(2, (await client.GetFromJsonAsync<GameView>(detail))!.Participants.Count);
         var ledger = await client.GetFromJsonAsync<BuyInLedger>(BuyInPath);
-        Assert.Equal(self.Id, Assert.Single(ledger!.Totals).ParticipantId);
+        Assert.Equal(2, ledger!.Totals.Count);
         Assert.False(ledger.CanRecord);
         Assert.False(ledger.CanConfigure);
+        Assert.Equal(2, (await client.GetFromJsonAsync<ReturnLedger>(ReturnPath))!.Totals.Count);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(ExpensePath)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(ReversalPath)).StatusCode);
         var group = await db.Groups.SingleAsync();
         foreach (var mode in new[] { PlayerEntryMode.OrganizerOnly, PlayerEntryMode.ApprovalRequired, PlayerEntryMode.Direct })
         {
@@ -198,11 +203,13 @@ public sealed partial class FinancialCommandEndToEndTests
             Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(other)).StatusCode);
             using var mine = PurchaseRequest("mine", 1, 1);
             mine.Content = JsonContent.Create(new BuyInRequest(self.Id, 1, 1));
-            Assert.Equal(mode == PlayerEntryMode.Direct ? HttpStatusCode.OK : HttpStatusCode.Forbidden,
-                (await client.SendAsync(mine)).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(mine)).StatusCode);
         }
-        Assert.Equal(self.Id, (await db.FinancialEntries.SingleAsync()).ParticipantId);
+        Assert.Empty(await db.FinancialEntries.ToArrayAsync());
         using var owner = BuyInClient();
+        using var ownerPurchase = PurchaseRequest("owner", 1, 1);
+        ownerPurchase.Content = JsonContent.Create(new BuyInRequest(self.Id, 1, 1));
+        Assert.Equal(HttpStatusCode.OK, (await owner.SendAsync(ownerPurchase)).StatusCode);
         Assert.Equal(2, (await owner.GetFromJsonAsync<GameView>(detail))!.Participants.Count);
         var membership = await db.Memberships.SingleAsync(m => m.AccountId == account.Id);
         membership.Role = GroupRole.Organizer;

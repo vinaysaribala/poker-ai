@@ -4,6 +4,31 @@
 
 The logical model remains a proposal; implemented schema subsets are identified explicitly below. The existing app stores whole JSON arrays locally and has no API/database schema to migrate directly. Apply D081–D142 to the physical schema and migration tests.
 
+## AUTH-07 local upgrade
+
+Migration `20261229174958_Auth07ProfileClaims` adds protected optional profile
+contacts, a protected group code with a lookup hash and `profile_claims`.
+A filtered unique index permits one pending case per group and account.
+A group lock serializes proof submission, contact edits and owner decisions.
+Approval updates the existing profile, membership, audit and outbox in one
+transaction without rewriting financial entries. Closed proofs lose their
+protected payload. Production retention and provider validation remain gated.
+
+Forward migration `20261229213519_Auth07ClaimIssuanceKind` distinguishes
+challenge issuances from decision rows, including closed rows. It classifies
+existing decisions from their transactional request audit, rejects inconsistent
+unambiguous history, and enforces the type on future writes. Its downgrade is
+disabled. Applying this migration to an application database requires separate
+approval; tests use disposable databases.
+
+The upgrade normalizes legacy entry modes and advances affected settings
+versions. Triggers prevent legacy writes from restoring self-entry or approving
+old profile requests. The current migration refuses every AUTH-07 downgrade,
+including on an empty database, so those guards and claim history remain intact.
+Older migration binaries still contain the unsafe downgrade and must not be used.
+Do not run older API binaries against upgraded data. Keep a verified backup and
+use a forward correction or a separately reviewed recovery procedure.
+
 ## AUTH-03 implemented local schema
 
 Migration `20261227201604_Auth03LocalInvitations` adds a group email-approval

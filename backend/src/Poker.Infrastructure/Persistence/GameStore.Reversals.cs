@@ -26,10 +26,7 @@ public sealed partial class GameStore : IReversals
             item => item.Id == gameId && item.GroupId == groupId, cancellationToken);
         if (game is null)
             return null;
-        var allowedRead = GroupAuthorizationPolicy.Evaluate(
-            access.Role, GroupOperation.ReadGroupData, access.PlayerEntryMode,
-            access.OrganizerPermissions, true, access.IsArchived) == GroupAccessDecision.Allowed;
-        if (!allowedRead)
+        if (!await CanReadGameAsync(access, gameId, cancellationToken))
             return null;
         var allowedReverse = game.State == GameState.Active
             && GroupAuthorizationPolicy.Evaluate(

@@ -6,11 +6,11 @@ import { getAuthSession, type AuthSession } from '../auth/authClient'
 import { readAuthConfig } from '../auth/authConfig'
 import { StatusAlert } from '../components/StatusAlert'
 import { InvitationManager } from './InvitationManager'
+import { ClaimManager, ClaimProfile } from './ProfileClaims'
 
 type Group = components['schemas']['GroupSettings']
 type Profile = components['schemas']['GroupProfile']
 type Access = components['schemas']['GroupAccessView']
-type EntryMode = components['schemas']['PlayerEntryMode']
 type SettingsRequest = components['schemas']['UpdateGroupSettingsRequest']
 
 type Form = {
@@ -19,7 +19,6 @@ type Form = {
   timeZoneId: string
   amount: string
   points: string
-  playerEntryMode: EntryMode
 }
 
 function formFrom(group: Group): Form {
@@ -29,7 +28,6 @@ function formFrom(group: Group): Form {
     timeZoneId: group.timeZoneId,
     amount: String(group.defaultBuyInAmount),
     points: String(group.defaultPointsPerBuyIn),
-    playerEntryMode: group.playerEntryMode,
   }
 }
 
@@ -64,6 +62,7 @@ async function request<T>(session: AuthSession, path: string, method = 'GET', bo
 export function GroupSettingsPage() {
   const [configuration] = useState(() => readAuthConfig(import.meta.env, window.location.origin))
   const [session, setSession] = useState<AuthSession | null>(null)
+  const [accountKey, setAccountKey] = useState<string>()
   const [initializing, setInitializing] = useState(() => configuration.valid && !!configuration.config.apiScope)
   const [error, setError] = useState(() => !configuration.valid ? configuration.message
     : !configuration.config.apiScope ? 'Configure VITE_POKER_API_SCOPE and the API authentication settings before using groups.' : '')
@@ -89,12 +88,14 @@ export function GroupSettingsPage() {
     let active = true
     let unsubscribe: (() => void) | undefined
     if (!configuration.valid || !configuration.config.apiScope) return
+    let previousAccount: string | undefined
     void getAuthSession(configuration.config).then(current => {
       if (!active) return
       unsubscribe = current.subscribe(failure => {
         setInitializing(false)
         if (failure) setError('Identity synchronization failed. Reload and sign in again.')
-        if (!current.signedIn || current.syncing) {
+        const authorized = !failure && current.signedIn && !current.syncing
+        if (!authorized || previousAccount !== current.accountKey) {
           sessionGeneration.current += 1
           setGroups([])
           setGroupsAvailable(false)
@@ -102,11 +103,15 @@ export function GroupSettingsPage() {
           setGroup(null)
           setAccess(null)
           setProfiles([])
+          setProfileName('')
+          setEditingProfile('')
           setForm(null)
           setBusy(false)
           setNotice('')
         }
-        setSession(current.signedIn && !current.syncing ? current : null)
+        previousAccount = authorized ? current.accountKey : undefined
+        setAccountKey(previousAccount)
+        setSession(authorized ? current : null)
       })
     }).catch(() => {
       if (active) {
@@ -129,7 +134,7 @@ export function GroupSettingsPage() {
       if (active) setError('Could not load groups. Check API configuration and sign in again.')
     })
     return () => { active = false }
-  }, [session])
+  }, [session, accountKey])
 
   useEffect(() => {
     if (!session || !selectedId) return
@@ -150,7 +155,7 @@ export function GroupSettingsPage() {
       if (active) setError('Could not load group settings. Check your access and retry.')
     })
     return () => { active = false }
-  }, [session, selectedId])
+  }, [session, accountKey, selectedId])
 
   async function perform(action: (isCurrent: () => boolean) => Promise<void>) {
     const generation = sessionGeneration.current
@@ -192,7 +197,7 @@ export function GroupSettingsPage() {
     const input: SettingsRequest = {
       name: form.name, currencyCode: form.currencyCode, timeZoneId: form.timeZoneId,
       defaultBuyInAmount: Number(form.amount), defaultPointsPerBuyIn: Number(form.points),
-      playerEntryMode: form.playerEntryMode, expectedVersion: group.settingsVersion,
+      playerEntryMode: 'OrganizerOnly', expectedVersion: group.settingsVersion,
     }
     await perform(async isCurrent => {
       const result = await request<Group>(session, `/api/v1/groups/${group.id}`, 'PUT', input)
@@ -244,6 +249,7 @@ export function GroupSettingsPage() {
       {!session && !initializing && <Button component={Link} to="/sign-in">Go to sign-in</Button>}
       {session && (
         <>
+          <ClaimProfile key={accountKey} session={session} />
           <Paper component="form" onSubmit={event => void createGroup(event)} sx={{ p: 3 }}>
             <Stack spacing={2}>
               <Typography component="h2" variant="h2">Create group</Typography>
@@ -283,17 +289,7 @@ export function GroupSettingsPage() {
                 <TextField label="Group time zone" value={form.timeZoneId} disabled={!canEdit} required
                   helperText="For example, America/New_York."
                   onChange={event => setForm({ ...form, timeZoneId: event.target.value })} />
-                <TextField select label="Player entry mode" value={form.playerEntryMode} disabled={!canEdit}
-                  onChange={event => {
-                    const mode = event.target.value
-                    if (mode === 'OrganizerOnly' || mode === 'ApprovalRequired' || mode === 'Direct') {
-                      setForm({ ...form, playerEntryMode: mode })
-                    }
-                  }}>
-                  <MenuItem value="OrganizerOnly">Organizer only</MenuItem>
-                  <MenuItem value="ApprovalRequired">Approval required</MenuItem>
-                  <MenuItem value="Direct">Direct</MenuItem>
-                </TextField>
+                <Typography>Players have read-only access to games they participate in.</Typography>
                 <Typography>Currency changes require a new amount and affect future games only.</Typography>
                 {canEdit && <Button type="submit" disabled={busy} variant="contained">Save settings</Button>}
               </Stack>
@@ -320,6 +316,12 @@ export function GroupSettingsPage() {
               </Stack>
             </Paper>
           )}
+          {group && group.id === selectedId && access?.role === 'Owner' && !group.isArchived &&
+            <ClaimManager key={`claims:${accountKey}:${group.id}`} groupId={group.id}
+              session={session} profiles={profiles} onRefresh={updated => {
+                setProfiles(updated)
+                if (editingProfile) { setEditingProfile(''); setProfileName('') }
+              }} />}
           {group?.id === selectedId && access?.allowedOperations.includes('ManageMembers') && !group?.isArchived &&
             <InvitationManager key={`${session.accountKey}:${group.id}`} groupId={group.id}
               session={session} profiles={profiles} isOwner={access.role === 'Owner'}

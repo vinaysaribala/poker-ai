@@ -9,6 +9,10 @@ Potential data includes account identifiers, player names and contact details, g
 - Evaluate Microsoft Entra External ID for customer-facing identity; identity was selected for evaluation, not yet approved as the final provider.
 - Enforce separate poker groups, configurable roles and read-only Player access to all game data within participating games under D148. Apply D126–D129 and the approved linking/recovery policy in D147. Provider capabilities and operational enforcement remain unverified.
 - Enforce resource-level authorization in the API and realtime layer. Clients and model-generated arguments are untrusted.
+- Record participant removal and its account-targeted access invalidation in the
+  same transaction. Realtime delivery clears the affected Player's subscriptions
+  and client cache even if no earlier subscription snapshot saw the game; Players
+  without access to the game receive no event identifying it or the participant.
 - Use least-privilege managed identities between Azure services; separate deployer, runtime, and human operator roles.
 - Apply MFA/conditional access for privileged operations as appropriate to the selected identity plan.
 
@@ -33,11 +37,14 @@ an external email provider. Never use real player/contact data.
 
 Mailbox proof is separate from the invitation, expires after 15 minutes, and is
 bound to the accepting issuer/subject account. An `email` claim alone is never
-accepted as address-control evidence or used to merge accounts. Shareable links
-and all explicit profile claims require manager approval. Profile linking cannot
-reassign an existing link; membership-only acceptance never links history. A
-claim decision must match the profile ID and version the manager verified;
-changed profiles require fresh review.
+accepted as address-control evidence or used to merge accounts. Shareable links require manager approval.
+AUTH-07 profile claims require separate contact proof and the current owner's
+explicit decision. Matching checks the current contact, profile ID, version,
+availability and owner version. Membership alone never links history.
+The per-account claim limit counts challenge issuances, not matching-dependent
+decision rows, even after their state changes.
+Local synthetic limits do not establish live provider security or timing
+equivalence. Reassignment and sign-in recovery remain separate.
 Group locking, reauthorization, expiry/revocation rechecks and atomic writes
 protect concurrent consumption and profile claims.
 

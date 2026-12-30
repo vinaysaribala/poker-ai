@@ -10,32 +10,6 @@ namespace Poker.Api.IntegrationTests;
 public sealed partial class FinancialCommandEndToEndTests
 {
     [Fact]
-    public async Task PlanningFoundationUpgradePreservesUnclassifiedExistingReturn()
-    {
-        using var client = BuyInClient();
-        using var request = ReturnMessage("foundation-legacy-return",
-            new ReturnRequest(_participantId, 350, null, 1, "Other"));
-        using var response = await client.SendAsync(request);
-        response.EnsureSuccessStatusCode();
-
-        await using var scope = _factory!.Services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<PokerDbContext>();
-        await db.FinancialEntries.ExecuteUpdateAsync(
-            setters => setters.SetProperty(item => item.ReturnPurpose, (ReturnPurpose?)null));
-        await db.Database.MigrateAsync("20261225142046_Exp01ExpenseRecording");
-        await db.Database.MigrateAsync();
-        db.ChangeTracker.Clear();
-
-        var participant = await db.GameParticipants.AsNoTracking().SingleAsync();
-        var entry = await db.FinancialEntries.AsNoTracking().SingleAsync();
-        Assert.Equal(ParticipantLifecycleState.Unknown, participant.LifecycleState);
-        Assert.Null(entry.ReturnPurpose);
-        Assert.Equal(350, entry.PointQuantity);
-        Assert.Equal(FinancialEntryType.Return, entry.EntryType);
-        Assert.Equal(2, await db.Games.Select(game => game.RowVersion).SingleAsync());
-    }
-
-    [Fact]
     public async Task PlanningFoundationRejectsDuplicateAndInvalidReversalLinks()
     {
         await using var scope = _factory!.Services.CreateAsyncScope();

@@ -11,8 +11,9 @@ async function selectSection(page: Page, label: string) {
   }
 }
 
-test('direct player without profiles can recover a purchase across game changes and tab closure', async ({ page, context }) => {
-  let actor = 'synthetic-player'
+test('organizer can recover a purchase across game changes and tab closure only while authorized', async ({ page, context }) => {
+  let actor = 'synthetic-organizer'
+  let readOnly = false
   await context.route('**/src/auth/authConfig.ts*', route => route.fulfill({
     contentType: 'text/javascript',
     body: `export function readAuthConfig() {
@@ -44,6 +45,9 @@ test('direct player without profiles can recover a purchase across game changes 
   await context.route('**/api/v1/groups/**', async route => {
     const request = route.request()
     const path = new URL(request.url()).pathname
+    if (path.endsWith('/access')) return route.fulfill({ json: readOnly
+      ? { role: 'Player', allowedOperations: [] }
+      : { role: 'Organizer', allowedOperations: ['RecordBuyInsAndReturns'] } })
     if (path.endsWith('/reversals') && request.method() === 'GET') {
       return route.fulfill({ json: { version: game.rowVersion, canReverse: false, entries: [], reversals: [] } })
     }
@@ -54,7 +58,7 @@ test('direct player without profiles can recover a purchase across game changes 
     if (path.endsWith('/returns')) {
       return route.fulfill({ json: {
         version: game.rowVersion,
-        canRecord: true,
+        canRecord: !readOnly,
         totals: game.participants.map(participant => ({
           participantId: participant.id,
           hasRecordedReturn: false,
@@ -73,7 +77,7 @@ test('direct player without profiles can recover a purchase across game changes 
         return route.fulfill({ json: { participantId: person.id, amount: '5.005', currency: 'USD', points: 100, version: 2 } })
       }
       return route.fulfill({ json: {
-        version: game.rowVersion, canRecord: true, canConfigure: false, capHalves: 1,
+        version: game.rowVersion, canRecord: !readOnly, canConfigure: false, capHalves: 1,
         totals: [{ participantId: person.id, halves: attempts.length ? 1 : 0,
           points: attempts.length ? 100 : 0, amount: attempts.length ? '5.005' : '0.00' }],
       } })
@@ -102,13 +106,22 @@ test('direct player without profiles can recover a purchase across game changes 
   await page.getByRole('option', { name: /USD/ }).click()
   await selectSection(page, 'Buy-ins')
   await expect(retry).toBeVisible()
-  actor = 'another-player'
+  readOnly = true
+  await page.reload()
+  await expect(page.getByText('Read-only game access')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'End game' })).toHaveCount(0)
+  await selectSection(page, 'Buy-ins')
+  await expect(page.getByText(/0.5 buy-ins · 100 points · USD 5.005/)).toBeVisible()
+  await expect(retry).toHaveCount(0)
+  await expect(input).toHaveCount(0)
+  readOnly = false
+  actor = 'another-organizer'
   await page.reload()
   await selectSection(page, 'Buy-ins')
   await expect(page.getByText('Player limit reached')).toBeVisible()
   await expect(retry).toHaveCount(0)
   await page.close()
-  actor = 'synthetic-player'
+  actor = 'synthetic-organizer'
   const reopened = await context.newPage()
   await reopened.goto('/games/immediate')
   await selectSection(reopened, 'Buy-ins')

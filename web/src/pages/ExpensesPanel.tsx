@@ -321,7 +321,7 @@ export function ExpensesPanel({ game, session, onGame, onAvailabilityChange, rev
         <Button onClick={reviewUpdatedGame}>Review updated contributors</Button>
       }>The game changed while you were editing. Accepting removes contributors no longer in the game; review the updated payer and contributor choices before recording.</Alert>}
       {pending === null && <Alert severity="warning">Cannot verify saved expenses. Check your session and browser storage.</Alert>}
-      {pending && !saving && <Alert severity="warning" action={
+      {pending && !saving && ledger?.canManage && <Alert severity="warning" action={
         <Button onClick={() => submit(pending)}>Retry same expense</Button>
       }>The expense may have been saved. Retry with the same key to confirm.</Alert>}
       {loadingError && <Alert severity="warning" action={

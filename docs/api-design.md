@@ -65,14 +65,10 @@ API. See [local setup](local-development.md#auth-03-local-invitation-capture).
   invitation alone grants nothing.
 - `POST /api/v1/invitations/verify` accepts `{ requestId, token }` for that
   separate synthetic mailbox proof. Default verified-email membership is
-  automatic only after this explicit step, unless policy or a profile claim
-  requires approval.
+  automatic only after this explicit step unless group policy requires approval.
 - `POST /api/v1/groups/{groupId}/invitations/requests/{requestId}/decision`
-  accepts `{ approve, identityVerified, profileId, profileVersion }`. An
-  approved profile claim requires explicit verification and the profile ID
-  and version read from the pending request. A changed profile returns 409;
-  review and confirm the refreshed profile again. Membership-only decisions
-  do not require a profile ID or version. An existing link is never replaced.
+  handles membership. Legacy profile claim submission or approval returns
+  503. Only an owner can reject a pending legacy claim.
 
 Management requires current `ManageMembers` authorization in an active group;
 acceptance/proof require a validated issuer/subject identity, not existing
@@ -91,7 +87,25 @@ old organizer delegation. Sign-in-method linking has no enabled endpoint.
 The [HTTP examples](../backend/src/Poker.Api/invitations.http) and
 [generated contract](../contracts/openapi/poker-api-v1.json) cover these local
 routes. Provider delivery/fallback, QR and live identity/linking proof remain
-outstanding; AUTH-03 stays in progress.
+outstanding. AUTH-03 stays in progress.
+
+## AUTH-07 local claim routes
+
+The same local-only, authenticated, rate-limited, no-store routes now include
+`POST /api/v1/claims/start` and `POST /api/v1/claims/verify`. A receipt ID
+binds the current account to a single-use synthetic challenge. Verification
+reports proof validity only. A verified match submits a pending case.
+
+Under `/api/v1/groups/{groupId}/claims`, only the active owner can list
+requests and read the code (GET), rotate the code (POST `/code`), replace
+contacts (PUT `/contacts/{profileId}` with expected version), or decide
+(POST `/requests/{requestId}/decision`). A new verified candidate set
+invalidates the old decision ID. Conflicts require refresh and fresh proof
+when necessary. See [local walkthrough](local-development.md#auth-07-synthetic-profile-claims).
+
+Realtime delivery rechecks current membership and game participation.
+Players receive no unrelated game changes or global group sequence.
+Membership targeting identifiers stay server-side. Clients refresh via REST.
 
 ## GRP-01 group administration
 

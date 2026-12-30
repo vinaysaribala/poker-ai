@@ -21,7 +21,7 @@
   removal application at REC-01 and hosted CI. EXP-02 is component-ready and
   remains in progress pending its remaining acceptance evidence and hosted CI.
   PART-01 is also component-ready, subject to the limitations below.
-- Approved decisions: D001–D147.
+- Approved decisions: D001–D148.
 - Business simulations: financial, expense distribution, rejoining/reversals, statistical reporting and payment optimization have been approved; outstanding simulation discrepancies: **0**.
 - Roadmap revised under the approved review package. CR-01–03, HR-01–08, MR-01–07 and LR-01–03 are addressed in planning. Implementation evidence is outstanding.
 - Existing application: remains read-only; no legacy application files changed.
@@ -470,8 +470,64 @@ records migration and regression follow-ups. [Learning notes](learning/AUTH-06-a
 distinguish proof, membership and game authorization.
 
 AUTH-04 has not started. The merged [AUTH-03 local implementation](https://github.com/vinaysaribala/poker-ai/pull/23)
-still uses the previous access rules. D148 has no runtime acceptance evidence;
-provider validation, live SMS and production costs remain separate gates.
+uses the previous access rules. AUTH-07 implements the local D148 changes.
+
+## AUTH-07 local runtime
+
+**Status:** Complete locally on 2026-12-29. The [review record](reviews/AUTH-07-review.md)
+resolves AUTH07-R01 through R07 and records the user's independent confirmation
+that all manual cases passed. AC-AUTH-07 and TC-AUTH-07 passed for the local
+synthetic scope. The
+[runtime task](roadmap/implementation-backlog.md#auth-07--implement-owner-approved-claims-and-participating-game-access)
+uses [synthetic contact verification](local-development.md#auth-07-synthetic-profile-claims).
+On 2026-12-29, after verifying a local backup, applied
+`20261229174958_Auth07ProfileClaims` and subsequently
+`20261229213519_Auth07ClaimIssuanceKind` to the local `poker_ai` database.
+Before the latter, a custom backup was restored in a disposable database and
+key table counts matched. All 15 project migrations now match the local
+history, and PostgreSQL confirms the claim classification column and three
+protection triggers. Live delivery and hosted CI remain unverified.
+
+- R01. Protected contacts, group codes, synthetic proofs and owner decisions
+  are separate from membership invitations. Tests cover both channels, shared
+  contacts, two groups, replay, denial, expiry, conflicting approvals and reads.
+- R02. Realtime authorization checks participating games at delivery. Local
+  tests cover access loss, reconnect and stale refreshes. A targeted removal
+  invalidation and delayed-event regression were independently revalidated
+  for successful delivery. R05 covers notification failure. Scale-out is unverified.
+- R03. Updated the synthetic browser journeys for membership and claims. Pending
+  expense retries require fresh write authorization. The pending key survives a
+  transient failure and can be used again after permission returns.
+- R04. The AUTH-07 downgrade now fails closed regardless of data state.
+  Migration tests preserve historical upgrade and guard coverage using isolated
+  databases. Independent revalidation verified the current rebuilt migration.
+  Older migration binaries retain the unsafe downgrade and must not be used.
+- R05. If an access-change notification fails, the server aborts the affected
+  connection; if abort also fails, invalidation remains pending for outbox retry
+  and protected delivery stays blocked. The web client clears protected state
+  when live updates are interrupted. Independent revalidation resolved the
+  reported failure. A disconnected client must reselect a group to synchronize.
+- R06. Challenge issuance rows now have an immutable type; decision rows do not
+  consume the six-challenge allowance. The forward migration backfills from
+  request audit history and was applied to the local application database.
+  Older API binaries must not be used for the corrected limit.
+- R07. UX-02's signed-in browser scenarios use a connected realtime fixture,
+  preserving production fail-closed behavior.
+- Final checks passed. `dotnet test backend/Poker.slnx -c Release --no-restore`
+  passed 213/213 with dynamic loopback ports. Web typecheck and generated
+  contract verification passed. `npm.cmd --prefix web run test -- --maxWorkers=2`
+  passed 120/120 and `npm.cmd --prefix web run test:e2e -- --workers=2 --reporter=list`
+  passed 34/34 with synthetic API fixtures. Earlier parallel runs had intermittent
+  timeouts. Local build and lint passed with two lint warnings and a bundle size warning.
+- Learning: verified contact proof, Owner approval, group membership and participation
+  are separate authorization boundaries. A membership invitation or an old manager
+  attestation must not substitute for contact proof. Synthetic local proof does not
+  establish production delivery or provider readiness.
+- Learning: removing a server subscription does not clear a browser cache.
+  Revocation needs a delivered invalidation or a fail-closed disconnect; retry
+  state must survive a notification failure until delivery or disconnection.
+- Learning: a rate limit must count the same user action regardless of secret
+  matching outcomes; counting internal decision records can reveal those outcomes.
 
 ## AUTH-03 local-only implementation evidence
 

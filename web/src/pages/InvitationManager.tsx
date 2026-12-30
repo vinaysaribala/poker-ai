@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Alert, Button, Checkbox, FormControlLabel, MenuItem, Paper, Stack, TextField, Typography } from '@mui/material'
+import { Alert, Button, Checkbox, FormControlLabel, Paper, Stack, TextField, Typography } from '@mui/material'
 import type { components } from '../../../contracts/generated/poker-api-v1'
 import type { AuthSession } from '../auth/authClient'
 import { invitationRequest } from './invitationsApi'
@@ -9,30 +9,24 @@ type Created = components['schemas']['InvitationCreated']
 type Profile = components['schemas']['GroupProfile']
 type PolicyUpdated = components['schemas']['InvitationPolicyUpdated']
 type Version = components['schemas']['GroupSettings']['settingsVersion']
-type Verification = { requestId: string; profileId: string; profileVersion: Version }
 
-export function InvitationManager({ groupId, session, profiles, isOwner, settingsVersion, onPolicyUpdated }: {
+export function InvitationManager({ groupId, session, isOwner, settingsVersion, onPolicyUpdated }: {
   groupId: string; session: AuthSession; profiles: Profile[]; isOwner: boolean; settingsVersion: Version
   onPolicyUpdated: (expectedVersion: Version, updatedVersion: Version) => void
 }) {
   const path = `/api/v1/groups/${groupId}/invitations`
   const [management, setManagement] = useState<Management>()
   const [email, setEmail] = useState('')
-  const [profileId, setProfileId] = useState('')
   const [link, setLink] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
-  const [verified, setVerified] = useState<Verification[]>([])
   const mounted = useRef(false)
   const sending = useRef(false)
   const cancellation = useRef<AbortController | null>(null)
 
   function applyManagement(result: Management) {
     setManagement(result)
-    setVerified(previous => previous.filter(verification => result.requests.some(request =>
-      request.id === verification.requestId && request.profileId === verification.profileId
-      && request.profileVersion === verification.profileVersion)))
   }
 
   useEffect(() => {
@@ -60,7 +54,6 @@ export function InvitationManager({ groupId, session, profiles, isOwner, setting
       if (mounted.current) applyManagement(current)
     } catch (failure) {
       if (mounted.current) {
-        setVerified([])
         setError(failure instanceof Error ? failure.message : 'The invitation operation failed.')
       }
     } finally {
@@ -74,7 +67,7 @@ export function InvitationManager({ groupId, session, profiles, isOwner, setting
     setLink('')
     void perform(async () => {
       const created = await invitationRequest<Created>(session, path, 'POST', {
-        email: email.trim() || null, profileId: profileId || null,
+        email: email.trim() || null, profileId: null,
       }, cancellation.current?.signal)
       if (!mounted.current) return
       if (created.token) setLink(`${window.location.origin}/invitations#${created.token}`)
@@ -88,6 +81,7 @@ export function InvitationManager({ groupId, session, profiles, isOwner, setting
     <Stack spacing={2}>
       <Typography component="h2" variant="h2">Local invitations</Typography>
       <Alert severity="warning">Development tests only. No external email is sent. Sign-in-method linking is unavailable.</Alert>
+      <Alert severity="info">Invitations grant membership only. Owners can decline older profile requests and use Profile claims to review verified requests.</Alert>
       {error && <Alert severity="error">{error}</Alert>}
       {notice && <Alert severity="success">{notice}</Alert>}
       <Button disabled={busy} onClick={() => void perform()}>Refresh invitations</Button>
@@ -107,14 +101,6 @@ export function InvitationManager({ groupId, session, profiles, isOwner, setting
           <TextField label="Synthetic invitation email" value={email} disabled={busy}
             helperText="Use a .invalid address for local capture, or leave empty for a shareable link."
             onChange={event => setEmail(event.target.value)} />
-          <TextField select label="Optional profile claim" value={profileId} disabled={busy}
-            slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
-            onChange={event => setProfileId(event.target.value)}>
-            <MenuItem value="">Membership only</MenuItem>
-            {profiles.filter(profile => profile.isAccountless).map(profile =>
-              <MenuItem key={profile.id} value={profile.id}>{profile.displayName} ({profile.id})</MenuItem>)}
-          </TextField>
-          <Typography>A profile is linked only if the recipient requests it and a manager explicitly verifies and approves the claim.</Typography>
           <Button type="submit" disabled={busy}>Create local invitation</Button>
         </Stack>
         {link && <TextField label="Single-use invitation link" value={link}
@@ -124,28 +110,17 @@ export function InvitationManager({ groupId, session, profiles, isOwner, setting
         {management.requests.map(request => {
           const profileId = request.profileId
           const profileVersion = request.profileVersion
-          const isVerified = verified.some(item => item.requestId === request.id
-            && item.profileId === profileId && item.profileVersion === profileVersion)
           return <Stack key={request.id} spacing={1}>
           <Typography sx={{ overflowWrap: 'anywhere' }}>Request {request.id} | Account {request.applicantAccountId}</Typography>
           <Typography sx={{ overflowWrap: 'anywhere' }}>{request.profileName
             ? `Claim profile: ${request.profileName} (${profileId}, version ${profileVersion})`
             : 'Membership only; no profile history'}</Typography>
-          {request.profileName && <FormControlLabel label={`I verified the identity for ${request.profileName}`}
-            control={<Checkbox checked={isVerified} disabled={busy || !profileId || profileVersion == null}
-              onChange={event => setVerified(previous => {
-                const remaining = previous.filter(item => item.requestId !== request.id)
-                return event.target.checked && profileId && profileVersion != null
-                  ? [...remaining, { requestId: request.id, profileId, profileVersion }] : remaining
-              })} />} />}
           <Stack direction="row" spacing={1}>
             {[true, false].map(approve => <Button key={String(approve)}
-              disabled={busy || (approve && !!request.profileName && !isVerified)}
+              disabled={busy || (!!request.profileName && (approve || !isOwner))}
               onClick={() => void perform(async () => {
                 await invitationRequest(session, `${path}/requests/${request.id}/decision`, 'POST', {
-                  approve, identityVerified: isVerified,
-                  profileId: approve && isVerified ? profileId : null,
-                  profileVersion: approve && isVerified ? profileVersion : null,
+                  approve, identityVerified: false, profileId: null, profileVersion: null,
                 }, cancellation.current?.signal)
                 if (mounted.current) setNotice(approve ? 'Request approved.' : 'Request rejected.')
               })}>{approve ? 'Approve request' : 'Reject request'}</Button>)}

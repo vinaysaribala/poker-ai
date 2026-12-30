@@ -14,6 +14,8 @@ public sealed class LocalInvitationMailbox(
     public static string DirectoryPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PokerAi", "invitation-mailbox");
 
+    public string CaptureDirectory { get; init; } = DirectoryPath;
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         while (!stoppingToken.IsCancellationRequested)
@@ -50,8 +52,8 @@ public sealed class LocalInvitationMailbox(
         {
             try
             {
-                Directory.CreateDirectory(DirectoryPath);
-                var path = Path.Combine(DirectoryPath, $"{message.Id:N}.json");
+                Directory.CreateDirectory(CaptureDirectory);
+                var path = Path.Combine(CaptureDirectory, $"{message.Id:N}.json");
                 var payload = protection.Unprotect(message.ProtectedMessage);
                 await File.WriteAllTextAsync(path, payload, ct);
                 message.CapturedAt = now;
@@ -72,8 +74,8 @@ public sealed class LocalInvitationMailbox(
         {
             if (claim.ExpiresAt > now && claim.State == "Challenge")
             {
-                Directory.CreateDirectory(DirectoryPath);
-                var path = Path.Combine(DirectoryPath, $"{claim.Id:N}.json");
+                Directory.CreateDirectory(CaptureDirectory);
+                var path = Path.Combine(CaptureDirectory, $"{claim.Id:N}.json");
                 await File.WriteAllTextAsync(path, protection.Unprotect(claim.ProtectedMessage!), ct);
             }
             claim.ProtectedMessage = null;

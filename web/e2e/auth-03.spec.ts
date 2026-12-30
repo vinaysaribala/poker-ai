@@ -31,6 +31,12 @@ test('membership invitation and owner-approved profile claim stay separate', asy
         subscribe: (listener) => { listener(); return () => {}; } };
     }`,
   }))
+  await page.route('**/src/realtime/realtimeClient.ts*', route => route.fulfill({
+    contentType: 'text/javascript',
+    body: `export async function connectRealtime(_session, _group, _game, refresh) {
+      await refresh(); return { setGame: async () => {}, stop: async () => {} };
+    }`,
+  }))
   await page.route('**/api/v1/**', async route => {
     const request = route.request()
     const path = new URL(request.url()).pathname

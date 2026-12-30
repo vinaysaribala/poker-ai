@@ -219,7 +219,9 @@ This backlog is a planning artifact, not authorization to start implementation. 
 
 ### AUTH-04 — Prove recovery and ownership controls
 
-- **Status:** AUTH-06 design prerequisite satisfied. Work has not started.
+- **Status:** In progress. Local synthetic transfer implemented and tested;
+  recovery/provider evidence and acceptance remain outstanding. See
+  [progress](../progress.md#auth-04-local-ownership-transfer).
 
 - **Feature / requirements / decisions:** FR-03, FR-22, D076, D127, D147.
 - **Description / deliverables:** Verify recovery under approved Q10 procedures. Complete voluntary transfer only on registered recipient acceptance.

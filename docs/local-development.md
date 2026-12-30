@@ -109,6 +109,25 @@ your own known synthetic capture files after testing; no automated retention
 purge exists yet. QR rendering, real delivery/fallback, sign-in-method linking,
 account recovery and disputed profile reassignment are not enabled here.
 
+## AUTH-04 local ownership transfers
+
+This is a synthetic Development-only slice, not verified account recovery.
+Routes return 503 by default and cannot be enabled outside Development. Before
+using an application database, back it up and obtain separate approval to apply
+`20261230002249_Auth04OwnershipTransfers`; starting the API does not migrate it.
+The migration has not been applied to the application database. Its downgrade
+is disabled; use a reviewed forward recovery procedure.
+
+After an approved schema upgrade, set `OwnershipTransfers__EnableLocalSynthetic=true`
+only in ignored local Development configuration and restart the API. Use only
+synthetic accounts and groups. In Group settings, an owner or organizer delegated
+`TransferOwnership` may request a transfer to an active registered member.
+The recipient explicitly accepts or declines. Requests expire after 24 hours;
+the current owner or still-authorized initiator may cancel them. On acceptance,
+the previous owner becomes a Player. Refresh access after the transition.
+Disable the switch and restart when finished. No recovery, verified-account
+controls, external notification or production provider integration is implied.
+
 ## Prerequisites
 
 - Docker Desktop or Docker Engine with Docker Compose supporting `up --wait --wait-timeout` (check `docker compose up --help`).

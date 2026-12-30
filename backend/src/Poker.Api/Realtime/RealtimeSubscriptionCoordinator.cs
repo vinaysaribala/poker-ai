@@ -219,6 +219,26 @@ public sealed class RealtimeSubscriptionCoordinator(
         }
     }
 
+    public async Task<OwnershipTransferResult> ExecuteOwnershipTransferAsync(
+        Guid groupId,
+        Func<CancellationToken, Task<OwnershipTransferResult>> decide,
+        CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            var result = await decide(cancellationToken);
+            if (result.Status == MembershipCommandStatus.Succeeded
+                && result.PreviousOwnerAccountId is Guid previousOwnerId)
+                await EvictAsync(groupId, previousOwnerId);
+            return result;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     private async Task EvictAsync(Guid groupId, Guid accountId)
     {
         var failures = new List<Exception>();

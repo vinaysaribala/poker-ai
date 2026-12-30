@@ -93,6 +93,18 @@ public sealed class Db01MigrationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Auth04DowngradeFailsClosedToPreserveOwnershipHistory()
+    {
+        await using var db = CreateContext();
+        await db.Database.MigrateAsync();
+        var rollback = await Assert.ThrowsAsync<PostgresException>(() =>
+            db.Database.MigrateAsync("20261229213519_Auth07ClaimIssuanceKind"));
+        Assert.Equal(PostgresErrorCodes.FeatureNotSupported, rollback.SqlState);
+        Assert.Contains("AUTH-04 downgrade is disabled", rollback.MessageText);
+        Assert.Contains("ownership_transfers", await AppliedTableNamesAsync(db));
+    }
+
+    [Fact]
     public async Task Auth07UpgradePreservesLinksAndMembershipWhileBlockingOldClaimsAndWrites()
     {
         const string legacy = "20261227201604_Auth03LocalInvitations";
@@ -148,7 +160,7 @@ public sealed class Db01MigrationTests : IAsyncLifetime
         accepted.AccountId = owner.Id;
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
-        await db.Database.MigrateAsync();
+        await db.Database.MigrateAsync("20261229213519_Auth07ClaimIssuanceKind");
 
         var group = await db.Groups.SingleAsync();
         Assert.Equal(PlayerEntryMode.OrganizerOnly, group.PlayerEntryMode);
@@ -200,7 +212,7 @@ public sealed class Db01MigrationTests : IAsyncLifetime
     public async Task Auth07EnforcesOnePendingCaseAndRefusesLossyRollback()
     {
         await using var db = CreateContext();
-        await db.Database.MigrateAsync();
+        await db.Database.MigrateAsync("20261229213519_Auth07ClaimIssuanceKind");
         var owner = await SeedAccountAsync(db);
         var group = await SeedGroupAsync(db, owner);
         var applicant = await SeedAccountAsync(db);
@@ -269,7 +281,7 @@ public sealed class Db01MigrationTests : IAsyncLifetime
             }
         }
 
-        await db.Database.MigrateAsync();
+        await db.Database.MigrateAsync("20261229213519_Auth07ClaimIssuanceKind");
         var classified = await db.ProfileClaims.AsNoTracking().ToDictionaryAsync(row => row.Id);
         Assert.All(rows, row => Assert.Equal(row.IsChallenge, classified[row.Id].IsChallenge));
 

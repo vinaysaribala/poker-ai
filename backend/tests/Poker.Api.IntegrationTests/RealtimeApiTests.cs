@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Http.Connections;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.AspNetCore.TestHost;
@@ -66,6 +67,7 @@ public sealed class RealtimeApiTests : IAsyncLifetime
 
         _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
+            builder.UseEnvironment("Development");
             builder.ConfigureAppConfiguration((_, configuration) =>
                 configuration.AddInMemoryCollection(
                     new Dictionary<string, string?>
@@ -73,6 +75,7 @@ public sealed class RealtimeApiTests : IAsyncLifetime
                         ["ConnectionStrings:PokerDatabase"] = _testConnectionString,
                         ["Authentication:Issuer"] = Issuer,
                         ["Authentication:Audience"] = Audience,
+                        ["OwnershipTransfers:EnableLocalSynthetic"] = "true",
                     }));
             builder.ConfigureTestServices(services =>
             {
@@ -583,6 +586,33 @@ public sealed class RealtimeApiTests : IAsyncLifetime
             $"/api/v1/groups/?access_token={token}");
         using var apiResponse = await client.SendAsync(apiRequest);
         Assert.Equal(HttpStatusCode.Unauthorized, apiResponse.StatusCode);
+    }
+
+    [Fact]
+    public async Task OwnershipAcceptanceEvictsThePreviousOwnersLiveAccess()
+    {
+        Assert.NotNull(_factory);
+        using var client = _factory.CreateClient();
+        await using var oldOwner = CreateHubConnection(OwnerSubject);
+        var revoked = new ConcurrentQueue<Guid>();
+        oldOwner.On<RealtimeRevocationPayload>("AccessChanged", change => revoked.Enqueue(change.GroupId));
+        await oldOwner.StartAsync();
+        Assert.True(await oldOwner.InvokeAsync<bool>("SubscribeGroup", _groupId));
+        var path = $"/api/v1/groups/{_groupId}/ownership-transfers";
+        using var create = AuthenticatedRequest(HttpMethod.Post, path + "/", OwnerSubject);
+        create.Content = new StringContent(JsonSerializer.Serialize(new { recipientAccountId = _playerAccountId }),
+            Encoding.UTF8, "application/json");
+        using var created = await client.SendAsync(create);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        using var body = JsonDocument.Parse(await created.Content.ReadAsStringAsync());
+        var transferId = body.RootElement.GetProperty("id").GetGuid();
+        using var accept = AuthenticatedRequest(HttpMethod.Post, $"{path}/{transferId}/decision", PlayerSubject);
+        accept.Content = new StringContent("{\"accept\":true}", Encoding.UTF8, "application/json");
+        using var accepted = await client.SendAsync(accept);
+        Assert.Equal(HttpStatusCode.NoContent, accepted.StatusCode);
+        await WaitUntilAsync(() => revoked.Contains(_groupId));
+        using var denied = AuthenticatedRequest(HttpMethod.Get, $"/api/v1/groups/{_groupId}/profiles", OwnerSubject);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(denied)).StatusCode);
     }
 
     private HubConnection CreateHubConnection(string subject)

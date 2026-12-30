@@ -45,6 +45,19 @@ remain proposed. In an ownerless archived group, members retain authorized reads
 but cannot change group data. An active non-owner may still leave; this revokes
 only that member's access and does not alter group records.
 
+## AUTH-04 local-only ownership transfer routes
+
+Authenticated routes under `/api/v1/groups/{groupId}/ownership-transfers`
+require Development and `OwnershipTransfers:EnableLocalSynthetic=true`;
+otherwise they return 503. They are rate limited and use `no-store`.
+`GET /` lists eligible recipients and visible requests, `GET /{transferId}`
+reads a visible pending request, `POST /` creates one with `recipientAccountId`,
+`POST /{transferId}/decision` accepts an explicit `accept` boolean, and
+`DELETE /{transferId}` cancels. Current group membership, delegated authority
+and recipient eligibility are checked server-side; stale or replayed decisions
+return 409. See [local setup](local-development.md#auth-04-local-ownership-transfers).
+These routes do not implement recovery or prove verified account access.
+
 ## AUTH-03 local-only invitation routes
 
 This approved partial implementation requires Development plus

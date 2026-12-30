@@ -469,8 +469,42 @@ TC-AUTH-06 passed all 14 design scenarios. The [design](auth-06-account-access-d
 records migration and regression follow-ups. [Learning notes](learning/AUTH-06-account-access-notes.md)
 distinguish proof, membership and game authorization.
 
-AUTH-04 has not started. The merged [AUTH-03 local implementation](https://github.com/vinaysaribala/poker-ai/pull/23)
+The merged [AUTH-03 local implementation](https://github.com/vinaysaribala/poker-ai/pull/23)
 uses the previous access rules. AUTH-07 implements the local D148 changes.
+
+## AUTH-04 local ownership transfer
+
+**Status: In progress.** The opt-in Development-only synthetic transfer slice
+requires an active registered member's explicit acceptance. The user approved
+24-hour request expiry, cancellation by the current owner or still-authorized
+initiator, and changing the previous owner to Player. PostgreSQL serializes
+acceptance, rechecks current authorization and records the transition. Inactivity
+does not initiate a transfer. See [local setup](local-development.md#auth-04-local-ownership-transfers)
+and [learning notes](learning/AUTH-04-ownership-transfer.md).
+
+- PostgreSQL group/realtime selection: `dotnet test
+  backend\tests\Poker.Api.IntegrationTests\Poker.Api.IntegrationTests.csproj -c Release
+  --no-restore --filter
+  'FullyQualifiedName~GroupAuthorizationApiTests|FullyQualifiedName~RealtimeApiTests|FullyQualifiedName~Auth04Downgrade'`
+  passed 26 tests. These include competing distinct recipients, same-request
+  replay, decline, cancellation, the 24-hour boundary, eligibility changes,
+  effective roles, fail-closed gates, realtime eviction and downgrade refusal.
+  Full AC/TC and recovery are not claimed.
+- In `web`, `npm run test` passed 124 tests, `npm run typecheck` passed, and
+  `npm run test:e2e -- grp-01.spec.ts auth-03.spec.ts` passed four desktop/phone
+  fixture tests. Follow-up `npm.cmd --prefix web run test:e2e -- grp-01.spec.ts`
+  passed 4/4, including a two-session synthetic decline/acceptance journey.
+  These do not prove a live identity-provider journey. `npm run
+  lint` passed with two pre-existing warnings in unrelated files.
+- The EF pending-model check, changed-file .NET formatter, generated contract
+  check, documentation link check and `git diff --check` passed.
+- [Independent revalidation](reviews/AUTH-04-review.md) passed 26 integration,
+  17 component and 6 synthetic browser tests. AUTH04-R02 is verified for
+  local UI coverage. AUTH04-R01 remains open for recovery.
+- The application database migration has **not** been applied.
+  Manual end-to-end acceptance, provider recovery-event detection,
+  session revocation, safe notifications, recovery hold and multi-instance
+  realtime behavior remain unverified. Hosted CI and production are unverified.
 
 ## AUTH-07 local runtime
 

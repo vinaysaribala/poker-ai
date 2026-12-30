@@ -14,6 +14,7 @@ public sealed class PokerDbContext(DbContextOptions<PokerDbContext> options)
     public DbSet<ProfileEntity> Profiles => Set<ProfileEntity>();
     public DbSet<ProfileClaimEntity> ProfileClaims => Set<ProfileClaimEntity>();
     public DbSet<MembershipEntity> Memberships => Set<MembershipEntity>();
+    public DbSet<OwnershipTransferEntity> OwnershipTransfers => Set<OwnershipTransferEntity>();
     public DbSet<GameEntity> Games => Set<GameEntity>();
     public DbSet<GameParticipantEntity> GameParticipants => Set<GameParticipantEntity>();
     public DbSet<FinancialEntryEntity> FinancialEntries => Set<FinancialEntryEntity>();

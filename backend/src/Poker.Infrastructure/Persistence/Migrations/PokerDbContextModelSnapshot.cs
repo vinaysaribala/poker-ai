@@ -576,6 +576,58 @@ namespace Poker.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Poker.Infrastructure.Persistence.Entities.OwnershipTransferEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("GroupId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("InitiatorAccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("OwnerVersion")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("PreviousOwnerAccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("RecipientAccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InitiatorAccountId");
+
+                    b.HasIndex("PreviousOwnerAccountId");
+
+                    b.HasIndex("RecipientAccountId");
+
+                    b.HasIndex("GroupId", "RecipientAccountId", "State");
+
+                    b.ToTable("ownership_transfers", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ownership_transfers_different_accounts", "\"PreviousOwnerAccountId\" <> \"RecipientAccountId\"");
+
+                            t.HasCheckConstraint("CK_ownership_transfers_expiry", "\"ExpiresAt\" > \"CreatedAt\"");
+
+                            t.HasCheckConstraint("CK_ownership_transfers_state", "\"State\" IN ('Pending', 'Accepted', 'Declined', 'Cancelled', 'Superseded')");
+                        });
+                });
+
             modelBuilder.Entity("Poker.Infrastructure.Persistence.Entities.PokerGroupEntity", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1157,6 +1209,33 @@ namespace Poker.Infrastructure.Persistence.Migrations
                     b.Navigation("Account");
 
                     b.Navigation("Group");
+                });
+
+            modelBuilder.Entity("Poker.Infrastructure.Persistence.Entities.OwnershipTransferEntity", b =>
+                {
+                    b.HasOne("Poker.Infrastructure.Persistence.Entities.PokerGroupEntity", null)
+                        .WithMany()
+                        .HasForeignKey("GroupId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Poker.Infrastructure.Persistence.Entities.UserAccountEntity", null)
+                        .WithMany()
+                        .HasForeignKey("InitiatorAccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Poker.Infrastructure.Persistence.Entities.UserAccountEntity", null)
+                        .WithMany()
+                        .HasForeignKey("PreviousOwnerAccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Poker.Infrastructure.Persistence.Entities.UserAccountEntity", null)
+                        .WithMany()
+                        .HasForeignKey("RecipientAccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Poker.Infrastructure.Persistence.Entities.ProfileClaimEntity", b =>

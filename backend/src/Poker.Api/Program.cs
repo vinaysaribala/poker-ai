@@ -149,6 +149,10 @@ builder.Services.AddScoped<IStatusProvider, ServiceStatusProvider>();
 builder.Services.AddScoped<StatusQuery>();
 builder.Services.AddScoped<IGroupMembershipStore, GroupMembershipStore>();
 builder.Services.AddScoped<IGroupMembershipService, GroupMembershipService>();
+builder.Services.AddSingleton(services => new LocalOwnershipTransferOptions(
+    services.GetRequiredService<IHostEnvironment>().IsDevelopment()
+    && services.GetRequiredService<IConfiguration>().GetValue<bool>("OwnershipTransfers:EnableLocalSynthetic")));
+builder.Services.AddScoped<IOwnershipTransfers, OwnershipTransferStore>();
 builder.Services.AddScoped<IGroupStore, GroupStore>();
 builder.Services.AddScoped<IGroupService, GroupService>();
 builder.Services.AddScoped<IGameStore, GameStore>();
@@ -298,6 +302,7 @@ groups.MapGameAdministration();
 groups.MapParticipantPlans();
 groups.MapBuyIns();
 groups.MapExpenses();
+app.MapOwnershipTransfers();
 
 groups.MapGet("/{groupId:guid}/access", async Task<IResult> (
     Guid groupId,

@@ -37,6 +37,11 @@ public interface IRealtimeSubscriptionCoordinator
         Func<CancellationToken, Task<MembershipCommandStatus>> revoke,
         CancellationToken cancellationToken);
 
+    Task<OwnershipTransferResult> ExecuteOwnershipTransferAsync(
+        Guid groupId,
+        Func<CancellationToken, Task<OwnershipTransferResult>> decide,
+        CancellationToken cancellationToken);
+
     Task<GameResult<GameView>> ExecuteParticipantRemovalAsync(
         Func<CancellationToken, Task<GameResult<GameView>>> remove,
         CancellationToken cancellationToken);

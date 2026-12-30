@@ -10,6 +10,7 @@ import { theme } from '../theme'
 import InvitationsPage, { InvitationAcceptanceForm } from './Invitations'
 import { InvitationManager } from './InvitationManager'
 import { ClaimManager, ClaimProfile } from './ProfileClaims'
+import { OwnershipTransfers } from './OwnershipTransfers'
 
 vi.mock('../auth/authClient', () => ({ getAuthSession: vi.fn() }))
 vi.mock('../auth/authConfig', () => ({ readAuthConfig: vi.fn() }))
@@ -73,6 +74,47 @@ describe('profile claims', () => {
     expect(await screen.findByText(/If a profile matches/)).toBeVisible()
     expect(JSON.parse(fetchMock.mock.calls[2][1].body)).toEqual({ requestId: 'claim-1', token: 'synthetic-proof' })
     expect(screen.queryByLabelText(/^Claim proof token/)).not.toBeInTheDocument()
+  })
+
+  describe('ownership transfers', () => {
+    it('requires explicit recipient confirmation before accepting', async () => {
+      const fetchMock = vi.fn(async (_path: string, init?: RequestInit) => {
+        if (init?.method === 'POST') return new Response(null, { status: 204 })
+        return json({ currentAccountId: 'synthetic-applicant', candidates: [], requests: [{
+          id: 'transfer', recipientAccountId: 'synthetic-applicant', initiatorAccountId: 'owner',
+          previousOwnerAccountId: 'owner', expiresAt: '2027-01-03T00:00:00Z',
+        }] })
+      })
+      vi.stubGlobal('fetch', fetchMock)
+      const onAccepted = vi.fn()
+      const user = userEvent.setup()
+      show(<OwnershipTransfers session={session()} groupId="group" isOwner={false} onAccepted={onAccepted} />)
+      await user.click(screen.getByRole('button', { name: 'Manage ownership transfers' }))
+      const accept = await screen.findByRole('button', { name: 'Accept ownership' })
+      expect(accept).toBeDisabled()
+      await user.click(screen.getByLabelText('I accept ownership of this group'))
+      await user.click(accept)
+      await waitFor(() => expect(onAccepted).toHaveBeenCalledOnce())
+      const call = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')
+      expect(JSON.parse(String(call?.[1]?.body))).toEqual({ accept: true })
+    })
+
+    it('clears stale requests after a decision conflict', async () => {
+      vi.stubGlobal('fetch', vi.fn(async (_path: string, init?: RequestInit) => {
+        if (init?.method === 'POST') return json({}, 409)
+        return json({ currentAccountId: 'synthetic-applicant', candidates: [], requests: [{
+          id: 'transfer', recipientAccountId: 'synthetic-applicant', initiatorAccountId: 'owner',
+          previousOwnerAccountId: 'owner', expiresAt: '2027-01-03T00:00:00Z',
+        }] })
+      }))
+      const user = userEvent.setup()
+      show(<OwnershipTransfers session={session()} groupId="group" isOwner={false} onAccepted={vi.fn()} />)
+      await user.click(screen.getByRole('button', { name: 'Manage ownership transfers' }))
+      await user.click(await screen.findByLabelText('I accept ownership of this group'))
+      await user.click(screen.getByRole('button', { name: 'Accept ownership' }))
+      expect(await screen.findByText(/transfer is no longer current/i)).toBeVisible()
+      expect(screen.queryByRole('button', { name: 'Accept ownership' })).not.toBeInTheDocument()
+    })
   })
 
   it('requires an explicit candidate and fresh confirmation after selection changes', async () => {

@@ -26,6 +26,15 @@ Potential data includes account identifiers, player names and contact details, g
 - **Deletion (D134–D136).** List owned groups and offer audited transfer to registered members with explicit acceptance. Warn about active or reopened games becoming frozen. On explicit confirmation archive groups lacking accepted successors as ownerless and read-only with existing visibility. Remove login links, account, contacts, preferences and memberships across groups. Replace historical identifiers with group-specific neutral labels, minimize audit data, review residual identifiers and delete retained training images.
 - **Requests (D137–D139).** Download My Data includes only currently authorized personal participation, purchases, returns, expenses, adjustments, instructions, poker results and statistics in CSV with currency and date filters. For accountless players the owner verifies identity and audits individual access, profile correction or personal removal while preserving shared financial history. No group export. Platform staff see operational and aggregate data routinely. Exceptional support or verified privacy access, including ownerless cases, requires reason, scope, expiry and audit. Forbid changing results or granting ownership.
 
+## AUTH-04 local implementation boundary
+
+Ownership transfer is disabled by default and fails closed outside Development.
+The synthetic switch is not proof of verified-account access. Acceptance is
+recipient-bound and rechecks authorization under the group lock; audit and
+realtime invalidations are transactional. Local single-instance eviction is
+tested; scale-out revocation, recovery-event handling, safe notifications and
+provider controls remain unverified. Inactivity grants no succession.
+
 ## AUTH-03 local implementation boundary
 
 The approved local-only invitation slice is disabled by default and cannot be

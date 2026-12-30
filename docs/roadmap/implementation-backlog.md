@@ -382,8 +382,9 @@ This backlog is a planning artifact, not authorization to start implementation. 
 - **Status:** In progress. [Local review and tests](../reviews/LED-03-review.md)
   cover buy-ins, returns, adjustments, expenses, D100 unlock, history,
   concurrency, replay and rollback. Organizer browser checks passed including
-  the R08 retest. Linked-player browser authorization, integrated G02–G05
-  and T10–T13 scenarios and hosted CI remain outstanding.
+  the R08 retest. [Local acceptance](../progress.md#led-03-local-reversal-acceptance)
+  covers linked-player browser authorization and selected simulation cases.
+  Full integrated scenarios and hosted CI remain outstanding.
 - **Issue / branch:** `[LED-03] Implement financial reversals`; `feat/led-03-reversals`.
 - **DoD:** common DoD plus reversal/replay proof.
 

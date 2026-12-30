@@ -437,3 +437,80 @@ disappeared without a reload while the reversal success message remained visible
 
 - `npm.cmd --prefix web run test -- ReversalsPanel ExpensesPanel ImmediateGame` passed 18/18.
 - `npm.cmd --prefix web run typecheck` and `git diff --check` passed.
+
+## 2026-12-30 — Independent review of local regression expansion
+
+Reviewed the current uncommitted LED-03 changes against `main`. Scope was the
+reversal integration-test additions in
+`backend/tests/Poker.Api.IntegrationTests/ReversalTests.cs` and their related
+LED-03 backlog/progress evidence. Unrelated AUTH-03 work in the same worktree
+was excluded and left unchanged.
+
+### Findings
+
+No new actionable findings in the reviewed LED-03 diff. The new cases exercise
+T10 purchase-cap restoration and same-key replay after reuse, direct signed
+adjustment preservation, linked return-adjustment reversal while preserving an
+unrelated adjustment, and T11/G03 I deterministic expense allocation followed
+by reversal and replay. Existing R01–R07 dispositions remain as recorded above.
+LED03-R08's independent revalidation is recorded below.
+
+### Validation and acceptance
+
+- The targeted PostgreSQL integration filter
+  `FullyQualifiedName~Reversal|FullyQualifiedName~LinkedAdjustmentReverses|FullyQualifiedName~ReversedPurchase|FullyQualifiedName~ReversesPurchase|FullyQualifiedName~InvitationBrowser`
+  passed 26/26 with the opt-in invitation browser test enabled.
+- `$env:POKER_INVITATION_BROWSER='1'; dotnet test backend\Poker.slnx -c Release --no-restore`
+  passed 237/237 with zero skipped tests.
+- `git diff --check` passed; Git reported only existing LF-to-CRLF notices.
+- Web tests, hosted CI and a fresh browser revalidation of LED03-R08 were not
+  run in this review.
+
+**Not ready for full LED-03 acceptance.** No new finding was opened for the
+reviewed changes. At that review point, integrated participant removal/rejoin,
+adjustment-preview, draft-invalidation and settlement scenarios (including
+G05 consolidation), hosted CI and independent R08 revalidation remained
+outstanding. Keep LED-03 in progress.
+
+## 2026-12-30 — LED03-R08 independent revalidation
+
+**Ready with caveats. LED03-R08 closed for the reported UI defect.** No new
+findings. The user approved revalidation only. No implementation edits.
+The production panels had no pending diff, so this check examined the current
+tree at bf4dbe9 and the receipt callback in ImmediateGame.
+
+- `npm.cmd --prefix web run test -- ReversalsPanel ExpensesPanel ImmediateGame`
+  passed 28/28. `npm.cmd --prefix web run typecheck` passed.
+- A temporary in-memory Vite and Playwright probe (`node --input-type=module`
+  from web) rendered the real ExpensesPanel and ReversalsPanel together in
+  Chromium with synthetic API responses. In both runs the organizer recorded
+  USD 20.00, saw Dinner and the recording confirmation, then reversed it.
+  With both a successful game refresh and a forced HTTP 503, the panels made
+  one fresh expense read at version 3. The row and old confirmation disappeared
+  without navigation or reload. The reversal success notice remained visible.
+  The recording form returned with current game data and stayed hidden on 503.
+- This checks the client behavior with controlled responses. It does not
+  establish live backend or hosted behavior. Full LED-03 acceptance remains
+  open for downstream integrated scenarios and hosted CI.
+
+## 2026-12-30 — LED-03 acceptance revalidation
+
+Revalidated the current local regression changes without editing application
+code. The focused checks passed:
+
+- `$env:POKER_INVITATION_BROWSER='1'; dotnet test backend\Poker.slnx -c Release --no-restore`
+  passed 237/237 with zero skipped tests.
+- `npm.cmd --prefix web run test -- ReversalsPanel ExpensesPanel ImmediateGame`
+  passed 28/28.
+- `npm.cmd --prefix web run typecheck`, `python tools\check_docs.py` and
+  `git diff --check` passed.
+- `gh pr checks 19 --repo vinaysaribala/poker-ai` reports Repository quality
+  and Terraform static plan-only validation passed on the merged PR. These are
+  historical checks for that PR revision, not hosted evidence for current
+  uncommitted changes.
+
+**Not ready for full LED-03 acceptance.** Local unit/integration and targeted
+web evidence passes, and LED03-R08 is closed for the controlled-response UI
+defect. Integrated participant removal/rejoin, adjustment-preview and draft
+invalidation flows, G05 settlement/consolidation, and hosted CI for the current
+changes remain outstanding. Keep LED-03 in progress.

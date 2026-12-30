@@ -255,7 +255,9 @@ public sealed class RealtimeApiTests : IAsyncLifetime
             db.AddRange(observer, CreateMembership(_groupId, observer.Id, GroupRole.Player),
                 new ProfileEntity
                 {
-                    Id = profileId, GroupId = _groupId, AccountId = _playerAccountId,
+                    Id = profileId,
+                    GroupId = _groupId,
+                    AccountId = _playerAccountId,
                     DisplayName = "Synthetic player",
                 });
             await db.SaveChangesAsync();
@@ -323,8 +325,12 @@ public sealed class RealtimeApiTests : IAsyncLifetime
             var db = scope.ServiceProvider.GetRequiredService<PokerDbContext>();
             db.RealtimeOutbox.Add(new RealtimeOutboxEntity
             {
-                Id = eventId, GroupId = _groupId, ResourceType = "membership",
-                ResourceId = _playerAccountId, GroupVersion = 1, CreatedAt = DateTimeOffset.UtcNow,
+                Id = eventId,
+                GroupId = _groupId,
+                ResourceType = "membership",
+                ResourceId = _playerAccountId,
+                GroupVersion = 1,
+                CreatedAt = DateTimeOffset.UtcNow,
             });
             await db.SaveChangesAsync();
         }

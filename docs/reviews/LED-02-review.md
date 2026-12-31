@@ -170,3 +170,115 @@ evidence. No acceptance criterion was removed or waived.
 **Ready with caveats for LED-03 dependent work; not ready for LED-02 closure.**
 The component-ready prerequisite is verified. Preserve T10 reversal/replay
 as mandatory final evidence.
+
+## 2026-12-30 — Completion revalidation
+
+### Scope and acceptance
+
+Revalidated LED-02 on merged main `9f96406`. LED-01's independently reviewed
+component-ready prerequisite passed. LED02-R01 through LED02-R03 retain their
+recorded resolved dispositions.
+
+- **AC-LED-02 — Partially verified.** Local PostgreSQL tests accept Alice's
+  850 returned against 400 issued, reject invalid and over-limit input
+  atomically, and block a provisional end transition after a financial entry.
+  The existing excess-return test records another 1,700 for a second player:
+  the aggregate is 2,550 returned against 1,500 issued, not the specified
+  1,700 against 1,500. An actual settlement preview/confirmation that blocks
+  specifically on the unresolved discrepancy remains unverified; the
+  provisional end guard rejects financial games generally.
+- **TC-LED-02 — Partially verified.** Local exact/inexact conversion,
+  explicit zero, limits, retries, concurrent returns and T14 component checks
+  passed. The LED-03 return reversal test preserves the original and replays
+  the same result; the T10 cap reversal/replay and `0.333` rejection also pass.
+  Full Game 01 reconciliation and settlement are downstream.
+- **Hosted CI — Passed.** PR #29 Repository quality and Terraform plan-only
+  checks passed on head `6814d496eeab0690b6e33982363199f398393d15`;
+  the merge commit is `9f9640667a65e774feee1cf5b9b3cbacb9d0c579`.
+
+### Validation
+
+- `dotnet test backend\Poker.slnx -c Release --no-restore --filter
+  'FullyQualifiedName~BuyIn|FullyQualifiedName~Return|FullyQualifiedName~Reversal|FullyQualifiedName~SettlementMoneyTests|FullyQualifiedName~ReversedPurchase|FullyQualifiedName~ReversesPurchase'`
+  passed 70/70, with zero skipped.
+- `npm.cmd --prefix web run test -- BuyInPanel ReturnsPanel` passed 7/7 in
+  one test file, and `npm.cmd --prefix web run test -- --maxWorkers=3`
+  passed 124/124. Web typecheck and generated TypeScript contract check passed.
+
+### Decision
+
+**Not ready for task closure.** Keep LED-02 In progress until the exact
+game-wide excess-return case and reconciliation-dependent settlement block
+are verified. The user's completion request does not authorize implementation
+edits or waive missing evidence.
+
+## 2026-12-30 — Independent validation of exact excess returns
+
+Reviewed the working tree against 9f96406. LED-01's component prerequisite
+is satisfied. LED02-R01 through R03 retain their previous dispositions.
+Only validation was approved.
+
+### Findings
+
+- **LED02-R04 — P2, open.** [Dependency register](../roadmap/task-dependencies.md#dependency-register)
+  lines 52, 60, 63 and 65–66 require LED-02 completion before ADJ-01 and
+  SET-01 can lead to REC-01 and SET-05. Yet [AC-LED-02](../roadmap/implementation-backlog.md#led-02--implement-returns-and-exact-conversion-checks)
+  line 362 requires settlement blocking pending reconciliation.
+  GameStore.cs:159–163 rejects ending any game with financial entries.
+  It cannot distinguish a reconciled game from one with a 200-point surplus.
+  This leaves no scheduled path to verify that criterion. Seek approval to
+  allow the reviewed LED-02 component as the input to ADJ-01 and SET-01,
+  retaining the other prerequisites and final LED-02 settlement evidence.
+  Verify the same game is blocked before reconciliation and can proceed
+  after reconciliation with all other conditions satisfied.
+
+### Evidence
+
+- ReturnTests.cs:63–140 passes both cases. Alice returns 850 against 400.
+  At 200 points per unit the second participant's 4.25 units add 850.
+  The API ledger and persisted returns total 1,700 against 1,500 issued.
+  The separate 2,550 case remains covered. No defect found in the test change.
+- `dotnet test backend\Poker.slnx -c Release --no-restore --filter 'FullyQualifiedName~BuyIn|FullyQualifiedName~Return|FullyQualifiedName~Reversal|FullyQualifiedName~SettlementMoneyTests|FullyQualifiedName~ReversedPurchase|FullyQualifiedName~ReversesPurchase'`
+  passed 71/71 with zero skipped, including exact conversion, limits, explicit
+  zero, atomic rejection, concurrency, T10 replay and T14 component checks.
+- `npm.cmd --prefix web run test -- --maxWorkers=3` passed 124/124.
+  `npm.cmd --prefix web run typecheck`, `npm.cmd --prefix contracts/typescript run check`,
+  `python tools/check_docs.py` and `git diff --check` passed.
+- PR #29 checks cover the earlier revision. The new test remains uncommitted
+  and has no verified hosted CI result.
+
+**Not ready for task closure.** The numeric case is independently verified
+locally. Settlement behavior and hosted CI for this revision remain open.
+
+## 2026-12-30 — Approved LED02-R04 dependency correction
+
+The user explicitly approved changing the ADJ-01 and SET-01 LED-02
+prerequisites to the independently reviewed component-ready gate. Their other
+prerequisites and LED-02's reconciliation/settlement acceptance are unchanged.
+The backlog and dependency register now reflect those direct edges.
+
+**LED02-R04 — Partially addressed, pending independent revalidation.** REC-01
+still requires completed LED-03 and EXP-02, whose documented integrated
+scenarios include downstream reconciliation or settlement evidence. This
+correction alone does not establish a complete path to REC-01. Those task
+gates have not been changed or independently assessed in this correction.
+LED-02 remains In progress; no downstream task is authorized by this edit.
+
+## 2026-12-30 — Independent LED02-R04 revalidation
+
+**LED02-R04 resolved for the approved dependency correction.** The backlog
+and dependency register agree on both prerequisites. ADJ-01 can use the
+reviewed LED-02 and PART-01 components. SET-01 can use the LED-02 component
+and still requires LED-01, EXP-02 and ADJ-01. Neither path now requires
+LED-02 completion before reconciliation can be implemented. The progress
+entry preserves the settlement criterion. No new finding in this change.
+
+Compared both cards and register rows with the baseline at 9f96406 and
+checked the LED-02 component gate, integration rules and REC-01 card.
+`python tools/check_docs.py` passed for 102 files and `git diff --check`
+passed. This documentation review did not rerun application tests.
+
+**Ready with caveats for the dependency correction.** REC-01 still requires
+completed LED-03 and EXP-02. Those separate blockers remain unchanged.
+LED-02 remains in progress pending reconciliation-based settlement evidence
+and hosted CI for the exact excess-return test. No further edits authorized.

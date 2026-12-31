@@ -121,6 +121,17 @@ test('game sections preserve drafts, refresh expense reversals and isolate conte
       } })
       return
     }
+    if (path.endsWith('/adjustments') && method === 'GET') {
+      await route.fulfill({ json: {
+        version: game?.rowVersion ?? 1, canAdjust: true, discrepancy: null,
+        totals: game?.participants.map(person => ({
+          participantId: person.id, hasReturn: false, issuedPoints: 200, returnedPoints: 0,
+          originalResult: null, activeAdjustments: 0, correctedResult: null,
+        })) ?? [],
+        returns: [], adjustments: [],
+      } })
+      return
+    }
     if (path.endsWith('/buy-ins') && method === 'GET') {
       await route.fulfill({ json: {
         version: game?.rowVersion ?? 1, canRecord: true, canConfigure: false, capHalves: 8,

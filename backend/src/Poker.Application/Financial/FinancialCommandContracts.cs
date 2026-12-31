@@ -9,6 +9,7 @@ public enum FinancialCommandStatus
     NotFound,
     Forbidden,
     Conflict,
+    StaleUncommitted,
 }
 
 public sealed record FinancialCommandScope(

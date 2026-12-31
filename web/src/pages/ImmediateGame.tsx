@@ -28,6 +28,7 @@ import { getAuthSession, type AuthSession } from '../auth/authClient'
 import { readAuthConfig } from '../auth/authConfig'
 import { BuyInPanel } from './BuyInPanel'
 import { ReturnsPanel } from './ReturnsPanel'
+import { AdjustmentsPanel } from './AdjustmentsPanel'
 import { ExpensesPanel } from './ExpensesPanel'
 import { ParticipantPlansPanel } from './ParticipantPlansPanel'
 import { ReversalsPanel } from './ReversalsPanel'
@@ -39,13 +40,14 @@ type Group = components['schemas']['GroupSettings']
 type Access = components['schemas']['GroupAccessView']
 type Profile = components['schemas']['GroupProfile']
 type Game = components['schemas']['GameView']
-type GameSection = 'players' | 'buy-ins' | 'returns' | 'expenses' | 'reversals'
+type GameSection = 'players' | 'buy-ins' | 'returns' | 'expenses' | 'adjustments' | 'reversals'
 
 const gameSections: { id: GameSection; label: string }[] = [
   { id: 'players', label: 'Players' },
   { id: 'buy-ins', label: 'Buy-ins' },
   { id: 'returns', label: 'Returns' },
   { id: 'expenses', label: 'Expenses' },
+  { id: 'adjustments', label: 'Adjustments' },
   { id: 'reversals', label: 'Reversals' },
 ]
 
@@ -453,6 +455,7 @@ export function ImmediateGame({ groupName }: ImmediateGameProps) {
   const reversalsAvailable = hiddenReversalsContext !== sectionContext
   const availableSections = gameSections.filter(section =>
     (section.id !== 'expenses' || expensesAvailable) &&
+    (section.id !== 'adjustments' || !!access) &&
     (section.id !== 'reversals' || reversalsAvailable))
   const requestedSection = sectionSelection?.context === sectionContext
     ? sectionSelection.section
@@ -766,6 +769,24 @@ export function ImmediateGame({ groupName }: ImmediateGameProps) {
                         game.rowVersion <= updated.rowVersion ? updated : game))
                   }}
                 />
+              </section>
+              <section
+                role="tabpanel"
+                id="game-panel-adjustments"
+                aria-labelledby={compactSections ? 'game-section-selector' : 'game-tab-adjustments'}
+                hidden={activeSection !== 'adjustments'}
+                tabIndex={activeSection === 'adjustments' ? 0 : -1}
+              >
+                {availableSections.some(section => section.id === 'adjustments') && <AdjustmentsPanel
+                  key={JSON.stringify(['adjustments', session.accountKey, selectedGame.groupId, selectedGame.id])}
+                  game={selectedGame}
+                  session={session}
+                  onGame={updated => {
+                    if (updated.groupId === selectedGroupId)
+                      setGames(previous => previous.map(game => game.id === updated.id &&
+                        game.rowVersion <= updated.rowVersion ? updated : game))
+                  }}
+                />}
               </section>
               <section
                 role="tabpanel"

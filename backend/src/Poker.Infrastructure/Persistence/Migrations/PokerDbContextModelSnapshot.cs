@@ -107,6 +107,9 @@ namespace Poker.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("ActorAccountId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("AutoAdjustmentResultJson")
+                        .HasColumnType("text");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -144,6 +147,8 @@ namespace Poker.Infrastructure.Persistence.Migrations
 
                     b.ToTable("financial_commands", null, t =>
                         {
+                            t.HasCheckConstraint("CK_financial_commands_auto_adjustment_overflow", "\"AutoAdjustmentResultJson\" IS NULL OR \"ResultJson\" = '{\"AutoAdjustmentOverflow\":true}'");
+
                             t.HasCheckConstraint("CK_financial_commands_result_size", "length(\"ResultJson\") <= 32768");
 
                             t.HasCheckConstraint("CK_financial_commands_version", "\"ResultVersion\" > 0");
@@ -161,6 +166,10 @@ namespace Poker.Infrastructure.Persistence.Migrations
 
                     b.Property<int?>("AdjustmentLinkage")
                         .HasColumnType("integer");
+
+                    b.Property<string>("AdjustmentReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
 
                     b.Property<string>("CorrelationId")
                         .IsRequired()
@@ -233,6 +242,8 @@ namespace Poker.Infrastructure.Persistence.Migrations
                     b.ToTable("financial_entries", null, t =>
                         {
                             t.HasCheckConstraint("CK_financial_adjustment_linkage", "\"AdjustmentLinkage\" IS NULL OR (\"EntryType\" = 3 AND \"AdjustmentLinkage\" IN (1, 2))");
+
+                            t.HasCheckConstraint("CK_financial_adjustment_reason", "\"AdjustmentReason\" IS NULL OR (\"EntryType\" = 3 AND length(trim(\"AdjustmentReason\")) BETWEEN 1 AND 500)");
 
                             t.HasCheckConstraint("CK_financial_entries_minor_unit_amount", "\"MinorUnitAmount\" BETWEEN -9999999999999999 AND 9999999999999999 AND scale(\"MinorUnitAmount\") = 0");
 

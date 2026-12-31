@@ -62,3 +62,60 @@ Content-Type: application/json
   "displayName": "Synthetic player updated",
   "expectedVersion": 1
 }
+
+@gameId = 33333333-3333-3333-3333-333333333333
+@participantId = 44444444-4444-4444-4444-444444444444
+@previewToken = replace-with-preview-token
+
+### Read poker-only original and corrected results
+GET {{baseUrl}}/api/v1/groups/{{groupId}}/games/{{gameId}}/adjustments
+Authorization: Bearer {{token}}
+
+### Preview proportional adjustments without recording them
+GET {{baseUrl}}/api/v1/groups/{{groupId}}/games/{{gameId}}/adjustments/auto-preview
+Authorization: Bearer {{token}}
+
+### Confirm a reviewed preview (provide one relationship per affected participant)
+POST {{baseUrl}}/api/v1/groups/{{groupId}}/games/{{gameId}}/adjustments/auto-confirm
+Authorization: Bearer {{token}}
+Idempotency-Key: synthetic-auto-confirmation-1
+Content-Type: application/json
+
+{
+  "previewToken": "{{previewToken}}",
+  "expectedVersion": 1,
+  "reason": "Synthetic recount",
+  "links": [
+    { "participantId": "{{participantId}}", "linkage": "Independent", "returnEntryId": null }
+  ]
+}
+
+### Record an explicitly independent manual discrepancy adjustment
+POST {{baseUrl}}/api/v1/groups/{{groupId}}/games/{{gameId}}/adjustments
+Authorization: Bearer {{token}}
+Idempotency-Key: synthetic-adjustment-1
+Content-Type: application/json
+
+{
+  "participantId": "{{participantId}}",
+  "points": 5,
+  "reason": "Synthetic recount",
+  "linkage": "Independent",
+  "returnEntryId": null,
+  "expectedVersion": 1
+}
+
+### Invalid zero-point adjustment
+POST {{baseUrl}}/api/v1/groups/{{groupId}}/games/{{gameId}}/adjustments
+Authorization: Bearer {{token}}
+Idempotency-Key: synthetic-adjustment-invalid
+Content-Type: application/json
+
+{
+  "participantId": "{{participantId}}",
+  "points": 0,
+  "reason": "Synthetic recount",
+  "linkage": "Independent",
+  "returnEntryId": null,
+  "expectedVersion": 1
+}

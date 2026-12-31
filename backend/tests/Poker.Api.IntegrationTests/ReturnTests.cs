@@ -60,8 +60,11 @@ public sealed partial class FinancialCommandEndToEndTests
         return message;
     }
 
-    [Fact]
-    public async Task ReturnsMayExceedPlayerAndGamePurchasesAndUseExactBuyInUnits()
+    [Theory]
+    [InlineData("4.25", 850L, 1700L)]
+    [InlineData("8.5", 1700L, 2550L)]
+    public async Task ReturnsMayExceedPlayerAndGamePurchasesAndUseExactBuyInUnits(
+        string secondReturnUnits, long secondReturnPoints, long totalReturnPoints)
     {
         using var client = BuyInClient();
         using var aliceBuyIn = PurchaseRequest("alice-buy-in", 4, 1);
@@ -111,21 +114,30 @@ public sealed partial class FinancialCommandEndToEndTests
 
         using var bobReturn = ReturnMessage(
             "bob-return",
-            new ReturnRequest(secondParticipantId, null, "8.5", 4, "Other"));
+            new ReturnRequest(secondParticipantId, null, secondReturnUnits, 4, "Other"));
         using var bobResponse = await client.SendAsync(bobReturn);
         bobResponse.EnsureSuccessStatusCode();
         var bobReceipt = await bobResponse.Content.ReadFromJsonAsync<ReturnReceipt>();
-        Assert.Equal(1700, bobReceipt!.Points);
+        Assert.Equal(secondReturnPoints, bobReceipt!.Points);
 
         var ledger = await client.GetFromJsonAsync<ReturnLedger>(ReturnPath);
         Assert.Equal(5, ledger!.Version);
         Assert.Equal(850, ledger.Totals.Single(total => total.ParticipantId == _participantId).Points);
-        Assert.Equal(1700, ledger.Totals.Single(total => total.ParticipantId == secondParticipantId).Points);
+        Assert.Equal(secondReturnPoints, ledger.Totals.Single(total => total.ParticipantId == secondParticipantId).Points);
+        Assert.Equal(totalReturnPoints, ledger.Totals.Sum(total => total.Points));
 
         await using var verifyScope = _factory.Services.CreateAsyncScope();
         var verifyDb = verifyScope.ServiceProvider.GetRequiredService<PokerDbContext>();
         var entries = await verifyDb.FinancialEntries.AsNoTracking().ToArrayAsync();
         Assert.Equal(4, entries.Length);
+        Assert.Equal(400, entries.Single(entry =>
+            entry.EntryType == FinancialEntryType.BuyIn && entry.ParticipantId == _participantId).PointQuantity);
+        Assert.Equal(1500, entries.Where(entry => entry.EntryType == FinancialEntryType.BuyIn)
+            .Sum(entry => entry.PointQuantity));
+        Assert.Equal(850, entries.Single(entry =>
+            entry.EntryType == FinancialEntryType.Return && entry.ParticipantId == _participantId).PointQuantity);
+        Assert.Equal(totalReturnPoints, entries.Where(entry => entry.EntryType == FinancialEntryType.Return)
+            .Sum(entry => entry.PointQuantity));
         Assert.All(entries.Where(entry => entry.EntryType == FinancialEntryType.Return), entry =>
         {
             Assert.Equal(0m, entry.MinorUnitAmount);

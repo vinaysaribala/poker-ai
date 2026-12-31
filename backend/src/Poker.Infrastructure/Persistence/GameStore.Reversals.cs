@@ -193,6 +193,23 @@ public sealed partial class GameStore : IReversals
                     }
                 }
 
+                if (original.EntryType is FinancialEntryType.Return or FinancialEntryType.Adjustment)
+                {
+                    var targetIds = originalsToReverse.Select(entry => entry.Id).ToArray();
+                    var remaining = await db.FinancialEntries.AsNoTracking()
+                        .Where(entry => entry.GameId == gameId
+                            && entry.ParticipantId == original.ParticipantId
+                            && (entry.EntryType == FinancialEntryType.Return
+                                || entry.EntryType == FinancialEntryType.Adjustment)
+                            && !targetIds.Contains(entry.Id)
+                            && !db.FinancialReversals.Any(reversal =>
+                                reversal.GameId == gameId && reversal.OriginalEntryId == entry.Id))
+                        .SumAsync(entry => (decimal)entry.PointQuantity, token);
+                    if (remaining < 0)
+                        throw new ReversalValidationException(
+                            "Reverse the relevant negative adjustment first; this reversal would make adjusted returns negative.");
+                }
+
                 var reversalIds = new List<Guid>();
                 foreach (var target in originalsToReverse)
                 {

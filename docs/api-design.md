@@ -26,6 +26,68 @@ The legacy app has no HTTP API contract. This document describes the proposed ve
 
 Prefer explicit commands for state transitions, such as confirming a settlement, rather than overloading generic `PATCH` with hidden financial effects.
 
+## ADJ-01 manual adjustment slice
+
+Authenticated organizers can read `GET /api/v1/groups/{groupId}/games/{gameId}/adjustments`
+and, with financial-adjustment permission, use `POST` on the same path. The
+read model presents poker-only original, active adjustment and corrected points
+separately, along with attributable adjustment history. Players can read the
+full view only for games in which their linked profile participates; they
+cannot write adjustments. Responses are `no-store`.
+
+The command requires a positive whole-point quantity, reason, current game
+version and idempotency key. The server derives the sign and enforces the
+remaining discrepancy and break-even caps. Every participant needs an explicit
+active return and there must be at least two participants. The organizer
+explicitly selects independent provenance or supplies a specific active return
+of the same participant. Reversing a linked return also reverses its linked
+adjustments; a reversal that would make adjusted returns negative is rejected.
+Manual commands use the same explicit stale-uncommitted retry outcome
+described below for Auto Adjust confirmation.
+The discrepancy is `null` until there are at least two participants with
+explicit returns; results for a participant without a return are also `null`.
+Examples are in [Groups.http](../backend/src/Poker.Api/Groups.http).
+Settlement integration and historical statistics are not implemented by this
+slice.
+
+## ADJ-02 automatic adjustment preview
+
+`GET /api/v1/groups/{groupId}/games/{gameId}/adjustments/auto-preview` requires
+financial-adjustment permission for an active game. It returns the game version,
+remaining discrepancy and each participant's current result, proposed signed
+points and projected result. It uses corrected poker results before expenses,
+whole-point largest-remainder allocation and original joining order for ties.
+Every participant must have an explicit return. The response is `no-store`;
+previewing creates no financial, audit or outbox entries. It includes a
+server-protected proof bound to the actor, group, game, version and proposal.
+New proofs contain a fixed-size fingerprint of all ordered preview lines and
+are limited to 1,024 characters. Existing v1 proofs remain accepted within
+their original size limit so saved requests can be retried.
+Older API instances cannot read v2 proofs. A mixed-version deployment
+requires a separate reader-compatible release before v2 issuance, or a
+coordinated atomic rollout. Shared data-protection keys remain a separate
+hosting requirement.
+
+`POST /api/v1/groups/{groupId}/games/{gameId}/adjustments/auto-confirm`
+requires that proof, the reviewed version, a reason, an idempotency key and an
+explicit independent or active-return relationship for each nonzero proposal.
+The server rechecks permission, version, proposal and limits, then records all
+adjustments, audit and realtime outbox atomically. Stale previews fail; an
+uncertain retry must use the exact same request and key. Preview and adjustment
+confirmation remain separate from settlement confirmation. An authorized exact
+retry can recover an already committed receipt even if the instance cannot read
+the proof; a new write still requires a valid proof. A rejected retry does not
+establish that an earlier uncertain attempt failed, except for a `409`
+problem with type `urn:poker-ai:adjustment:stale-uncommitted`. After checking
+current authorization and existing command keys, the server returns this
+type only when the authenticated actor's command is absent and the game
+version is strictly newer than the requested version. This also applies when
+an instance cannot read the preview proof. An exact committed retry still
+returns its receipt; a key mismatch or an ordinary conflict is not proof of
+non-commitment. Clients may discard only the explicitly stale saved request,
+then refresh and review before creating another. Local data-protection key
+behavior is not evidence of multi-instance or hosted key availability.
+
 ## Implemented AUTH-02 routes
 
 - `GET /api/v1/groups/{groupId}/access` returns the authenticated member's current

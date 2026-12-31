@@ -12,6 +12,8 @@ public sealed class FinancialCommandConfiguration : IEntityTypeConfiguration<Fin
         {
             table.HasCheckConstraint("CK_financial_commands_version", "\"ResultVersion\" > 0");
             table.HasCheckConstraint("CK_financial_commands_result_size", "length(\"ResultJson\") <= 32768");
+            table.HasCheckConstraint("CK_financial_commands_auto_adjustment_overflow",
+                "\"AutoAdjustmentResultJson\" IS NULL OR \"ResultJson\" = '{\"AutoAdjustmentOverflow\":true}'");
         });
         builder.HasKey(command => command.Id);
         builder.HasAlternateKey(command => new { command.Id, command.GameId, command.ActorAccountId });

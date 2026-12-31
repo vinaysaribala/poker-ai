@@ -51,6 +51,11 @@ test('organizer can recover a purchase across game changes and tab closure only 
     if (path.endsWith('/reversals') && request.method() === 'GET') {
       return route.fulfill({ json: { version: game.rowVersion, canReverse: false, entries: [], reversals: [] } })
     }
+    if (path.endsWith('/adjustments') && request.method() === 'GET') {
+      return route.fulfill({ json: {
+        version: game.rowVersion, canAdjust: false, discrepancy: null, totals: [], returns: [], adjustments: [],
+      } })
+    }
     if (path.endsWith('/profiles')) {
       deniedProfiles = true
       return route.fulfill({ status: 403 })

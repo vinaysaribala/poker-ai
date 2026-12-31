@@ -584,6 +584,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/groups/{groupId}/games/{gameId}/adjustments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read original and corrected poker results and adjustment history */
+        get: operations["ReadGameAdjustments"];
+        put?: never;
+        /** Record a manual discrepancy adjustment */
+        post: operations["RecordGameAdjustment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/groups/{groupId}/games/{gameId}/adjustments/auto-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preview proportional automatic adjustments without recording them */
+        get: operations["PreviewAutoAdjustments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/groups/{groupId}/games/{gameId}/adjustments/auto-confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm the reviewed automatic adjustments atomically */
+        post: operations["ConfirmAutoAdjustments"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/groups/{groupId}/ownership-transfers": {
         parameters: {
             query?: never;
@@ -652,10 +704,129 @@ export interface components {
             /** Format: int64 */
             expectedVersion: null | number | string;
         };
+        AdjustmentLedger: {
+            /** Format: int64 */
+            version: number | string;
+            canAdjust: boolean;
+            /** Format: int64 */
+            discrepancy: null | number | string;
+            totals: components["schemas"]["AdjustmentTotal"][];
+            returns: components["schemas"]["AdjustmentReturn"][];
+            adjustments: components["schemas"]["AdjustmentRecord"][];
+        };
+        AdjustmentReceipt: {
+            /** Format: uuid */
+            entryId: string;
+            /** Format: uuid */
+            participantId: string;
+            /** Format: int64 */
+            signedPoints: number | string;
+            reason: string;
+            linkage: string;
+            /** Format: uuid */
+            returnEntryId: null | string;
+            /** Format: uuid */
+            actorAccountId: string;
+            /** Format: date-time */
+            recordedAt: string;
+            /** Format: int64 */
+            version: number | string;
+        };
+        AdjustmentRecord: {
+            /** Format: uuid */
+            entryId: string;
+            /** Format: uuid */
+            participantId: string;
+            /** Format: int64 */
+            signedPoints: number | string;
+            reason: null | string;
+            linkage: null | string;
+            /** Format: uuid */
+            returnEntryId: null | string;
+            /** Format: uuid */
+            actorAccountId: string;
+            /** Format: date-time */
+            recordedAt: string;
+            reversed: boolean;
+        };
+        AdjustmentRequest: {
+            /** Format: uuid */
+            participantId: string;
+            /** Format: int64 */
+            points: number | string;
+            reason: string;
+            linkage: string;
+            /** Format: uuid */
+            returnEntryId: null | string;
+            /** Format: int64 */
+            expectedVersion: number | string;
+        };
+        AdjustmentReturn: {
+            /** Format: uuid */
+            entryId: string;
+            /** Format: uuid */
+            participantId: string;
+            /** Format: int64 */
+            points: number | string;
+            /** Format: date-time */
+            recordedAt: string;
+        };
+        AdjustmentTotal: {
+            /** Format: uuid */
+            participantId: string;
+            hasReturn: boolean;
+            /** Format: int64 */
+            issuedPoints: number | string;
+            /** Format: int64 */
+            returnedPoints: number | string;
+            /** Format: int64 */
+            originalResult: null | number | string;
+            /** Format: int64 */
+            activeAdjustments: number | string;
+            /** Format: int64 */
+            correctedResult: null | number | string;
+        };
         ApiStatus: {
             status: string;
             service: string;
             version: string;
+        };
+        AutoAdjustmentConfirmationRequest: {
+            previewToken: string;
+            /** Format: int64 */
+            expectedVersion: number | string;
+            reason: string;
+            links: components["schemas"]["AutoAdjustmentLink"][];
+        };
+        AutoAdjustmentLine: {
+            /** Format: uuid */
+            participantId: string;
+            /** Format: int64 */
+            currentPoints: number | string;
+            /** Format: int64 */
+            signedPoints: number | string;
+            /** Format: int64 */
+            projectedPoints: number | string;
+        };
+        AutoAdjustmentLink: {
+            /** Format: uuid */
+            participantId: string;
+            linkage: string;
+            /** Format: uuid */
+            returnEntryId: null | string;
+        };
+        AutoAdjustmentPreviewResponse: {
+            /** Format: int64 */
+            version: number | string;
+            /** Format: int64 */
+            discrepancy: number | string;
+            lines: components["schemas"]["AutoAdjustmentLine"][];
+            previewToken: string;
+        };
+        AutoAdjustmentReceipt: {
+            /** Format: int64 */
+            version: number | string;
+            adjustments: components["schemas"]["AdjustmentReceipt"][];
         };
         BuyInLedger: {
             /** Format: int64 */
@@ -3892,6 +4063,241 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    ReadGameAdjustments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: string;
+                gameId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdjustmentLedger"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RecordGameAdjustment: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                groupId: string;
+                gameId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdjustmentRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdjustmentReceipt"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PreviewAutoAdjustments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: string;
+                gameId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutoAdjustmentPreviewResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ConfirmAutoAdjustments: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                groupId: string;
+                gameId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AutoAdjustmentConfirmationRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutoAdjustmentReceipt"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
             };
         };
     };

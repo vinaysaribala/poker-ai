@@ -4,6 +4,15 @@
 
 The logical model remains a proposal; implemented schema subsets are identified explicitly below. The existing app stores whole JSON arrays locally and has no API/database schema to migrate directly. Apply D081–D142 to the physical schema and migration tests.
 
+## ADJ-01 replay overflow
+
+Migration `20261230230018_Adj01AutoAdjustmentReplayOverflow` adds nullable
+Auto Adjust replay storage to `financial_commands`. Normal results retain their
+32,768-character limit; larger compact Auto Adjust receipts use the dedicated
+column and a constrained marker. A downgrade refuses to discard overflow
+receipts. Applying the migration to an application database requires separate
+approval; disposable test databases are not application migration evidence.
+
 ## AUTH-04 local upgrade
 
 `20261230002249_Auth04OwnershipTransfers` adds request states, group and

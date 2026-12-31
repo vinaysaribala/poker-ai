@@ -49,7 +49,7 @@ M1 design can start after FND-01. M2 exit requires M0 and M1 evidence. Start AZ-
 | LED-02 | LED-01 component-ready | Exact return conversion. |
 | EXP-01 | TXN-01, MNY-01 component-ready, UX-03 | Expense record and payer. |
 | PART-01 | GAME-01, LED-02 component-ready, EXP-01 component-ready | Transition and reversal plan only. REC-01 applies it. LED-02 T10 and EXP-01 T11/T14 remain required for their respective final acceptance. |
-| ADJ-01 | LED-02, PART-01 component-ready | Manual adjustment. |
+| ADJ-01 | LED-02 component-ready, PART-01 component-ready | Manual adjustment. |
 | ADJ-02 | ADJ-01, LED-01 | Proportional preview. |
 | ADJ-03 | ADJ-01, ADJ-02 | Domain reversal and version invalidation. Verify downstream in M3. |
 | AUTH-05 | AUTH-03, GRP-01, REAL-01 | Resolve disputed profile claims. |
@@ -57,7 +57,7 @@ M1 design can start after FND-01. M2 exit requires M0 and M1 evidence. Start AZ-
 | LED-03 | LED-01 component-ready, LED-02 component-ready, PART-01 component-ready | Reversible transaction types. |
 | UX-04 | UX-02, UX-03, GAME-01, REAL-01 | Immediate-game tabs complete locally. No change to financial task gates. |
 | EXP-02 | EXP-01 component-ready, PART-01 component-ready | Distribution and remainder; both component gates passed independent review. |
-| SET-01 | LED-01, LED-02, EXP-02, ADJ-01 | Custom instruction model/validator. |
+| SET-01 | LED-01, LED-02 component-ready, EXP-02, ADJ-01 | Custom instruction model/validator. |
 | SET-02 | SET-01, EXP-02, ADJ-01 | Exact solver with D145 consolidated pair tie-break. |
 | SET-03 | SET-01, GAME-01 | Deterministic heuristic at 13+. |
 | SET-04 | SET-01, SET-02, SET-03 | Custom/automatic/hybrid orchestration. |
@@ -99,7 +99,7 @@ M1 design can start after FND-01. M2 exit requires M0 and M1 evidence. Start AZ-
 ## Integration rules
 
 - TXN-01 and the independently reviewed MNY-01 component-ready gate precede entries. The gate requires AC-MNY-01 and the component checks listed in the backlog; it is not MNY-01 completion. REC-01 must still verify the USD/INR preview comparison before TC-MNY-01 and MNY-01 can be completed. PART-01 and ADJ-03 expose domain operations without depending on later reports. REC-01 composes these with SET-04 before SET-05.
-- LED-02's independently reviewed component-ready gate unblocks PART-01 and, after its other prerequisites, LED-03. This breaks the indirect LED-02 → LED-03 → PART-01 → LED-02 cycle without waiving any task acceptance criteria. LED-02 remains incomplete until T10 reversal/replay is verified with LED-03; hosted CI remains required for final LED-02 acceptance.
+- LED-02's independently reviewed component-ready gate satisfies the LED-02 prerequisite for PART-01, LED-03, ADJ-01 and SET-01 when their other prerequisites pass. This does not complete LED-02 or waive T10 or settlement reconciliation evidence. T10 reversal/replay and earlier hosted PR checks passed; the exact excess-return case passed independent local validation, but hosted CI for the new test and reconciliation-based settlement verification remain outstanding. REC-01 still requires full LED-03 and EXP-02 completion under the current register; their outstanding downstream integrated evidence must be resolved separately.
 - EXP-01's independently reviewed component-ready gate satisfies its prerequisite for PART-01 and EXP-02 without completing EXP-01; EXP-02 still requires the PART-01 component-ready gate. EXP-01 final acceptance still requires T11 allocation/default/override/removal, integrated T14 expense balances and hosted CI. EXP-02 covers allocation and defaults/overrides; PART-01 plans removal, and REC-01 verifies its application.
 - The PART-01 component-ready gate passed independent review with caveats. It permits EXP-02, LED-03, ADJ-01 and REC-01 to proceed when their other prerequisites pass; PART-01 remains incomplete until its required REC-01 atomic application and remaining acceptance evidence are verified.
 - SET-02 and SET-03 may run in parallel after SET-01. Both feed SET-04. Test D145 in each mode.

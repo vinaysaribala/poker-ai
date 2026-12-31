@@ -237,3 +237,44 @@ LED-03 and hosted CI is outstanding.
 
 **Ready with caveats for dependent work; not ready for task closure.**
 Preserve T10 reversal/replay and hosted CI as outstanding.
+
+## 2026-12-30 — Completion revalidation
+
+### Scope and acceptance
+
+Revalidated LED-01 on merged main `9f96406`, including the LED-03 test
+expansion from PR #29. TXN-01 is complete locally, MNY-01 is component-ready,
+and UX-03 is complete. LED01-R01 through LED01-R05 retain their recorded
+resolved dispositions.
+
+- **AC-LED-01 — Passed.** Purchase rules, exact storage and permitted
+  increments, authorization, idempotency and concurrent writes have local
+  component and PostgreSQL evidence.
+- **TC-LED-01 — Passed for task-owned cases.** T10 exercises the 9.5/10
+  boundary, rejection of +1, acceptance of +0.5, reversal, capacity reuse and
+  replay without releasing capacity twice. The return input `0.333` at 200
+  points per buy-in is rejected. D085 limits and T14 exact negative-floor
+  and joining-order rounding have focused tests. Full Game 01 settlement
+  integration remains downstream and is not claimed here.
+- **Hosted CI — Passed.** PR #29 Repository quality and Terraform plan-only
+  checks passed on head `6814d496eeab0690b6e33982363199f398393d15`;
+  the merge commit is `9f9640667a65e774feee1cf5b9b3cbacb9d0c579`.
+
+### Validation
+
+- `dotnet test backend\Poker.slnx -c Release --no-restore --filter
+  'FullyQualifiedName~BuyIn|FullyQualifiedName~Return|FullyQualifiedName~Reversal|FullyQualifiedName~SettlementMoneyTests|FullyQualifiedName~ReversedPurchase|FullyQualifiedName~ReversesPurchase'`
+  passed 70/70, with zero skipped.
+- `dotnet test backend\Poker.slnx -c Release --no-restore --filter
+  'FullyQualifiedName~ExpenseRulesTests|FullyQualifiedName~ExpenseInr'`
+  passed 14/14.
+- `npm.cmd --prefix web run test -- --maxWorkers=3` passed 124/124.
+  `npm.cmd --prefix web run test:e2e -- led-01.spec.ts --workers=1`
+  passed 2/2 with mocked API and identity.
+- Web typecheck and generated TypeScript contract check passed.
+
+### Decision
+
+**Ready for task closure.** No new finding. The user requested completion;
+production hosting and downstream composed settlement scenarios are not
+claimed as verified.

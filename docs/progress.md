@@ -9,12 +9,11 @@
   and production behavior remain unverified.
 - GAME-01 and REAL-01 are complete locally. Hosted CI, production,
   multi-instance scale-out and performance targets remain unverified.
-- TXN-01 is complete locally for the transaction foundation. LED-01 is
-  component-ready for downstream work; final acceptance awaits T10 reversal/replay
-  evidence with LED-03 and hosted CI. LED-02 is component-ready for LED-03;
-  final acceptance awaits T10 reversal/replay. Hosted CI passed on PR #16 and
-  must pass again for the final revision.
-  SET-05 preview behavior remains unverified.
+- TXN-01 is complete locally for the transaction foundation. LED-01 is complete
+  after T10 reversal/replay and hosted PR checks. LED-02 remains component-ready
+  but In progress: the exact excess-return case passed independent local review,
+  while hosted CI for that test and actual settlement blocking pending
+  reconciliation remain outstanding. SET-05 preview behavior remains unverified.
 - EXP-01 is component-ready for PART-01 and EXP-02, subject to their other
   prerequisites. EXP-02 now provides local T11 allocation/default/override and
   T14 expense-rounding evidence. EXP-01 remains in progress pending participant
@@ -883,10 +882,10 @@ protection triggers. Live delivery and hosted CI remain unverified.
 
 ## LED-01 implementation evidence
 
-2026-12-24. The [independent revalidation](reviews/LED-01-review.md) passed the
-component-ready gate and resolved LED01-R01 through LED01-R05 for the reported
-cases. Final acceptance remains pending T10 reversal/replay verification with
-LED-03 and hosted CI.
+2026-12-30. **Complete.** The [completion revalidation](reviews/LED-01-review.md)
+confirms the independently reviewed component gate, T10 reversal/replay and
+hosted PR checks. LED01-R01 through LED01-R05 are resolved for the reported
+cases.
 See [buy-in learning notes](learning/LED-01-buy-ins.md).
 
 - AC-LED-01 / TC-LED-01 (T10 cap and T14 component checks) cover even ratios, exact half purchases,
@@ -924,10 +923,10 @@ See [buy-in learning notes](learning/LED-01-buy-ins.md).
 - `python tools\check_docs.py` passed (83 files), and `git diff --check`
   reported no whitespace errors. The complete backend suite, hosted CI and
   production behavior were not rerun.
-- **Gate:** Local buy-in rules, precision, persistence, authorization,
+- **Gate at that time:** Local buy-in rules, precision, persistence, authorization,
   concurrency/idempotency, retry recovery and realtime refresh are independently
-  verified. LED-02 and LED-03 may use this prerequisite. T10 reversal/replay
-  remains unverified until LED-03 integration, so LED-01 is not complete.
+  verified. LED-02 and LED-03 could use this prerequisite. T10 reversal/replay
+  was then unverified, so LED-01 was not yet complete.
 
 ## LED-02 implementation evidence
 
@@ -965,8 +964,8 @@ See [buy-in learning notes](learning/LED-01-buy-ins.md).
   approved. The GET contract now includes return-presence state; selection
   changes and successful saves clear draft amounts. Focused UI checks passed
   6/6 after the final edit.
-- **Outstanding:** T10 reversal/replay remains for LED-03 integration. Hosted
-  CI and production behavior were not verified. No task completion is claimed.
+- **Historical outstanding evidence:** At this point T10 reversal/replay,
+  hosted CI and production behavior had not been verified.
 
 ### LED-02 component-ready gate evidence
 
@@ -980,8 +979,32 @@ See [buy-in learning notes](learning/LED-01-buy-ins.md).
   quality and Terraform plan-only checks passed on PR #16 before this
   documentation-only sequencing update.
 - LED02-R03 is resolved by the [review follow-up](reviews/LED-02-review.md).
-  Final LED-02 acceptance remains pending T10 reversal/replay verification
-  with LED-03. No task completion is claimed.
+  T10 reversal/replay and hosted checks subsequently passed. Final LED-02
+  acceptance remains pending hosted CI of the new exact excess-return test and
+  the actual reconciliation-based settlement gate.
+
+### 2026-12-30 exact excess-return test
+
+- The PostgreSQL-backed test now checks both the earlier 2,550-return case and
+  the exact 1,700 returned against 1,500 issued, including Alice's 850 returned
+  against 400 issued. It asserts the persisted entry totals and the return
+  ledger. The focused case passed 2/2; `dotnet test backend\Poker.slnx -c Release
+  --no-restore --filter 'FullyQualifiedName~Return'` passed 29/29 with no skips.
+- Learning: a valid individual excess return does not prove the required
+  game-wide total. Check both persisted aggregates independently.
+- This is local implementation evidence for the two-player numeric case, not
+  the complete Game 01 scenario or settlement verification. The
+  [independent review](reviews/LED-02-review.md) verified the numeric case;
+  hosted CI for the new test remains outstanding.
+
+### 2026-12-30 LED02-R04 dependency correction
+
+- With user approval, ADJ-01 and SET-01 now require the independently reviewed
+  LED-02 component rather than LED-02 completion. Their other prerequisites
+  remain unchanged. This does not waive LED-02 settlement acceptance.
+- REC-01 still requires completed LED-03 and EXP-02. Their documented
+  downstream integrated evidence remains a separate sequencing blocker;
+  the direct LED-02 edge correction alone does not establish a complete path.
 
 ## LED-03 local reversal acceptance
 

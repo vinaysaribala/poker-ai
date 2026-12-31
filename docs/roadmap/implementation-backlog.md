@@ -343,12 +343,12 @@ This backlog is a planning artifact, not authorization to start implementation. 
 - **Components:** ledger commands, point/currency value types, buy-in UI and audit record.
 - **Dependencies:** TXN-01, MNY-01 component-ready, UX-03.
 - **Component-ready prerequisite gate:** AC-LED-01 purchase rules and local component checks for boundaries, exact storage, concurrency/idempotency, authorization, lost-response recovery and realtime refresh must pass independent review. This gate permits LED-02 and LED-03 to proceed; it does not complete LED-01 or verify T10 reversal/replay.
-- **Acceptance / tests:** AC-LED-01: only permitted purchases are accepted; no binary floating-point or silently rounded financial values. TC-LED-01: unit boundaries, DB precision, duplicate/concurrency and `T10`, `T14`. T10 reversal/replay and hosted CI evidence remain required for final acceptance.
+- **Acceptance / tests:** AC-LED-01: only permitted purchases are accepted; no binary floating-point or silently rounded financial values. TC-LED-01: unit boundaries, DB precision, duplicate/concurrency and `T10`, `T14`. Final acceptance requires T10 reversal/replay and hosted CI evidence.
 - **Effort / complexity:** 5–8 h / L.
 - **Security:** authorization, idempotency, append-only audit, server-side validation.
 - **Learning:** money/value objects, decimal arithmetic, transaction design.
 - **Azure:** $0 local.
-- **Status:** In progress — component-ready gate passed [independent revalidation](../reviews/LED-01-review.md). LED01-R01 through LED01-R05 are resolved for the reported cases. Final acceptance awaits T10 reversal/replay verification with LED-03 and hosted CI.
+- **Status:** Complete — local acceptance, T10 reversal/replay and hosted PR checks passed; see [completion revalidation](../reviews/LED-01-review.md). LED01-R01 through LED01-R05 are resolved for the reported cases.
 - **TC-TXN-01 integration:** The product buy-in retry produced one durable effect and one logical event with a matching SignalR refresh. See [local evidence](../progress.md#led-01-implementation-evidence) and [learning notes](../learning/LED-01-buy-ins.md).
 - **Issue / branch:** `[LED-01] Implement buy-ins and point validation`; `feat/led-01-buyins`.
 - **DoD:** common DoD plus approved fixtures passing.
@@ -358,13 +358,13 @@ This backlog is a planning artifact, not authorization to start implementation. 
 - **Description / deliverables:** Implement return entries using whole points, exact ratio conversion, D085 safety limits and explicit zero. Never cap a return at individual purchases or group issuance.
 - **Components:** return command, conversion/result types, UI precision feedback.
 - **Dependencies:** LED-01 component-ready.
-- **Component-ready prerequisite gate:** AC-LED-02 and local checks for exact/inexact conversion, missing versus explicit zero, D085 limits and excess-return scenarios, atomic validation, authorization, idempotency/concurrency and UI draft isolation must pass independent review. This gate permits LED-03 to proceed; it does not complete LED-02 or verify T10 reversal/replay.
-- **Acceptance / tests:** AC-LED-02: accept 850 returned against 400 issued to Alice and 1,700 against 1,500 game-wide. Block settlement pending reconciliation. Reject negative, inexact, fractional or over-limit points atomically. TC-LED-02: exact/inexact ratio cases, duplicate/concurrent requests and `T10`, `T14`. T10 reversal/replay remains required for final acceptance.
+- **Component-ready prerequisite gate:** LED-02's return-entry criteria and local checks for exact/inexact conversion, missing versus explicit zero, D085 limits and excess-return scenarios, atomic validation, authorization, idempotency/concurrency and UI draft isolation must pass independent review. This gate permits PART-01, LED-03, ADJ-01 and SET-01 to proceed when their other prerequisites pass; it does not complete LED-02 or waive T10 or reconciliation-based settlement verification.
+- **Acceptance / tests:** AC-LED-02: accept 850 returned against 400 issued to Alice and 1,700 against 1,500 game-wide. Block settlement pending reconciliation. Reject negative, inexact, fractional or over-limit points atomically. TC-LED-02: exact/inexact ratio cases, duplicate/concurrent requests and `T10`, `T14`. Final acceptance requires T10 reversal/replay.
 - **Effort / complexity:** 4–7 h / L.
 - **Security:** no client balance authority; idempotency and audit.
 - **Learning:** exact arithmetic, invariant-based unit testing.
 - **Azure:** $0 local.
-- **Status:** In progress — component-ready gate passed [independent revalidation](../reviews/LED-02-review.md). Exact returns, explicit-zero presence, server validation, persistence and responsive precision UI are locally tested. Final acceptance awaits T10 reversal/replay with LED-03; hosted CI passed on PR #16 and must pass for the final revision.
+- **Status:** In progress — component-ready gate passed [independent revalidation](../reviews/LED-02-review.md). T10 reversal/replay and earlier hosted PR checks passed. The exact 1,700 returned against 1,500 issued case passed independent local validation; hosted CI for that test and actual settlement blocking pending reconciliation remain unverified.
 - **Schema:** The existing `Return` financial-entry type supports this task; no database migration is required.
 - **Issue / branch:** `[LED-02] Implement exact returns`; `feat/led-02-returns`.
 - **DoD:** common DoD plus rounding/rejection cases reviewed.
@@ -440,7 +440,7 @@ This backlog is a planning artifact, not authorization to start implementation. 
 - **Feature / requirements / decisions:** Reconciliation; FR-21; D023–D025, D101–D102, D107–D109, D143–D144.
 - **Description / deliverables:** Implement signed active adjustment entries and separate original/corrected results. Bind Auto Adjust confirmation to reason, actor and preview version, recheck caps and reject stale previews before any write.
 - **Components:** adjustment command, audit/version model, review UI.
-- **Dependencies:** LED-02, PART-01 component-ready.
+- **Dependencies:** LED-02 component-ready, PART-01 component-ready.
 - **Acceptance / tests:** AC-ADJ-01: adjustments do not overwrite original result and are included/excluded only as approved. TC-ADJ-01: sign, reversal, reporting basis and `T12–T13`.
 - **Effort / complexity:** 3–5 h / M.
 - **Security:** reason/author audit and group-scoped access.
@@ -479,7 +479,7 @@ This backlog is a planning artifact, not authorization to start implementation. 
 - **Feature / requirements / decisions:** Settlement; FR-07; D026–D031, D112–D116.
 - **Description / deliverables:** Implement custom payer/payee allocations and validation of balances, constraints, duplicate/conflicting instructions and instruction origin.
 - **Components:** custom instruction model/editor, validator and audit metadata.
-- **Dependencies:** LED-01, LED-02, EXP-02, ADJ-01.
+- **Dependencies:** LED-01, LED-02 component-ready, EXP-02, ADJ-01.
 - **Acceptance / tests:** AC-SET-01: valid custom allocations are preserved and invalid totals/conflicts are rejected with no silent rewrite. TC-SET-01: custom edge cases and Game 01, Game 05 and T15.
 - **Effort / complexity:** 4–6 h / L.
 - **Security:** all instructions are group-authorized and never auto-delivered.

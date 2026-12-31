@@ -337,13 +337,18 @@ public sealed partial class FinancialCommandEndToEndTests
             {
                 var profile = new ProfileEntity
                 {
-                    Id = Guid.NewGuid(), GroupId = _groupId,
-                    DisplayName = "Synthetic participant", Version = 1,
+                    Id = Guid.NewGuid(),
+                    GroupId = _groupId,
+                    DisplayName = "Synthetic participant",
+                    Version = 1,
                 };
                 var participant = new GameParticipantEntity
                 {
-                    Id = Guid.NewGuid(), GroupId = _groupId, GameId = _gameId,
-                    ProfileId = profile.Id, JoinOrder = order,
+                    Id = Guid.NewGuid(),
+                    GroupId = _groupId,
+                    GameId = _gameId,
+                    ProfileId = profile.Id,
+                    JoinOrder = order,
                 };
                 participants.Add(participant.Id);
                 db.AddRange(profile, participant);
@@ -356,18 +361,28 @@ public sealed partial class FinancialCommandEndToEndTests
                 db.FinancialEntries.AddRange(
                     new FinancialEntryEntity
                     {
-                        Id = Guid.NewGuid(), GameId = _gameId, ParticipantId = participants[index],
-                        ActorAccountId = _ownerId, EntryType = FinancialEntryType.BuyIn,
-                        PointQuantity = participantCount + 1, IdempotencyKey = $"proof-buy-{index}",
-                        CorrelationId = "synthetic-proof", RecordedAt = DateTimeOffset.UtcNow,
+                        Id = Guid.NewGuid(),
+                        GameId = _gameId,
+                        ParticipantId = participants[index],
+                        ActorAccountId = _ownerId,
+                        EntryType = FinancialEntryType.BuyIn,
+                        PointQuantity = participantCount + 1,
+                        IdempotencyKey = $"proof-buy-{index}",
+                        CorrelationId = "synthetic-proof",
+                        RecordedAt = DateTimeOffset.UtcNow,
                     },
                     new FinancialEntryEntity
                     {
-                        Id = Guid.NewGuid(), GameId = _gameId, ParticipantId = participants[index],
-                        ActorAccountId = _ownerId, EntryType = FinancialEntryType.Return,
-                        PointQuantity = participantCount + 1 + result, ReturnPurpose = ReturnPurpose.Other,
+                        Id = Guid.NewGuid(),
+                        GameId = _gameId,
+                        ParticipantId = participants[index],
+                        ActorAccountId = _ownerId,
+                        EntryType = FinancialEntryType.Return,
+                        PointQuantity = participantCount + 1 + result,
+                        ReturnPurpose = ReturnPurpose.Other,
                         IdempotencyKey = $"proof-return-{index}",
-                        CorrelationId = "synthetic-proof", RecordedAt = DateTimeOffset.UtcNow,
+                        CorrelationId = "synthetic-proof",
+                        RecordedAt = DateTimeOffset.UtcNow,
                     });
             }
             await db.SaveChangesAsync();
@@ -633,20 +648,29 @@ public sealed partial class FinancialCommandEndToEndTests
                 db.FinancialEntries.AddRange(
                     new FinancialEntryEntity
                     {
-                        Id = Guid.NewGuid(), GameId = _gameId, ParticipantId = participant,
-                        ActorAccountId = _ownerId, EntryType = FinancialEntryType.BuyIn,
-                        PointQuantity = 1000, IdempotencyKey = $"large-buy-{index}",
-                        CorrelationId = "synthetic-large-adjustment", RecordedAt = DateTimeOffset.UtcNow,
+                        Id = Guid.NewGuid(),
+                        GameId = _gameId,
+                        ParticipantId = participant,
+                        ActorAccountId = _ownerId,
+                        EntryType = FinancialEntryType.BuyIn,
+                        PointQuantity = 1000,
+                        IdempotencyKey = $"large-buy-{index}",
+                        CorrelationId = "synthetic-large-adjustment",
+                        RecordedAt = DateTimeOffset.UtcNow,
                     },
                     new FinancialEntryEntity
                     {
-                        Id = returnId, GameId = _gameId, ParticipantId = participant,
-                        ActorAccountId = _ownerId, EntryType = FinancialEntryType.Return,
+                        Id = returnId,
+                        GameId = _gameId,
+                        ParticipantId = participant,
+                        ActorAccountId = _ownerId,
+                        EntryType = FinancialEntryType.Return,
                         PointQuantity = index == participantCount - 1
                             ? 1000 - 2 * (participantCount - 1) : 1003,
                         ReturnPurpose = ReturnPurpose.Other,
                         IdempotencyKey = $"large-return-{index}",
-                        CorrelationId = "synthetic-large-adjustment", RecordedAt = DateTimeOffset.UtcNow,
+                        CorrelationId = "synthetic-large-adjustment",
+                        RecordedAt = DateTimeOffset.UtcNow,
                     });
             }
             await db.SaveChangesAsync();
@@ -977,7 +1001,10 @@ public sealed partial class FinancialCommandEndToEndTests
             db.UserAccounts.Add(new UserAccountEntity { Id = organizerId, Issuer = Issuer, Subject = "preview-organizer" });
             db.Memberships.Add(new MembershipEntity
             {
-                Id = Guid.NewGuid(), GroupId = _groupId, AccountId = organizerId, Role = GroupRole.Organizer,
+                Id = Guid.NewGuid(),
+                GroupId = _groupId,
+                AccountId = organizerId,
+                Role = GroupRole.Organizer,
                 OrganizerPermissions = (long)OrganizerPermission.MakeFinancialAdjustments,
             });
             await db.SaveChangesAsync();
@@ -1336,29 +1363,45 @@ public sealed partial class FinancialCommandEndToEndTests
             db.UserAccounts.Add(new UserAccountEntity { Id = playerId, Issuer = Issuer, Subject = "adjustment-linked-player" });
             db.Memberships.Add(new MembershipEntity
             {
-                Id = Guid.NewGuid(), GroupId = _groupId, AccountId = playerId, Role = GroupRole.Player,
+                Id = Guid.NewGuid(),
+                GroupId = _groupId,
+                AccountId = playerId,
+                Role = GroupRole.Player,
             });
             var participant = await db.GameParticipants.Include(item => item.Profile)
                 .SingleAsync(item => item.Id == third);
             participant.Profile.AccountId = playerId;
             db.Groups.Add(new PokerGroupEntity
             {
-                Id = otherGroupId, Name = "Synthetic other group", CreatedAt = DateTimeOffset.UtcNow,
+                Id = otherGroupId,
+                Name = "Synthetic other group",
+                CreatedAt = DateTimeOffset.UtcNow,
             });
             db.Memberships.Add(new MembershipEntity
             {
-                Id = Guid.NewGuid(), GroupId = otherGroupId, AccountId = _ownerId, Role = GroupRole.Owner,
+                Id = Guid.NewGuid(),
+                GroupId = otherGroupId,
+                AccountId = _ownerId,
+                Role = GroupRole.Owner,
             });
             db.Games.AddRange(
                 new GameEntity
                 {
-                    Id = otherGameId, GroupId = _groupId, State = GameState.Active,
-                    BuyInAmount = 10m, PointsPerBuyIn = 200, StartedAt = DateTimeOffset.UtcNow,
+                    Id = otherGameId,
+                    GroupId = _groupId,
+                    State = GameState.Active,
+                    BuyInAmount = 10m,
+                    PointsPerBuyIn = 200,
+                    StartedAt = DateTimeOffset.UtcNow,
                 },
                 new GameEntity
                 {
-                    Id = otherGroupGameId, GroupId = otherGroupId, State = GameState.Active,
-                    BuyInAmount = 10m, PointsPerBuyIn = 200, StartedAt = DateTimeOffset.UtcNow,
+                    Id = otherGroupGameId,
+                    GroupId = otherGroupId,
+                    State = GameState.Active,
+                    BuyInAmount = 10m,
+                    PointsPerBuyIn = 200,
+                    StartedAt = DateTimeOffset.UtcNow,
                 });
             await db.SaveChangesAsync();
         }

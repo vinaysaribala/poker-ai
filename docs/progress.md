@@ -20,6 +20,11 @@
   removal application at REC-01 and hosted CI. EXP-02 is component-ready and
   remains in progress pending its remaining acceptance evidence and hosted CI.
   PART-01 is also component-ready, subject to the limitations below.
+- ADJ-01 has local manual-adjustment and Auto Adjust confirmation slices. It
+  remains in progress; both slices have independent local review evidence,
+  including resolution of ADJ01-R08, while integrated reporting and full
+  acceptance are not yet verified. ADJ-02 remains in progress; both reviewed
+  adjustment component gates are available for ADJ-03 with caveats.
 - Approved decisions: D001–D148.
 - Business simulations: financial, expense distribution, rejoining/reversals, statistical reporting and payment optimization have been approved; outstanding simulation discrepancies: **0**.
 - Roadmap revised under the approved review package. CR-01–03, HR-01–08, MR-01–07 and LR-01–03 are addressed in planning. Implementation evidence is outstanding.
@@ -1234,6 +1239,194 @@ its REC-01 atomic-application and other test evidence.
   database. The updated model requires them before use there; application needs
   separate approval. Downgrade guards protect classified or linked history.
 - **Learning:** See [PART-01 learning notes](learning/PART-01-transition-planning.md).
+
+## ADJ-01 manual slice evidence
+
+- **Status:** In progress. LED-02 and PART-01 independently met their
+  component-ready prerequisites. The user approved a manual-only slice and
+  explicitly chose organizer-selected independent or return-linked provenance.
+- **Implementation:** The server derives signed whole-point adjustments from
+  the current discrepancy, enforces participant break-even and nonnegative
+  return limits, requires reason, permission, explicit provenance and current
+  version, and persists the adjustment, audit and outbox atomically. The
+  organizer view shows original, active-adjustment and corrected poker points.
+  Return-linked reversals also reverse linked adjustments; independent
+  adjustments remain, with negative adjusted-return reversals rejected.
+- **Local checks:** Financial, transaction, reversal and API contract tests:
+  `dotnet test backend\tests\Poker.Api.IntegrationTests\Poker.Api.IntegrationTests.csproj -c Release --no-restore --filter 'FullyQualifiedName~FinancialCommandEndToEndTests|FullyQualifiedName~FinancialCommandTransactionTests|FullyQualifiedName~AdjustmentRulesTests|FullyQualifiedName~ApiContractTests'`
+  passed 133, with one unrelated opt-in invitation browser test skipped.
+  The separately added `ManualAdjustmentReasonPreventsDestructiveMigrationRollback`
+  test passed 1/1 against a disposable database.
+  `npm.cmd --prefix web run test -- --maxWorkers=1` passed 127; web build and
+  TypeScript contract check passed. `python tools\check_docs.py` passed 103
+  files. Web lint passed with existing warnings in the reversal and game panels;
+  the build retained the large-chunk warning. Formatting verification passed
+  for the new C# files; a wider check also reported pre-existing Windows line
+  endings in existing files, which were not reformatted.
+  EF pending-model verification passed after correcting the initial command's
+  unsupported `-c` option to `--configuration Release`.
+- **Review fixes, local evidence:** ADJ01-R01 drafts are bound to participant
+  and reviewed version; participant changes, refreshed direction/version and
+  409 clear unsent values, while uncertain retries retain their original
+  payload and key. ADJ01-R02 uses game-participation authorization for reads
+  and exposes the read-only history to participating Players.
+  `npm.cmd --prefix web run test -- --maxWorkers=1 src/pages/AdjustmentsPanel.test.tsx src/pages/ImmediateGame.test.tsx`
+  passed 15 tests; the full web suite passed 130, and web typecheck passed.
+  The financial regression filter
+  `FullyQualifiedName~FinancialCommandEndToEndTests|FullyQualifiedName~AdjustmentRulesTests|FullyQualifiedName~ReturnRulesTests`
+  passed 102 with one unrelated opt-in browser test skipped. Player tests
+  cover history, denied writes, other games/groups, unlink and revocation.
+  Targeted web lint passed with the existing Fast Refresh warning. The fixes
+  passed [independent revalidation](reviews/ADJ-01-review.md); hosted CI
+  remains unverified.
+- **Acceptance boundary:** AC-ADJ-01 is partially evidenced by local
+  original/corrected and reversal tests, not by integrated historical
+  reporting. TC-ADJ-01 has manual T13 sign/cap and linked-reversal coverage,
+  but not the complete T12–T13 journeys. Downstream settlement/statistics, full-stack browser acceptance,
+  full acceptance review and hosted CI remain unverified. The card's
+  full preview-confirmation acceptance remains required; no acceptance requirement
+  has been waived. The manual component gate passed independent revalidation
+  with caveats.
+- **ADJ01-R03 dependency correction:** With user approval, ADJ-02 now requires
+  the independently reviewed ADJ-01 manual component rather than completed
+  ADJ-01, while retaining LED-01 and all other dependency edges. The manual
+  gate passed independent revalidation with caveats. ADJ-01 still requires
+  independently reviewed preview confirmation and its remaining acceptance
+  evidence before completion. The confirmation subsequently passed independent
+  local revalidation with caveats; remaining acceptance is still outstanding.
+- **ADJ01-R04 local fix:** Auto Adjust replay now stores shared receipt
+  metadata once and uses dedicated overflow storage when necessary, without
+  changing the response or the ordinary command-result size limit. Existing
+  full-format receipts remain replayable. The migration rejects downgrades
+  that would discard overflow replay data. Disposable-PostgreSQL tests covered
+  30 and 201 players, a 500-character non-ASCII reason, exact retry, a
+  changed-payload conflict, one audit/outbox effect and downgrade protection.
+  `dotnet test backend\Poker.slnx -c Release --no-restore --filter 'FullyQualifiedName~Adjust|FullyQualifiedName~Confirm|FullyQualifiedName~FinancialCommandTransactionTests|FullyQualifiedName~Reversal|FullyQualifiedName~ApiContract'`
+  passed 92 tests. The focused adjustment web suite passed 13 tests; lint and
+  typecheck passed. [Independent revalidation](reviews/ADJ-01-review.md)
+  resolved R04; hosted CI and full ADJ-01 acceptance remain outstanding.
+- **ADJ01-R05 local fix:** New protected preview tokens contain a fixed-size
+  fingerprint of the complete ordered preview and are capped at 1,024
+  characters. Confirmation recomputes the fingerprint under the financial
+  transaction; actor, group, game and version remain bound. Legacy v1 tokens
+  retain their original size limit and can be retried. Disposable-PostgreSQL
+  HTTP tests passed for 30, 201 and 1,000 players, including 999 nonzero
+  adjustments, exact retries, altered previews and invalid or wrong-scope
+  tokens. `dotnet test backend\Poker.slnx -c Release --no-restore --filter 'FullyQualifiedName~Adjust|FullyQualifiedName~Confirm|FullyQualifiedName~FinancialCommandTransactionTests|FullyQualifiedName~Reversal|FullyQualifiedName~ApiContract'`
+  passed 100 tests. The focused web suite passed 13 tests; typecheck, generated
+  contract check and scoped formatting passed. [Independent revalidation](reviews/ADJ-01-review.md)
+  resolved R05 with caveats; hosted CI and full acceptance remain outstanding.
+- **ADJ01-R06 and R07 local fixes:** An authorized exact retry can replay a
+  committed Auto Adjust receipt when its proof is unreadable, while new writes
+  still require a valid proof. The UI preserves uncertain requests after
+  subsequent rejected retries. The game-section browser fixture now returns
+  an adjustment ledger. Disposable-PostgreSQL tests covered a lost response,
+  unreadable proof, rollback, exact replay, changed payload, actor and revoked
+  access. The adjustment/transaction/reversal/API regression filter passed
+  104/104; web tests passed 141/141, typecheck passed and lint passed with
+  existing warnings. The responsive game-section check passed 2/2, and
+  `npm.cmd --prefix web run test:e2e -- led-01.spec.ts exp-01.spec.ts ux-02.spec.ts ux-04.spec.ts --workers=3`
+  passed 18/18, including the other affected game-page fixtures. Independent
+  revalidation subsequently resolved R06 and R07; the later R08 finding and
+  its resolution are recorded below. These fixes do not complete ADJ-01 or
+  establish hosted CI. Production C# formatting
+  passed; the integration test file's formatting check reported existing
+  whitespace outside the new test and was not corrected here. After the
+  previously recorded setup failures, independent revalidation passed the
+  full backend suite.
+- **ADJ01-R08 local fix:** Authorized exact retries still replay committed
+  receipts. A distinct stale-uncommitted problem is returned only after key
+  checks establish that the actor's command is absent and the game version
+  has advanced. The UI clears only that saved retry and blocks new work if the
+  game refresh fails. Disposable-PostgreSQL tests covered lost committed and
+  rolled-back responses, unreadable proofs, changed and legacy keys, revoked
+  access, concurrent writes and a delayed original request. The focused
+  adjustment/transaction/reversal/API filter passed 104/104. The web suite
+  passed 145/145 with one worker; desktop and phone browser reload scenarios
+  passed 4/4. Web typecheck, lint (two existing warnings), contract and
+  documentation checks passed. Endpoint formatting passed; scoped checks on
+  tracked C# files reported existing CRLF line endings against the LF
+  configuration. [Independent revalidation](reviews/ADJ-01-review.md#2026-12-31--independent-r08-revalidation)
+  resolved R08 and passed 289/289 backend tests; it does not complete ADJ-01
+  or establish hosted CI.
+- **Merge-preparation checks, 2026-12-31:** With the invitation browser test
+  enabled, `dotnet test backend\Poker.slnx -c Release --no-restore` passed
+  289/289. `npm.cmd --prefix web run test -- --maxWorkers=1` passed 145/145,
+  and `npm.cmd --prefix web run test:e2e -- --workers=1` passed 40/40 using
+  synthetic browser fixtures. The web build, lint, generated TypeScript
+  contract check, live OpenAPI snapshot test and documentation checks passed.
+  The build retained its large-chunk warning, lint retained two existing
+  warnings, and the browser suite logged a select-value warning. EF reported
+  no pending model changes; migration tests exercised downgrade protection in
+  disposable databases. These checks do not establish hosted CI or complete
+  the remaining acceptance criteria.
+- **Auto Adjust confirmation, local evidence:** Confirmation requires an
+  actor-bound protected preview, reason and explicit independent or
+  return-linked provenance for every affected participant. The server
+  recalculates and validates the reviewed proposal under the financial command
+  transaction; all entries, audit and outbox commit together. Local tests
+  cover the T13 deductions and mirrored credits, stale and altered previews,
+  permission loss, retry, concurrency, failed-batch rollback and linked-return
+  reversal. `dotnet test backend\tests\Poker.Api.IntegrationTests\Poker.Api.IntegrationTests.csproj -c Release --no-restore --filter 'FullyQualifiedName~FinancialCommandEndToEndTests|FullyQualifiedName~FinancialCommandTransactionTests|FullyQualifiedName~AdjustmentRulesTests|FullyQualifiedName~AutoAdjustmentTests|FullyQualifiedName~ApiContractTests'`
+  passed 147 tests with one unrelated opt-in browser test skipped. The web
+  suite passed 135 tests, including confirmation and exact retry; a subsequent
+  focused run passed 21 tests, including the added stale-confirmation case.
+  The final focused backend confirmation run passed six tests. Scoped .NET
+  formatting, web build, typecheck and targeted lint passed. Contract
+  generation/check and snapshot parity passed; documentation checks passed
+  106 files. The build retained
+  its large-chunk warning. Independent confirmation revalidation resolved R05
+  with caveats. Hosted CI, data-protection key
+  availability and multi-instance behavior remain unverified.
+- **Database:** Both adjustment migrations were exercised on disposable test
+  databases, not applied to the shared local database. Their downgrades reject
+  loss of stored reasons or overflow replay data.
+- **Learning:** See [ADJ-01 learning notes](learning/ADJ-01-manual-adjustments.md).
+
+## ADJ-02 preview evidence
+
+- **Status:** In progress. LED-01 is complete and the ADJ-01 manual component
+  passed independent revalidation with caveats. Preview is read-only and
+  version-bound; confirmation is implemented locally under ADJ-01.
+- **Implementation:** The server weights corrected poker results before
+  expenses, uses exact integer proportional shares, awards remaining whole
+  points by fractional remainder and original joining order, and returns
+  proposed and projected results. Permission and explicit returns are required.
+  The web view labels the proposal unrecorded and discards stale displays.
+- **Local checks:** `dotnet test backend\tests\Poker.Api.IntegrationTests\Poker.Api.IntegrationTests.csproj -c Release --no-restore --filter 'FullyQualifiedName~FinancialCommandEndToEndTests|FullyQualifiedName~AdjustmentRulesTests|FullyQualifiedName~AutoAdjustmentTests|FullyQualifiedName~ApiContractTests'`
+  passed 116 tests with one unrelated opt-in browser test skipped. Preview
+  tests include T13 deductions and credits after manual corrections, tie
+  ordering, no-write checks, permissions, missing returns and 14,641 small
+  four-player vectors. The web suite passed 133 tests, including stale preview
+  and late-response cases; web build, targeted lint and typecheck passed.
+  Contract generation/check and the live OpenAPI snapshot test passed.
+  `python tools\check_docs.py` passed 105 files. The web build reported its
+  existing large-chunk warning. Formatting verification passed for the three
+  implementation files; the wider check also reported pre-existing formatting
+  in the ADJ-01 test setup, which was left unchanged.
+- **Acceptance boundary:** The preview passed [independent review](reviews/ADJ-02-review.md)
+  with caveats. Integrated T12–T13 and hosted CI remain unverified; ADJ-02 is
+  not complete.
+- **Learning:** See [ADJ-02 learning notes](learning/ADJ-02-auto-adjust-preview.md).
+
+## ADJ-03 dependency readiness
+
+- **Approved dependency correction:** ADJ-03 may use the independently reviewed
+  ADJ-01 adjustment and ADJ-02 preview component-ready gates rather than
+  requiring both tasks to be complete. The [ADJ-01 manual and confirmation
+  reviews](reviews/ADJ-01-review.md) and [ADJ-02 preview review](reviews/ADJ-02-review.md)
+  support these gates with caveats; the revised preview proof was also reviewed
+  in the ADJ01-R05 revalidation. The subsequent independent R08 revalidation
+  restored reliance on the safe-retry gate. See the [backlog](roadmap/implementation-backlog.md#adj-03--implement-adjustment-reversal-and-downstream-invalidation)
+  and [dependency register](roadmap/task-dependencies.md).
+- **Boundary:** ADJ-01 and ADJ-02 remain in progress. Integrated T12–T13,
+  downstream reporting and settlement evidence, hosted CI and other remaining
+  acceptance are not waived. Other dependencies, including SET-01 and REP-01,
+  are unchanged. A separate downstream cycle remains: SET-01 requires completed
+  ADJ-01, while ADJ-01's integrated reporting evidence requires REP-01, whose
+  prerequisites lead through HIST-01, SET-05 and SET-04 back to SET-01. This
+  correction does not change that edge. ADJ-03 has not been started; its
+  implementation still requires a task-scoped plan and explicit approval.
 
 ## AI-assisted workflow configuration
 

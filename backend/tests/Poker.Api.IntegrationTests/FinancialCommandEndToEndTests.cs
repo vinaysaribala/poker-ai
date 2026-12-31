@@ -165,6 +165,7 @@ public sealed partial class FinancialCommandEndToEndTests : IAsyncLifetime
     public async Task DisposeAsync()
     {
         _control.AbortResponse.TrySetResult();
+        _control.ResumeRequest.TrySetResult();
         if (_factory is not null)
         {
             await _factory.DisposeAsync();
@@ -395,6 +396,11 @@ public sealed partial class FinancialCommandEndToEndTests : IAsyncLifetime
         {
             app.Use(async (context, nextMiddleware) =>
             {
+                if (context.Request.Headers.ContainsKey("X-Test-Pause-Before-Command"))
+                {
+                    control.RequestPaused.TrySetResult();
+                    await control.ResumeRequest.Task.WaitAsync(context.RequestAborted);
+                }
                 // Buffer one product response in the test host so no bytes reach the client.
                 if (context.Request.Headers.ContainsKey("X-Test-Lose-Response"))
                 {
@@ -490,6 +496,8 @@ public sealed partial class FinancialCommandEndToEndTests : IAsyncLifetime
     {
         public readonly TaskCompletionSource Committed = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public readonly TaskCompletionSource AbortResponse = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public readonly TaskCompletionSource RequestPaused = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public readonly TaskCompletionSource ResumeRequest = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public int ApplyCount;
         public int Responses;
     }

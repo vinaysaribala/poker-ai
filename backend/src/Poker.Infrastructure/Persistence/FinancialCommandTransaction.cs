@@ -11,6 +11,11 @@ namespace Poker.Infrastructure.Persistence;
 public sealed class FinancialCommandTransaction(PokerDbContext db) : IFinancialCommandTransaction
 {
     private const string ExpenseDefaultsCommandType = "game.expense-defaults.v1";
+    private const string AutoAdjustmentOverflowMarker = "{\"AutoAdjustmentOverflow\":true}";
+    private static readonly JsonSerializerOptions AutoAdjustmentReplayOptions = new()
+    {
+        Converters = { new AutoAdjustmentReceiptReplayConverter() },
+    };
 
     public async Task<FinancialCommandResult<TResult>> ExecuteAsync<TRequest, TResult>(
         FinancialCommandScope scope,
@@ -65,6 +70,9 @@ public sealed class FinancialCommandTransaction(PokerDbContext db) : IFinancialC
         {
             throw new ArgumentException("Expense defaults require expense-management authorization.", nameof(scope));
         }
+        var resultOptions = scope.CommandType == "game.auto-adjustment.v1"
+            && typeof(TResult) == typeof(AutoAdjustmentReceipt)
+                ? AutoAdjustmentReplayOptions : null;
         object fingerprintRequest = request;
         if (request is ExpenseRequest { UseGameDefaults: not true } expenseRequest)
         {
@@ -152,8 +160,11 @@ public sealed class FinancialCommandTransaction(PokerDbContext db) : IFinancialC
                 return new(FinancialCommandStatus.Forbidden);
             if (previous.Fingerprint != fingerprint)
                 return new(FinancialCommandStatus.Conflict);
+            if (previous.AutoAdjustmentResultJson is not null && resultOptions is null)
+                throw new InvalidOperationException("Unexpected automatic adjustment replay data.");
             return new(FinancialCommandStatus.Succeeded,
-                JsonSerializer.Deserialize<TResult>(previous.ResultJson));
+                JsonSerializer.Deserialize<TResult>(
+                    previous.AutoAdjustmentResultJson ?? previous.ResultJson, resultOptions));
         }
 
         if (await db.FinancialEntries.AsNoTracking().AnyAsync(
@@ -185,7 +196,14 @@ public sealed class FinancialCommandTransaction(PokerDbContext db) : IFinancialC
                 .ExecuteUpdateAsync(setters => setters.SetProperty(
                     game => game.RowVersion, game => game.RowVersion + 1), cancellationToken);
             if (updated != 1)
+            {
+                if (scope.Operation == GroupOperation.MakeFinancialAdjustments
+                    && await db.Games.AsNoTracking().AnyAsync(game =>
+                        game.Id == scope.GameId && game.GroupId == scope.GroupId
+                        && game.RowVersion > scope.ExpectedVersion, cancellationToken))
+                    return new(FinancialCommandStatus.StaleUncommitted);
                 return new(FinancialCommandStatus.Conflict);
+            }
         }
 
         var version = scope.ExpectedVersion + 1;
@@ -214,8 +232,8 @@ public sealed class FinancialCommandTransaction(PokerDbContext db) : IFinancialC
         {
             db.SavingChanges -= RejectCallbackSave;
         }
-        var resultJson = JsonSerializer.Serialize(result);
-        if (resultJson.Length > 32768)
+        var resultJson = JsonSerializer.Serialize(result, resultOptions);
+        if (resultJson.Length > 32768 && resultOptions is null)
             throw new InvalidOperationException("Financial command result exceeds the storage limit.");
 
         var isExpenseDefaultsCommand = scope.CommandType == ExpenseDefaultsCommandType;
@@ -232,6 +250,8 @@ public sealed class FinancialCommandTransaction(PokerDbContext db) : IFinancialC
                 GameExpenseDefaultContributorEntity => !isExpenseDefaultsCommand
                     || entry.State is not (EntityState.Added or EntityState.Deleted),
                 FinancialReversalEntity => scope.Operation != GroupOperation.ReverseTransactions
+                    || entry.State != EntityState.Added,
+                ReturnAdjustmentLinkEntity => scope.Operation != GroupOperation.MakeFinancialAdjustments
                     || entry.State != EntityState.Added,
                 GameEntity => true,
                 SettlementProposalEntity proposal => scope.Operation != GroupOperation.ReverseTransactions
@@ -331,6 +351,39 @@ public sealed class FinancialCommandTransaction(PokerDbContext db) : IFinancialC
                 throw new InvalidOperationException("Only expense entries may have contributors.");
             entry.Entity.FinancialCommandId = command.Id;
             entry.Entity.IdempotencyKey = scope.IdempotencyKey;
+        }
+        if (scope.Operation == GroupOperation.MakeFinancialAdjustments)
+        {
+            var links = db.ChangeTracker.Entries<ReturnAdjustmentLinkEntity>()
+                .Where(entry => entry.State == EntityState.Added)
+                .Select(entry => entry.Entity)
+                .ToArray();
+            foreach (var entry in entries.Select(item => item.Entity)
+                .Where(entry => scope.CommandType is "game.adjustment.v1" or "game.auto-adjustment.v1"
+                    || links.Any(link => link.AdjustmentEntryId == entry.Id)))
+            {
+                var matching = links.Where(link => link.AdjustmentEntryId == entry.Id).ToArray();
+                if (entry.PointQuantity == 0 || entry.MinorUnitAmount != 0
+                    || string.IsNullOrWhiteSpace(entry.AdjustmentReason)
+                    || entry.AdjustmentReason.Trim().Length > 500
+                    || entry.AdjustmentLinkage is not (AdjustmentLinkage.Independent or AdjustmentLinkage.ReturnLinked)
+                    || matching.Length != (entry.AdjustmentLinkage == AdjustmentLinkage.ReturnLinked ? 1 : 0))
+                    throw new InvalidOperationException("Adjustment provenance or reason is invalid.");
+                if (matching.Length == 1 && (matching[0].GameId != scope.GameId
+                    || matching[0].ReturnEntryType != FinancialEntryType.Return
+                    || matching[0].AdjustmentEntryType != FinancialEntryType.Adjustment
+                    || !await db.FinancialEntries.AsNoTracking().AnyAsync(original =>
+                        original.Id == matching[0].ReturnEntryId
+                        && original.GameId == scope.GameId
+                        && original.ParticipantId == entry.ParticipantId
+                        && original.EntryType == FinancialEntryType.Return
+                        && !db.FinancialReversals.Any(reversal =>
+                            reversal.GameId == scope.GameId && reversal.OriginalEntryId == original.Id),
+                        cancellationToken)))
+                    throw new InvalidOperationException("An adjustment link must reference an active return of the same participant.");
+            }
+            if (links.Any(link => !entriesById.ContainsKey(link.AdjustmentEntryId)))
+                throw new InvalidOperationException("An adjustment link must reference a new adjustment.");
         }
         if (scope.Operation == GroupOperation.ReverseTransactions)
         {
@@ -437,7 +490,15 @@ public sealed class FinancialCommandTransaction(PokerDbContext db) : IFinancialC
             throw new InvalidOperationException("Realtime version cannot be advanced.");
         await db.SaveChangesAsync(cancellationToken);
 
-        command.ResultJson = resultJson;
+        if (resultJson.Length > 32768)
+        {
+            command.ResultJson = AutoAdjustmentOverflowMarker;
+            command.AutoAdjustmentResultJson = resultJson;
+        }
+        else
+        {
+            command.ResultJson = resultJson;
+        }
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return new(FinancialCommandStatus.Succeeded, result);

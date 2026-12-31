@@ -32,6 +32,7 @@ public sealed class FinancialEntryEntity
     public long PointQuantity { get; set; }
     public ReturnPurpose? ReturnPurpose { get; set; }
     public AdjustmentLinkage? AdjustmentLinkage { get; set; }
+    public string? AdjustmentReason { get; set; }
     public string? ExpenseDescription { get; set; }
     public string? ExpenseCategory { get; set; }
     public string? ExpenseNote { get; set; }

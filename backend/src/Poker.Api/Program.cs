@@ -166,6 +166,7 @@ builder.Services.AddHostedService<RealtimeOutboxDispatcher>();
 builder.Services.AddScoped<IReturns, GameStore>();
 builder.Services.AddScoped<IExpenses, GameStore>();
 builder.Services.AddScoped<IReversals, GameStore>();
+builder.Services.AddScoped<IAdjustments, GameStore>();
 builder.Services.AddDbContext<PokerDbContext>(options =>
 {
     options.UseNpgsql(builder.Configuration.GetConnectionString("PokerDatabase"));
@@ -439,6 +440,7 @@ groups.MapDelete("/{groupId:guid}/membership", async Task<IResult> (
 
 groups.MapReturns();
 groups.MapReversals();
+groups.MapAdjustments();
 
 app.MapHub<GameRealtimeHub>("/hubs/realtime")
     .RequireAuthorization();

@@ -94,6 +94,9 @@ describe('immediate game realtime races', () => {
       if (path.endsWith('/reversals')) return jsonResponse({
         version: 1, canReverse: false, entries: [], reversals: [],
       })
+      if (path.endsWith('/adjustments')) return jsonResponse({
+        version: 1, canAdjust: true, discrepancy: null, totals: [], returns: [], adjustments: [],
+      })
       return jsonResponse(currentGame)
     })
     vi.stubGlobal('fetch', fetchMock)
@@ -129,15 +132,36 @@ describe('immediate game realtime races', () => {
     const own = { id: 'self', profileId: 'one', displayName: 'Alex', joinOrder: 1, isHost: false }
     const other = { ...own, id: 'other', profileId: 'two', displayName: 'Blair', joinOrder: 2 }
     let visible = [{ ...game, participants: [own, other] }]
+    session = { ...session, accountKey: 'synthetic-player' }
+    vi.mocked(getAuthSession).mockResolvedValue(session)
     vi.stubGlobal('fetch', vi.fn(async (path: string) => {
       if (path.endsWith('/groups/')) return jsonResponse(groups)
       if (path.endsWith('/games')) return jsonResponse(visible)
       if (path.endsWith('/access')) return jsonResponse({ role: 'Player', allowedOperations: [] })
+      if (path.endsWith('/adjustments')) return jsonResponse({
+        version: 1, canAdjust: false, discrepancy: -20,
+        totals: [
+          { participantId: 'self', hasReturn: true, originalResult: 80, activeAdjustments: -5, correctedResult: 75 },
+          { participantId: 'other', hasReturn: true, originalResult: -60, activeAdjustments: 0, correctedResult: -60 },
+        ],
+        returns: [],
+        adjustments: [{
+          entryId: 'adjustment-1', participantId: 'self', signedPoints: -5, reason: 'Synthetic recount',
+          linkage: 'Independent', returnEntryId: null, actorAccountId: 'synthetic-actor', reversed: false,
+        }],
+      })
       return new Response(null, { status: 403 })
     }))
+    const user = userEvent.setup()
     renderPage()
     expect(await screen.findByText('Blair')).toBeVisible()
     expect(screen.getByText('Read-only game access')).toBeVisible()
+    await user.click(screen.getByRole('tab', { name: 'Adjustments' }))
+    expect(await screen.findByText(/Synthetic recount/)).toBeVisible()
+    expect(screen.getByText(/Alex: original 80.*corrected 75/)).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Record adjustment' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Preview Auto Adjust' })).toBeNull()
+    await user.click(screen.getByRole('tab', { name: 'Players' }))
     expect(screen.queryByRole('heading', { name: 'Participant transition preview' })).toBeNull()
     expect(screen.queryByRole('button', { name: /Create immediate game|End game|Add participant|Remove .* from game|Set host/ })).toBeNull()
     visible = [{ ...game, participants: [own] }]
@@ -147,6 +171,7 @@ describe('immediate game realtime races', () => {
     visible = []
     await act(async () => { await callbacks.get('group-a')!.refresh() })
     expect(screen.queryByText('Alex')).toBeNull()
+    expect(screen.queryByText(/Synthetic recount/)).toBeNull()
     expect(screen.queryByRole('table', { name: 'Immediate game participants' })).toBeNull()
   })
 

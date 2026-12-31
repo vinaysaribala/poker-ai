@@ -49,6 +49,11 @@ test('records an expense and recovers an uncertain response with the same comman
     if (path.endsWith('/reversals') && request.method() === 'GET') {
       return route.fulfill({ json: { version: game.rowVersion, canReverse: false, entries: [], reversals: [] } })
     }
+    if (path.endsWith('/adjustments') && request.method() === 'GET') {
+      return route.fulfill({ json: {
+        version: game.rowVersion, canAdjust: false, discrepancy: null, totals: [], returns: [], adjustments: [],
+      } })
+    }
     if (path.endsWith('/access')) return route.fulfill({ json: { role: 'Organizer', allowedOperations: ['ManageExpenses'] } })
     if (path.endsWith('/profiles')) return route.fulfill({ json: [] })
     if (path.endsWith('/buy-ins')) return route.fulfill({ json: {

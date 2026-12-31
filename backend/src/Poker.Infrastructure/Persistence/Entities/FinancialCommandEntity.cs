@@ -9,6 +9,7 @@ public sealed class FinancialCommandEntity
     public string IdempotencyKey { get; set; } = "";
     public string Fingerprint { get; set; } = "";
     public string ResultJson { get; set; } = "";
+    public string? AutoAdjustmentResultJson { get; set; }
     public long ResultVersion { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
 }

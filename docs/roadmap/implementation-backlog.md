@@ -441,10 +441,16 @@ This backlog is a planning artifact, not authorization to start implementation. 
 - **Description / deliverables:** Implement signed active adjustment entries and separate original/corrected results. Bind Auto Adjust confirmation to reason, actor and preview version, recheck caps and reject stale previews before any write.
 - **Components:** adjustment command, audit/version model, review UI.
 - **Dependencies:** LED-02 component-ready, PART-01 component-ready.
+- **Manual component-ready prerequisite gate:** The manual component must preserve original and corrected results, enforce signed adjustment and break-even/nonnegative-return limits, require reason and explicit provenance, and retain audit and applicable reversal history. Local authorization, game-scoped Player reads, draft isolation, stale-version, idempotency, concurrency and regression checks must pass independent review, with no unresolved findings blocking the manual component. This gate permits ADJ-02 to proceed when LED-01 also passes; it does not complete ADJ-01 or waive Auto Adjust confirmation, reporting or remaining acceptance. The gate passed [independent revalidation](../reviews/ADJ-01-review.md) with caveats.
+- **Adjustment component-ready prerequisite gate for ADJ-03:** The manual gate above and the local Auto Adjust confirmation component must pass independent review without unresolved blocking findings. Confirmation must bind the reviewed preview to actor, group, game and version; require reason and explicit per-participant provenance; recheck authorization, allocation and limits; and commit entries, audit and outbox atomically with safe retry and concurrency behavior. The [manual and confirmation reviews](../reviews/ADJ-01-review.md) support this gate with caveats, including the independent R05 revalidation. It permits ADJ-03 when ADJ-02's component gate also passes; it does not complete ADJ-01 or waive integrated reporting, T12–T13, hosted CI or remaining acceptance.
 - **Acceptance / tests:** AC-ADJ-01: adjustments do not overwrite original result and are included/excluded only as approved. TC-ADJ-01: sign, reversal, reporting basis and `T12–T13`.
 - **Effort / complexity:** 3–5 h / M.
 - **Security:** reason/author audit and group-scoped access.
 - **Learning:** ledger adjustments, reporting projections.
+- **Status:** In progress — manual adjustments and Auto Adjust confirmation
+  have independent local review evidence; integrated reporting, remaining
+  T12–T13, hosted CI and full acceptance remain outstanding. See
+  [progress](../progress.md#adj-01-manual-slice-evidence).
 - **Azure:** $0 local.
 - **Issue / branch:** `[ADJ-01] Implement manual adjustments`; `feat/adj-01-manual-adjustments`.
 - **DoD:** common DoD plus audit/reporting evidence.
@@ -453,11 +459,15 @@ This backlog is a planning artifact, not authorization to start implementation. 
 - **Feature / requirements / decisions:** Reconciliation; FR-21; D103–D110.
 - **Description / deliverables:** Implement approved proportional, bounded-at-break-even, whole-point adjustment computation as a preview; user confirmation remains explicit.
 - **Components:** pure calculator, preview DTO and explanatory UI.
-- **Dependencies:** ADJ-01, LED-01.
+- **Dependencies:** ADJ-01 manual component-ready, LED-01.
+- **Preview component-ready prerequisite gate for ADJ-03:** The read-only server preview must use corrected poker results excluding expenses, deterministic whole-point allocation and join-order ties, enforce eligibility and break-even bounds, require explicit returns and authorization, and make no financial writes before confirmation. Local boundary, no-write, permission and stale-preview checks must pass independent review without unresolved blocking findings. The [preview review](../reviews/ADJ-02-review.md), together with the subsequent [ADJ01-R05 review](../reviews/ADJ-01-review.md) of the revised preview proof, supports this gate with caveats. It permits ADJ-03 when ADJ-01's adjustment component gate also passes; it does not complete ADJ-02 or waive integrated T12–T13, hosted CI or remaining acceptance.
 - **Acceptance / tests:** AC-ADJ-02: calculator never crosses break-even or produces invalid whole-point outcomes; no mutation until confirmation. TC-ADJ-02: boundary/properties and `T12–T13`.
 - **Effort / complexity:** 5–8 h / L.
 - **Security:** computation is server-side and preview cannot be mistaken for finalized result.
 - **Learning:** financial algorithms, numerical boundaries, explainable calculations.
+- **Status:** In progress — preview passed independent review with caveats.
+  Integrated T12–T13, hosted CI and full acceptance remain outstanding; see
+  [progress](../progress.md#adj-02-preview-evidence).
 - **Azure:** $0 local.
 - **Issue / branch:** `[ADJ-02] Implement Auto Adjust preview`; `feat/adj-02-auto-adjust`.
 - **DoD:** common DoD plus reviewed formula examples.
@@ -466,7 +476,7 @@ This backlog is a planning artifact, not authorization to start implementation. 
 - **Feature / requirements / decisions:** Reconciliation; FR-09, FR-10, FR-21; D111, D036–D038, D143–D144.
 - **Description / deliverables:** Reverse adjustments with reason and permissions. Invalidate the source version and emit committed changes. REC-01, SET-05 and REP-01 verify downstream effects.
 - **Components:** reversal command, invalidation/version service, audit view.
-- **Dependencies:** ADJ-01, ADJ-02.
+- **Dependencies:** ADJ-01 adjustment component-ready, ADJ-02 preview component-ready.
 - **Acceptance / tests:** AC-ADJ-03: reversal requires permission and reason, retains history and advances the version once. TC-ADJ-03: T12–T13, with stale settlement and reporting evidence at M3.
 - **Effort / complexity:** 3–5 h / L.
 - **Security:** authorized correction with reason; immutable audit.

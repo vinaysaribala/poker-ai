@@ -208,6 +208,9 @@ public sealed class FinancialEntryConfiguration : IEntityTypeConfiguration<Finan
                 "CK_financial_adjustment_linkage",
                 "\"AdjustmentLinkage\" IS NULL OR (\"EntryType\" = 3 AND \"AdjustmentLinkage\" IN (1, 2))");
             table.HasCheckConstraint(
+                "CK_financial_adjustment_reason",
+                "\"AdjustmentReason\" IS NULL OR (\"EntryType\" = 3 AND length(trim(\"AdjustmentReason\")) BETWEEN 1 AND 500)");
+            table.HasCheckConstraint(
                 "CK_financial_entries_minor_unit_amount",
                 "\"MinorUnitAmount\" BETWEEN -9999999999999999 AND 9999999999999999 "
                 + "AND scale(\"MinorUnitAmount\") = 0");
@@ -228,6 +231,7 @@ public sealed class FinancialEntryConfiguration : IEntityTypeConfiguration<Finan
         builder.HasAlternateKey(x => new { x.Id, x.GameId, x.EntryType });
         builder.HasAlternateKey(x => new { x.Id, x.GameId, x.ParticipantId, x.EntryType });
         builder.Property(x => x.MinorUnitAmount).HasColumnType("numeric");
+        builder.Property(x => x.AdjustmentReason).HasMaxLength(500);
         builder.Property(x => x.ExpenseDescription).HasMaxLength(200);
         builder.Property(x => x.ExpenseCategory).HasMaxLength(64);
         builder.Property(x => x.ExpenseNote).HasMaxLength(500);

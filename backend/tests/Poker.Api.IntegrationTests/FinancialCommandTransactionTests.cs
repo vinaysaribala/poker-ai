@@ -61,6 +61,30 @@ public sealed class FinancialCommandTransactionTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task OversizedNonAutoResultStillRollsBack()
+    {
+        await using var setup = CreateContext();
+        var actor = await SeedAccountAsync(setup);
+        var group = await SeedGroupAsync(setup, actor);
+        var (game, _) = await SeedGameAsync(setup, group, actor);
+        var scope = Scope(actor, group, game);
+        await using var commandDb = CreateContext();
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            new FinancialCommandTransaction(commandDb).ExecuteAsync(
+                scope, new SyntheticRequest("oversized", 1),
+                (_, _) => Task.FromResult(true),
+                (_, _, _) => Task.FromResult(new string('x', 32768)),
+                CancellationToken.None));
+
+        Assert.Contains("exceeds the storage limit", error.Message);
+        setup.ChangeTracker.Clear();
+        Assert.Equal(game.RowVersion, (await setup.Games.SingleAsync()).RowVersion);
+        Assert.Empty(await setup.FinancialCommands.ToArrayAsync());
+        Assert.Empty(await setup.AuditEvents.ToArrayAsync());
+        Assert.Empty(await setup.RealtimeOutbox.ToArrayAsync());
+    }
+
+    [Fact]
     public async Task RaceAtSameVersionCommitsOnlyOneDistinctChildEntry()
     {
         await using var setup = CreateContext();

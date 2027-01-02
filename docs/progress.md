@@ -1436,7 +1436,9 @@ its REC-01 atomic-application and other test evidence.
   with caveats. The [independent revalidation](reviews/ADJ-03-review.md#revalidation--2026-12-31)
   resolved ADJ03-R01–R04 locally and found AC-ADJ-03 passed locally. Full
   integrated T12–T13 with REC-01, stale settlement with SET-05, reporting
-  with REP-01 at M3, hosted CI and final acceptance remain outstanding.
+  with REP-01 at M3 and final acceptance remain outstanding. Hosted PR
+  checks passed for implementation commit `b83e1c4`; later changes still
+  require their own hosted checks.
   The separately approved dependency correction below does not authorize
   another task.
 - **Implementation:** An organizer with adjustment permission can reverse
@@ -1474,9 +1476,10 @@ its REC-01 atomic-application and other test evidence.
   with caveats and is defined in the [backlog](roadmap/implementation-backlog.md#adj-03--implement-adjustment-reversal-and-downstream-invalidation).
   All other dependency edges remain unchanged.
 - ADJ-03 remains in progress: integrated T12–T13, stale settlement, reporting,
-  hosted CI and full acceptance are not waived. REC-01 still requires completed
-  LED-03 and EXP-02 and SET-04; REP-01 still requires completed ADJ-01, ADJ-02
-  and HIST-01. The correction does not itself make either task available.
+  hosted CI for later changes and full acceptance are not waived. REC-01 still
+  requires completed LED-03 and EXP-02 and SET-04; REP-01 still requires
+  completed ADJ-01, ADJ-02 and HIST-01. The correction does not itself make
+  either task available.
 
 ### ADJ03-R01–R04 local fixes
 
@@ -1500,8 +1503,8 @@ its REC-01 atomic-application and other test evidence.
   From the `web` directory, `.\node_modules\.bin\tsc.cmd --ignoreConfig --noEmit --target es2023 --module esnext --moduleResolution bundler --skipLibCheck e2e\ux-04.spec.ts e2e\adj-03.spec.ts`
   passed.
 - These implementation and local regression results are supplemented by the
-  independent revalidation above; they do not establish hosted CI or
-  downstream acceptance.
+  independent revalidation above; they do not by themselves establish hosted
+  CI or downstream acceptance.
 - **Pre-PR regression:** With `POKER_INVITATION_BROWSER=1`,
   `dotnet test backend\Poker.slnx -c Release --no-restore --verbosity quiet`
   passed 295 tests with none skipped. `npm.cmd --prefix web run test -- --maxWorkers=1`
@@ -1511,6 +1514,10 @@ its REC-01 atomic-application and other test evidence.
   documentation validation, infrastructure guardrails and Compose config
   validation passed. Existing lint and build warnings remain. These local
   results do not replace the outstanding M3 or hosted CI evidence.
+- **Hosted PR checks:** Repository quality and Terraform static plan-only
+  validation passed for implementation commit `b83e1c4` on
+  [PR #31](https://github.com/vinaysaribala/poker-ai/pull/31). These checks
+  do not verify the outstanding M3 integration evidence or later commits.
 
 ## AI-assisted workflow configuration
 

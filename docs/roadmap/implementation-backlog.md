@@ -492,9 +492,10 @@ This backlog is a planning artifact, not authorization to start implementation. 
 - **Learning:** dependency invalidation, optimistic concurrency.
 - **Status:** In progress — the user accepted the independently revalidated
   reversal component with caveats; ADJ03-R01–R04 are resolved locally.
-  Integrated T12–T13, settlement and reporting evidence, hosted CI and full
-  acceptance remain outstanding. Only REC-01 and REP-01 may use the approved
-  component-ready gate in place of completed ADJ-03. See
+  Hosted PR checks passed for the implementation commit. Integrated T12–T13,
+  settlement and reporting evidence and full acceptance remain outstanding.
+  Only REC-01 and REP-01 may use the approved component-ready gate in place
+  of completed ADJ-03. See
   [progress](../progress.md#adj-03-local-reversal-evidence).
 - **Azure:** $0 local.
 - **Issue / branch:** `[ADJ-03] Implement adjustment reversals`; `feat/adj-03-reversals`.

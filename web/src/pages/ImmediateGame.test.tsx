@@ -65,6 +65,104 @@ function renderPage() {
 }
 
 describe('immediate game realtime races', () => {
+  it.each(['delayed', 'failed'] as const)(
+    'invalidates adjustment previews immediately when reversal game refresh is %s',
+    async refresh => {
+      localStorage.clear()
+      session = { ...session, accountKey: 'synthetic-organizer' }
+      vi.mocked(getAuthSession).mockResolvedValue(session)
+      Object.defineProperty(navigator, 'locks', {
+        configurable: true, value: {
+          request: async (_name: string, _options: LockOptions, action: () => Promise<unknown>) => action(),
+        },
+      })
+      const first = { id: 'player-1', profileId: 'profile-1', displayName: 'Alex', joinOrder: 1, isHost: true }
+      const second = { id: 'player-2', profileId: 'profile-2', displayName: 'Blair', joinOrder: 2, isHost: false }
+      const initialGame = { ...game, participants: [first, second] }
+      const adjustmentLedger = {
+        version: 1, canAdjust: true, discrepancy: -20, returns: [], adjustments: [],
+        totals: [
+          { participantId: first.id, hasReturn: true, originalResult: 80, activeAdjustments: 0, correctedResult: 80 },
+          { participantId: second.id, hasReturn: true, originalResult: -60, activeAdjustments: 0, correctedResult: -60 },
+        ],
+      }
+      const gameRefresh = deferred<Response>()
+      const ledgerRefresh = deferred<Response>()
+      let reversed = false
+      const writes: string[] = []
+      vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
+        if (path.endsWith('/groups/')) return jsonResponse(groups)
+        if (path.endsWith('/games')) return jsonResponse([initialGame])
+        if (path.endsWith('/profiles')) return jsonResponse([])
+        if (path.endsWith('/access')) return jsonResponse(organizer)
+        if (path.endsWith('/adjustments/auto-preview')) return jsonResponse({
+          version: 1, discrepancy: -20, previewToken: 'synthetic-proof',
+          lines: [{ participantId: first.id, currentPoints: 80, signedPoints: -20, projectedPoints: 60 }],
+        })
+        if (path.endsWith('/adjustments/auto-confirm')) {
+          writes.push('auto-confirm')
+          return jsonResponse({})
+        }
+        if (path.endsWith('/adjustments'))
+          return reversed ? ledgerRefresh.promise.then(result => result.clone()) : jsonResponse(adjustmentLedger)
+        if (path.endsWith('/reversals') && init?.method === 'POST') {
+          writes.push('reversal')
+          reversed = true
+          return jsonResponse({ version: 2 })
+        }
+        if (path.endsWith('/reversals')) return jsonResponse({
+          version: reversed ? 2 : 1, canReverse: true, reversals: [],
+          entries: reversed ? [] : [{
+            entryId: 'adjustment-1', participantId: first.id, entryType: 'Adjustment',
+            pointQuantity: -5, minorUnitAmount: 0, hasHalfMinorUnit: false,
+            recordedAt: '2026-01-01T12:00:00Z', canReverse: true,
+          }],
+        })
+        if (path.endsWith('/games/game-1'))
+          return refresh === 'failed' ? new Response(null, { status: 503 }) : gameRefresh.promise
+        if (path.endsWith('/expenses')) return jsonResponse({
+          version: 1, canManage: false, defaultContributorParticipantIds: [], expenses: [],
+        })
+        if (path.endsWith('/buy-ins')) return jsonResponse({
+          version: 1, canRecord: false, canConfigure: false, capHalves: 8, totals: [],
+        })
+        if (path.endsWith('/returns')) return jsonResponse({ version: 1, canRecord: false, totals: [] })
+        throw new Error(`Unexpected request: ${path}`)
+      }))
+      const user = userEvent.setup()
+      renderPage()
+      await screen.findByRole('heading', { name: 'Active · USD 10/200 points' })
+      await user.click(screen.getByRole('tab', { name: 'Adjustments' }))
+      await user.click(await screen.findByRole('button', { name: 'Preview Auto Adjust' }))
+      await user.type(await screen.findByRole('textbox', { name: 'Auto Adjust reason' }), 'Synthetic')
+      await user.click(screen.getByRole('combobox', { name: 'Adjustment relationship for Alex' }))
+      await user.click(screen.getByRole('option', { name: 'Independent of a return' }))
+      expect(screen.getByRole('button', { name: 'Confirm Auto Adjust' })).toBeEnabled()
+      await user.click(screen.getByRole('tab', { name: 'Reversals' }))
+      await user.click(await screen.findByRole('combobox', { name: 'Participant' }))
+      await user.click(screen.getByRole('option', { name: 'Alex' }))
+      await user.click(screen.getByRole('combobox', { name: 'Original entry' }))
+      await user.click(screen.getByRole('option', { name: /Adjustment/ }))
+      await user.type(screen.getByRole('textbox', { name: 'Reason' }), 'Correction')
+      await user.click(screen.getByRole('button', { name: 'Reverse entry' }))
+      await waitFor(() => expect(writes).toEqual(['reversal']))
+      await user.click(screen.getByRole('tab', { name: 'Adjustments' }))
+      expect(await screen.findByText('Adjustment results are refreshing after a reversal.')).toBeVisible()
+      expect(screen.queryByRole('button', { name: 'Confirm Auto Adjust' })).not.toBeInTheDocument()
+      expect(screen.queryByText(/Alex: original 80/)).not.toBeInTheDocument()
+      await act(async () => ledgerRefresh.resolve(jsonResponse({ ...adjustmentLedger, version: 2 })))
+      expect(await screen.findByText(/Alex: original 80/)).toBeVisible()
+      expect(screen.getByRole('button', { name: 'Preview Auto Adjust' })).toBeDisabled()
+      if (refresh === 'delayed') {
+        await act(async () => gameRefresh.resolve(jsonResponse({ ...initialGame, rowVersion: 2 })))
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Preview Auto Adjust' })).toBeEnabled())
+      } else {
+        expect(screen.getByText('Adjustment results are refreshing after a reversal.')).toBeVisible()
+      }
+      expect(writes).toEqual(['reversal'])
+    },
+  )
+
   it('switches accessible sections without losing drafts or sending writes', async () => {
     const person = {
       id: 'participant-1', profileId: 'profile-1', displayName: 'Alex', joinOrder: 1, isHost: true,

@@ -146,6 +146,7 @@ export function ImmediateGame({ groupName }: ImmediateGameProps) {
   const [access, setAccess] = useState<Access>()
   const [games, setGames] = useState<Game[]>([])
   const [expenseReversal, setExpenseReversal] = useState<{ gameId: string; version: number }>()
+  const [adjustmentReversals, setAdjustmentReversals] = useState<Record<string, number>>({})
   const [selectedGameId, setSelectedGameId] = useState('')
   const [sectionSelection, setSectionSelection] = useState<{
     context: string
@@ -781,6 +782,7 @@ export function ImmediateGame({ groupName }: ImmediateGameProps) {
                   key={JSON.stringify(['adjustments', session.accountKey, selectedGame.groupId, selectedGame.id])}
                   game={selectedGame}
                   session={session}
+                  reversalVersion={adjustmentReversals[sectionContext]}
                   onGame={updated => {
                     if (updated.groupId === selectedGroupId)
                       setGames(previous => previous.map(game => game.id === updated.id &&
@@ -799,6 +801,10 @@ export function ImmediateGame({ groupName }: ImmediateGameProps) {
                   onAvailabilityChange={updateReversalAvailability}
                   key={JSON.stringify(['reversals', session.accountKey, selectedGame.groupId, selectedGame.id])}
                   onExpenseReversed={version => setExpenseReversal({ gameId: selectedGame.id, version })}
+                  onReversed={version => setAdjustmentReversals(previous => ({
+                    ...previous,
+                    [sectionContext]: Math.max(previous[sectionContext] ?? 0, version),
+                  }))}
                   game={selectedGame}
                   session={session}
                   onGame={updated => {

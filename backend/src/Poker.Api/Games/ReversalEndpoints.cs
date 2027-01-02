@@ -66,6 +66,10 @@ public static class ReversalEndpoints
                 FinancialCommandStatus.Succeeded => TypedResults.Ok(result.Value!),
                 FinancialCommandStatus.NotFound => TypedResults.NotFound(),
                 FinancialCommandStatus.Forbidden => TypedResults.Forbid(),
+                FinancialCommandStatus.StaleUncommitted => TypedResults.Problem(
+                    statusCode: StatusCodes.Status409Conflict,
+                    type: "urn:poker-ai:reversal:stale-uncommitted",
+                    title: "The reversal was not recorded and its game version is outdated."),
                 _ => TypedResults.Conflict(),
             };
         })

@@ -20,6 +20,7 @@ public sealed record ReversalRecord(
     Guid ReversalEntryId,
     string OriginalEntryType,
     string Reason,
+    Guid ActorAccountId,
     DateTimeOffset RecordedAt);
 
 public sealed record ReversibleEntry(
@@ -29,7 +30,8 @@ public sealed record ReversibleEntry(
     long PointQuantity,
     decimal MinorUnitAmount,
     bool HasHalfMinorUnit,
-    DateTimeOffset RecordedAt);
+    DateTimeOffset RecordedAt,
+    bool CanReverse);
 
 public sealed record ReversalLedger(
     long Version,

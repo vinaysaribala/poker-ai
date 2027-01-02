@@ -544,6 +544,94 @@ public sealed class FinancialCommandTransactionTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task AdjustmentOnlyReversalCannotStageAnotherTransactionType()
+    {
+        await using var setup = CreateContext();
+        var owner = await SeedAccountAsync(setup);
+        var organizer = await SeedAccountAsync(setup);
+        var group = await SeedGroupAsync(setup, owner);
+        setup.Memberships.Add(new MembershipEntity
+        {
+            Id = Guid.NewGuid(),
+            GroupId = group.Id,
+            AccountId = organizer.Id,
+            Role = GroupRole.Organizer,
+            OrganizerPermissions = (long)OrganizerPermission.MakeFinancialAdjustments,
+        });
+        await setup.SaveChangesAsync();
+        var (game, participant) = await SeedGameAsync(setup, group, owner);
+        var adjustment = new FinancialEntryEntity
+        {
+            Id = Guid.NewGuid(),
+            GameId = game.Id,
+            ParticipantId = participant.Id,
+            ActorAccountId = owner.Id,
+            EntryType = FinancialEntryType.Adjustment,
+            AdjustmentLinkage = AdjustmentLinkage.Independent,
+            PointQuantity = -5,
+            IdempotencyKey = "adj03-scope-adjustment",
+            RecordedAt = DateTimeOffset.UtcNow,
+            CorrelationId = "synthetic-adjustment",
+        };
+        var buyIn = new FinancialEntryEntity
+        {
+            Id = Guid.NewGuid(),
+            GameId = game.Id,
+            ParticipantId = participant.Id,
+            ActorAccountId = owner.Id,
+            EntryType = FinancialEntryType.BuyIn,
+            PointQuantity = 200,
+            IdempotencyKey = "adj03-scope-buy-in",
+            RecordedAt = DateTimeOffset.UtcNow,
+            CorrelationId = "synthetic-buy-in",
+        };
+        setup.AddRange(adjustment, buyIn);
+        await setup.SaveChangesAsync();
+        var scope = new FinancialCommandScope(
+            new ActorIdentity(organizer.Issuer, organizer.Subject),
+            group.Id, game.Id, GroupOperation.ReverseTransactions, "game.financial-reversal.v1",
+            "adj03-scope-test", game.RowVersion, "adj03-scope-test");
+        var request = new ReversalRequest(participant.Id, adjustment.Id, game.RowVersion, "Synthetic");
+
+        await using var db = CreateContext();
+        var result = await new FinancialCommandTransaction(db).ExecuteAsync(
+            scope, request, (_, _) => Task.FromResult(true),
+            (accountId, _, _) =>
+            {
+                var marker = new FinancialEntryEntity
+                {
+                    Id = Guid.NewGuid(),
+                    GameId = game.Id,
+                    ParticipantId = participant.Id,
+                    ActorAccountId = accountId,
+                    EntryType = FinancialEntryType.Reversal,
+                    RecordedAt = DateTimeOffset.UtcNow,
+                    CorrelationId = "adj03-scope-test",
+                };
+                db.FinancialEntries.Add(marker);
+                db.FinancialReversals.Add(new FinancialReversalEntity
+                {
+                    GameId = game.Id,
+                    ParticipantId = participant.Id,
+                    OriginalEntryId = buyIn.Id,
+                    OriginalEntryType = FinancialEntryType.BuyIn,
+                    ReversalEntryId = marker.Id,
+                    ReversalEntryType = FinancialEntryType.Reversal,
+                    Reason = "Synthetic",
+                });
+                return Task.FromResult(new SyntheticResult(marker.Id, "wrong target"));
+            }, CancellationToken.None);
+        Assert.Equal(FinancialCommandStatus.Forbidden, result.Status);
+        setup.ChangeTracker.Clear();
+        Assert.Equal(game.RowVersion, (await setup.Games.SingleAsync()).RowVersion);
+        Assert.Equal(2, await setup.FinancialEntries.CountAsync());
+        Assert.Empty(await setup.FinancialReversals.ToArrayAsync());
+        Assert.Empty(await setup.FinancialCommands.ToArrayAsync());
+        Assert.Empty(await setup.AuditEvents.ToArrayAsync());
+        Assert.Empty(await setup.RealtimeOutbox.ToArrayAsync());
+    }
+
+    [Fact]
     public async Task ReversalRejectsCombinedProposalProvenanceEditAndRollsBack()
     {
         await using var setup = CreateContext();

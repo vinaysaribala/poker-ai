@@ -24,7 +24,8 @@
   remains in progress; both slices have independent local review evidence,
   including resolution of ADJ01-R08, while integrated reporting and full
   acceptance are not yet verified. ADJ-02 remains in progress; both reviewed
-  adjustment component gates are available for ADJ-03 with caveats.
+  adjustment component gates are available for ADJ-03 with caveats. ADJ-03
+  is accepted at the component level with caveats but remains in progress.
 - Approved decisions: D001–D148.
 - Business simulations: financial, expense distribution, rejoining/reversals, statistical reporting and payment optimization have been approved; outstanding simulation discrepancies: **0**.
 - Roadmap revised under the approved review package. CR-01–03, HR-01–08, MR-01–07 and LR-01–03 are addressed in planning. Implementation evidence is outstanding.
@@ -1421,12 +1422,95 @@ its REC-01 atomic-application and other test evidence.
   and [dependency register](roadmap/task-dependencies.md).
 - **Boundary:** ADJ-01 and ADJ-02 remain in progress. Integrated T12–T13,
   downstream reporting and settlement evidence, hosted CI and other remaining
-  acceptance are not waived. Other dependencies, including SET-01 and REP-01,
-  are unchanged. A separate downstream cycle remains: SET-01 requires completed
-  ADJ-01, while ADJ-01's integrated reporting evidence requires REP-01, whose
+  acceptance are not waived. ADJ-01 and ADJ-02 completion dependencies,
+  including those for SET-01 and REP-01, are unchanged. A separate downstream
+  cycle remains: SET-01 requires completed ADJ-01, while ADJ-01's integrated
+  reporting evidence requires REP-01, whose
   prerequisites lead through HIST-01, SET-05 and SET-04 back to SET-01. This
-  correction does not change that edge. ADJ-03 has not been started; its
-  implementation still requires a task-scoped plan and explicit approval.
+  correction does not change that edge. ADJ-03 implementation was subsequently
+  authorized and is recorded below.
+
+## ADJ-03 local reversal evidence
+
+- **Status:** In progress. On 2027-01-01 the user accepted the component level
+  with caveats. The [independent revalidation](reviews/ADJ-03-review.md#revalidation--2026-12-31)
+  resolved ADJ03-R01–R04 locally and found AC-ADJ-03 passed locally. Full
+  integrated T12–T13 with REC-01, stale settlement with SET-05, reporting
+  with REP-01 at M3, hosted CI and final acceptance remain outstanding.
+  The separately approved dependency correction below does not authorize
+  another task.
+- **Implementation:** An organizer with adjustment permission can reverse
+  another organizer's adjustment without transaction-reversal permission.
+  Other transaction and linked-return permissions remain enforced. The
+  original entry, reason and reversal actor remain visible; an atomic
+  compensation advances the game version once, records audit and outbox, and
+  cancels draft proposals without deleting their manual instructions. A
+  finalized game requires reopening before a new reversal.
+- **Retry safety:** The actor/group/game-scoped web retry preserves the same
+  request and key after an uncertain outcome. Cross-tab attempts are
+  serialized. Committed retries recover their receipt; only the explicitly
+  typed stale-uncommitted outcome safely clears an uncertain request. A
+  failed refresh blocks new reversal writes.
+- **Local checks:** `dotnet test backend\tests\Poker.Api.IntegrationTests\Poker.Api.IntegrationTests.csproj --no-restore --filter 'FullyQualifiedName~Adjust|FullyQualifiedName~Reversal|FullyQualifiedName~FinancialCommandTransactionTests|FullyQualifiedName~ApiContractTests'`
+  passed 94 tests, including adjustment-only authorization, another
+  organizer's entry, linked-return permissions, audit/outbox, stale previews,
+  finalized state, concurrent commands and delayed or lost responses. These
+  focused cases do not constitute complete T12–T13 journeys.
+  `npm.cmd --prefix web run test` passed 149 tests, including a cross-tab
+  retry regression; `npm.cmd --prefix web run test:e2e -- adj-03.spec.ts`
+  passed desktop and phone browser tests with synthetic mocked API responses.
+  Web build, typecheck, lint, generated contract check and the API OpenAPI
+  snapshot test passed. Web lint reported the existing reversal-effect and
+  game fast-refresh warnings; the build reported its existing large-chunk
+  warning. Changed C# files passed `dotnet format --verify-no-changes`; the
+  full solution also passed in an LF-normalized session snapshot (164 files).
+  `python tools\check_docs.py` passed 107 files.
+- **Learning:** See [ADJ-03 learning notes](learning/ADJ-03-adjustment-reversals.md).
+
+### ADJ-03 component-ready dependency correction
+
+- With user approval, REC-01 and REP-01 require the independently revalidated
+  ADJ-03 component-ready gate instead of completed ADJ-03. The gate passed
+  with caveats and is defined in the [backlog](roadmap/implementation-backlog.md#adj-03--implement-adjustment-reversal-and-downstream-invalidation).
+  All other dependency edges remain unchanged.
+- ADJ-03 remains in progress: integrated T12–T13, stale settlement, reporting,
+  hosted CI and full acceptance are not waived. REC-01 still requires completed
+  LED-03 and EXP-02 and SET-04; REP-01 still requires completed ADJ-01, ADJ-02
+  and HIST-01. The correction does not itself make either task available.
+
+### ADJ03-R01–R04 local fixes
+
+- Queued reversal requests are cancelled on unmount and check the initiating
+  account again after acquiring the Web Lock and after obtaining a token.
+  Existing uncertain requests remain scoped to their original actor.
+- A confirmed reversal version immediately invalidates older adjustment
+  results and previews, including when a game refresh is delayed or fails.
+  Adjustment confirmation remains blocked until current game and ledger
+  versions agree. Unsent reversal reasons are cleared when the participant or
+  entry changes and are bound to the reviewed version.
+- The UX-04 browser fixture now uses the generated reversal-ledger type and
+  supplies per-entry permission and reversal actor data.
+- `npm.cmd --prefix web run test -- --maxWorkers=1` passed 157 tests,
+  including queued-account, token-race, unchanged retry, delayed/failed
+  refresh and reversal-reason regressions. `npm.cmd --prefix web run test:e2e -- adj-03.spec.ts ux-04.spec.ts --workers=1`
+  passed six synthetic, mocked-API browser cases across desktop and phone,
+  including native Web Lock cancellation. The two lock cases were rerun
+  after a fixture type-only change and passed. Web typecheck, lint and build
+  passed; lint and build retained their previously recorded warnings.
+  From the `web` directory, `.\node_modules\.bin\tsc.cmd --ignoreConfig --noEmit --target es2023 --module esnext --moduleResolution bundler --skipLibCheck e2e\ux-04.spec.ts e2e\adj-03.spec.ts`
+  passed.
+- These implementation and local regression results are supplemented by the
+  independent revalidation above; they do not establish hosted CI or
+  downstream acceptance.
+- **Pre-PR regression:** With `POKER_INVITATION_BROWSER=1`,
+  `dotnet test backend\Poker.slnx -c Release --no-restore --verbosity quiet`
+  passed 295 tests with none skipped. `npm.cmd --prefix web run test -- --maxWorkers=1`
+  passed 157 tests, and `npm.cmd --prefix web run test:e2e -- --workers=1`
+  passed 44 desktop/phone browser tests with synthetic data. Web typecheck,
+  lint and build, contract verification, 22 documentation-checker tests,
+  documentation validation, infrastructure guardrails and Compose config
+  validation passed. Existing lint and build warnings remain. These local
+  results do not replace the outstanding M3 or hosted CI evidence.
 
 ## AI-assisted workflow configuration
 

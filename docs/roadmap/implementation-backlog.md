@@ -477,10 +477,25 @@ This backlog is a planning artifact, not authorization to start implementation. 
 - **Description / deliverables:** Reverse adjustments with reason and permissions. Invalidate the source version and emit committed changes. REC-01, SET-05 and REP-01 verify downstream effects.
 - **Components:** reversal command, invalidation/version service, audit view.
 - **Dependencies:** ADJ-01 adjustment component-ready, ADJ-02 preview component-ready.
+- **Component-ready prerequisite gate for REC-01 and REP-01:** The adjustment
+  reversal component must enforce entry-specific authorization and reason,
+  preserve original and reversal history, advance the game version once, and
+  atomically record audit and committed changes. Local checks for concurrency,
+  safe retry, finalized-game rejection, draft invalidation and stale previews
+  must pass independent review without unresolved blocking findings. The
+  [independent revalidation](../reviews/ADJ-03-review.md#revalidation--2026-12-31)
+  and user acceptance support this gate with caveats. It does not complete
+  ADJ-03 or waive integrated T12–T13, settlement, reporting or hosted CI.
 - **Acceptance / tests:** AC-ADJ-03: reversal requires permission and reason, retains history and advances the version once. TC-ADJ-03: T12–T13, with stale settlement and reporting evidence at M3.
 - **Effort / complexity:** 3–5 h / L.
 - **Security:** authorized correction with reason; immutable audit.
 - **Learning:** dependency invalidation, optimistic concurrency.
+- **Status:** In progress — the user accepted the independently revalidated
+  reversal component with caveats; ADJ03-R01–R04 are resolved locally.
+  Integrated T12–T13, settlement and reporting evidence, hosted CI and full
+  acceptance remain outstanding. Only REC-01 and REP-01 may use the approved
+  component-ready gate in place of completed ADJ-03. See
+  [progress](../progress.md#adj-03-local-reversal-evidence).
 - **Azure:** $0 local.
 - **Issue / branch:** `[ADJ-03] Implement adjustment reversals`; `feat/adj-03-reversals`.
 - **DoD:** common DoD plus stale downstream data cannot be finalized.
@@ -542,7 +557,7 @@ This backlog is a planning artifact, not authorization to start implementation. 
 - **Feature / requirements / decisions:** FR-06, FR-09, FR-19–21, D090–D111, D131.
 - **Description / deliverables:** Compose participation transitions with reversals and preview invalidation. Apply D094–D099 atomically. Recheck permissions, version, participant minimum, returns, adjustments and final balances before confirmation.
 - **Components:** Reset versus revalidation rules, rollback a removal midway through expense redistribution.
-- **Dependencies:** LED-03, EXP-02, ADJ-03, PART-01 component-ready, SET-04, MNY-01 component-ready.
+- **Dependencies:** LED-03, EXP-02, ADJ-03 component-ready, PART-01 component-ready, SET-04, MNY-01 component-ready.
 - **Acceptance / tests:** AC-REC-01: Game 04 restores 640 including the new purchase. T12 retains unrelated adjustments. T13 rejects stale Auto Adjust. Missing returns, fewer than two players or nonzero discrepancy block settlement. TC-REC-01: Replay Games 01–04 through a fresh preview and separate adjustment confirmation. TC-MNY-01: Compare USD and INR previews with known totals in REC-01.
 - **EXP-01 final evidence:** Apply and verify T11 payer and nonpayer removal, including reversal and expense reallocation, against TC-EXP-01. This remains unverified.
 - **Effort / complexity:** 6–10 h / L.
@@ -582,7 +597,7 @@ This backlog is a planning artifact, not authorization to start implementation. 
 - **Feature / requirements / decisions:** Reporting; FR-11, FR-21; D039–D041, D117–D122, D143–D144.
 - **Description / deliverables:** Report original poker result, active signed adjustments and corrected result; expenses remain excluded; corrected basis is default with original selectable.
 - **Components:** reporting projections/API, result cards and basis selector.
-- **Dependencies:** ADJ-01, ADJ-02, ADJ-03, HIST-01.
+- **Dependencies:** ADJ-01, ADJ-02, ADJ-03 component-ready, HIST-01.
 - **Acceptance / tests:** AC-REP-01: sums and displayed basis match approved definitions and never conflate expenses with poker result. TC-REP-01: basis/break-even/sign/reversal and `T15–T18`.
 - **Effort / complexity:** 6–10 h / M.
 - **Security:** group-scoped results and safe aggregate filters.

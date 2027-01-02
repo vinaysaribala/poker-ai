@@ -178,14 +178,16 @@ function AutoPreview({ game, ledger, session, url, disabled, onConfirm }: {
   </Stack>
 }
 
-export function AdjustmentsPanel({ game, session, onGame }: {
+export function AdjustmentsPanel({ game, session, onGame, reversalVersion = 0 }: {
   game: Game; session: AuthSession; onGame: (game: Game) => void
+  reversalVersion?: number
 }) {
   const gameUrl = `/api/v1/groups/${game.groupId}/games/${game.id}`
   const url = gameUrl + '/adjustments'
   const actor = session.accountKey
   const scope = 'poker.pending-adjustment:' + JSON.stringify([actor, game.groupId, game.id])
-  const [ledger, setLedger] = useState<Ledger>()
+  const [loadedLedger, setLedger] = useState<Ledger>()
+  const ledger = loadedLedger && Number(loadedLedger.version) >= reversalVersion ? loadedLedger : undefined
   const [loadError, setLoadError] = useState('')
   const [gameRefreshError, setGameRefreshError] = useState('')
   const [reload, setReload] = useState(0)
@@ -235,7 +237,7 @@ export function AdjustmentsPanel({ game, session, onGame }: {
       }
     })
     return () => { active = false }
-  }, [session, url, game.rowVersion, reload])
+  }, [session, url, game.rowVersion, reversalVersion, reload])
 
   function submit(command: Pending) {
     if (sending.current) return
@@ -343,6 +345,8 @@ export function AdjustmentsPanel({ game, session, onGame }: {
     <Typography variant="h6">Manual discrepancy adjustments</Typography>
     <Typography>Original and corrected poker results exclude expenses. Adjustments never overwrite returns.</Typography>
     {loadError && <Alert severity="error">{loadError}</Alert>}
+    {reversalVersion > 0 && (Number(game.rowVersion) < reversalVersion || !ledger)
+      && <Alert severity="info">Adjustment results are refreshing after a reversal.</Alert>}
     {gameRefreshError && <Alert severity="error">{gameRefreshError}</Alert>}
     {error && <Alert severity="error">{error}</Alert>}
     {notice && <Alert severity="success">{notice}</Alert>}

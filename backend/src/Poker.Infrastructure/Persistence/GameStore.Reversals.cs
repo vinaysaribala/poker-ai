@@ -28,10 +28,22 @@ public sealed partial class GameStore : IReversals
             return null;
         if (!await CanReadGameAsync(access, gameId, cancellationToken))
             return null;
-        var allowedReverse = game.State == GameState.Active
+        var canReverseTransactions = game.State == GameState.Active
             && GroupAuthorizationPolicy.Evaluate(
                 access.Role, GroupOperation.ReverseTransactions, access.PlayerEntryMode,
                 access.OrganizerPermissions, true, access.IsArchived) == GroupAccessDecision.Allowed;
+        var canReverseAdjustments = game.State == GameState.Active
+            && GroupAuthorizationPolicy.Evaluate(
+                access.Role, GroupOperation.MakeFinancialAdjustments, access.PlayerEntryMode,
+                access.OrganizerPermissions, true, access.IsArchived) == GroupAccessDecision.Allowed;
+        var linkedReturns = canReverseTransactions && !canReverseAdjustments
+            ? await db.ReturnAdjustmentLinks.AsNoTracking()
+                .Where(link => link.GameId == gameId)
+                .Select(link => link.ReturnEntryId)
+                .Distinct()
+                .ToArrayAsync(cancellationToken)
+            : [];
+        var linkedReturnIds = linkedReturns.ToHashSet();
         var reversals = await (from reversal in db.FinancialReversals.AsNoTracking()
                                join entry in db.FinancialEntries.AsNoTracking()
                                    on reversal.ReversalEntryId equals entry.Id
@@ -43,6 +55,7 @@ public sealed partial class GameStore : IReversals
                                    reversal.ReversalEntryId,
                                    reversal.OriginalEntryType,
                                    reversal.Reason,
+                                   entry.ActorAccountId,
                                    entry.RecordedAt,
                                }).ToArrayAsync(cancellationToken);
         var records = reversals.Select(reversal => new ReversalRecord(
@@ -50,6 +63,7 @@ public sealed partial class GameStore : IReversals
             reversal.ReversalEntryId,
             reversal.OriginalEntryType.ToString(),
             reversal.Reason,
+            reversal.ActorAccountId,
             reversal.RecordedAt)).ToArray();
         var reversedIds = reversals.Select(reversal => reversal.OriginalEntryId).ToHashSet();
         var entries = await db.FinancialEntries.AsNoTracking()
@@ -61,17 +75,34 @@ public sealed partial class GameStore : IReversals
                 && !reversedIds.Contains(entry.Id))
             .OrderBy(entry => entry.RecordedAt)
             .ThenBy(entry => entry.Id)
-            .Select(entry => new ReversibleEntry(
+            .Select(entry => new
+            {
                 entry.Id,
                 entry.ParticipantId,
-                entry.EntryType.ToString(),
+                entry.EntryType,
                 entry.PointQuantity,
                 entry.MinorUnitAmount,
                 entry.HasHalfMinorUnit,
-                entry.RecordedAt))
+                entry.RecordedAt,
+            })
             .ToArrayAsync(cancellationToken);
+        var reversibleEntries = entries.Select(entry => new ReversibleEntry(
+            entry.Id,
+            entry.ParticipantId,
+            entry.EntryType.ToString(),
+            entry.PointQuantity,
+            entry.MinorUnitAmount,
+            entry.HasHalfMinorUnit,
+            entry.RecordedAt,
+            entry.EntryType == FinancialEntryType.Adjustment
+                ? canReverseAdjustments
+                : canReverseTransactions
+                    && (entry.EntryType != FinancialEntryType.Return
+                        || canReverseAdjustments || !linkedReturnIds.Contains(entry.Id))))
+            .ToArray();
         await transaction.CommitAsync(cancellationToken);
-        return new ReversalLedger(game.RowVersion, allowedReverse, entries, records);
+        return new ReversalLedger(
+            game.RowVersion, canReverseTransactions || canReverseAdjustments, reversibleEntries, records);
     }
 
     public Task<FinancialCommandResult<ReversalReceipt>> ReverseAsync(
@@ -127,10 +158,9 @@ public sealed partial class GameStore : IReversals
                 bool allowed(GroupOperation operation) => GroupAuthorizationPolicy.Evaluate(
                     access.Role, operation, access.PlayerEntryMode, access.OrganizerPermissions,
                     true, access.IsArchived) == GroupAccessDecision.Allowed;
+                if (original.EntryType == FinancialEntryType.Adjustment)
+                    return allowed(GroupOperation.MakeFinancialAdjustments);
                 if (!allowed(GroupOperation.ReverseTransactions))
-                    return false;
-                if (original.EntryType == FinancialEntryType.Adjustment
-                    && !allowed(GroupOperation.MakeFinancialAdjustments))
                     return false;
                 if (original.EntryType == FinancialEntryType.Return)
                 {

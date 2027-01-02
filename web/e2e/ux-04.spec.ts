@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import type { components } from '../../contracts/generated/poker-api-v1'
 
 const viewports = [
   { width: 360, height: 800 },
@@ -87,19 +88,21 @@ test('game sections preserve drafts, refresh expense reversals and isolate conte
         await route.fulfill({ status: 404 })
         return
       }
-      await route.fulfill({ json: {
+      const ledger: components['schemas']['ReversalLedger'] = {
         version: game?.rowVersion ?? 1,
         canReverse: game?.id === firstGame.id && !reversalRecorded,
         entries: game?.id === firstGame.id && !reversalRecorded ? [{
           entryId: 'expense-entry', participantId: 'alex-id', entryType: 'Expense',
           pointQuantity: 100, minorUnitAmount: 500, hasHalfMinorUnit: false,
-          recordedAt: '2026-01-01T12:10:00Z',
+          recordedAt: '2026-01-01T12:10:00Z', canReverse: true,
         }] : [],
         reversals: reversalRecorded ? [{
           originalEntryId: 'expense-entry', reversalEntryId: 'reversal-entry',
           originalEntryType: 'Expense', reason: 'Synthetic correction',
+          actorAccountId: 'synthetic-organizer', recordedAt: '2026-01-01T12:10:00Z',
         }] : [],
-      } })
+      }
+      await route.fulfill({ json: ledger })
       return
     }
     if (path.endsWith('/reversals') && method === 'POST') {

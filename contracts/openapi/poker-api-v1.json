@@ -6065,6 +6065,7 @@
           "reversalEntryId",
           "originalEntryType",
           "reason",
+          "actorAccountId",
           "recordedAt"
         ],
         "type": "object",
@@ -6082,6 +6083,10 @@
           },
           "reason": {
             "type": "string"
+          },
+          "actorAccountId": {
+            "type": "string",
+            "format": "uuid"
           },
           "recordedAt": {
             "type": "string",
@@ -6127,7 +6132,8 @@
           "pointQuantity",
           "minorUnitAmount",
           "hasHalfMinorUnit",
-          "recordedAt"
+          "recordedAt",
+          "canReverse"
         ],
         "type": "object",
         "properties": {
@@ -6164,6 +6170,9 @@
           "recordedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "canReverse": {
+            "type": "boolean"
           }
         }
       },

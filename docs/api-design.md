@@ -88,6 +88,33 @@ non-commitment. Clients may discard only the explicitly stale saved request,
 then refresh and review before creating another. Local data-protection key
 behavior is not evidence of multi-instance or hosted key availability.
 
+## ADJ-03 adjustment reversal
+
+The existing `GET` and `POST /api/v1/groups/{groupId}/games/{gameId}/reversals`
+routes include adjustments. The history reports the reversal actor, and each
+entry reports whether the current actor can reverse it. An organizer with
+financial-adjustment permission may reverse another organizer's adjustment;
+other transaction reversals still require transaction-reversal permission.
+Reversing a return with linked adjustments requires both permissions. The
+command requires a reason, expected game version and idempotency key, and
+rejects finalized games. It retains the original entry and records the
+compensation, audit, version advance and realtime notification atomically.
+Draft settlement proposals are invalidated; applicable manual instructions
+are retained.
+
+An uncertain request must be retried with the same body and key. After
+checking current authorization and existing command keys, the server returns
+the `409` problem type `urn:poker-ai:reversal:stale-uncommitted` only when
+that actor's command is absent and the game version is strictly newer. An
+authorized exact committed retry returns its original receipt. An ordinary
+conflict or a denied retry does not establish that an earlier request failed.
+The web client persists the pending request for the actor, group and game and
+coordinates attempts across tabs; a definitive stale result permits refresh
+and review before a new command. Queued reversal attempts are cancelled on
+unmount and retain the initiating actor. Confirmed reversal versions invalidate
+older adjustment views immediately, before the game refresh succeeds.
+Settlement and reporting integration remain separate work.
+
 ## Implemented AUTH-02 routes
 
 - `GET /api/v1/groups/{groupId}/access` returns the authenticated member's current

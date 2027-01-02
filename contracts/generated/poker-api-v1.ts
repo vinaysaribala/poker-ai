@@ -1280,6 +1280,8 @@ export interface components {
             reversalEntryId: string;
             originalEntryType: string;
             reason: string;
+            /** Format: uuid */
+            actorAccountId: string;
             /** Format: date-time */
             recordedAt: string;
         };
@@ -1305,6 +1307,7 @@ export interface components {
             hasHalfMinorUnit: boolean;
             /** Format: date-time */
             recordedAt: string;
+            canReverse: boolean;
         };
         SaveClaimContact: {
             email: null | string;
